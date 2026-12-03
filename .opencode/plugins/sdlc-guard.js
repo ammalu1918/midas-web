@@ -4,32 +4,86 @@
 // whose gates or body do not hold. The rules live in ../sdlc/gates.mjs, shared with the CI check.
 // Humans can switch it off for a session with SDLC_GUARD=off.
 // OpenCode 2 plugin: a plain default-exported definition, so no @opencode/plugin import is needed.
-import { Guard } from "../sdlc/gates.mjs"
+// OpenCode 2 renamed tools and arguments; this file translates them into the names gates.mjs uses.
+import path from "node:path"
+import { Guard, head } from "../sdlc/gates.mjs"
+
+function translate(tool, input) {
+  const args = input && typeof input === "object" ? input : {}
+  if (tool === "shell") return ["bash", { command: args.command, workdir: args.workdir }]
+  if (tool === "write" || tool === "edit") return [tool, { ...args, filePath: args.path }]
+  if (tool === "patch") return [tool, { patchText: typeof input === "string" ? input : args.patchText ?? args.patch ?? args.input }]
+  if (tool === "subagent")
+    return ["task", { subagent_type: args.agent, prompt: args.prompt, task_id: args.sessionID }]
+  return [tool, { ...args }]
+}
 
 export default {
   id: "sdlc-guard",
   async setup(ctx) {
     if (process.env.SDLC_GUARD === "off") return
-    const guard = new Guard(ctx.location.project?.directory || ctx.location.directory)
+    const root = ctx.location.project?.directory || ctx.location.directory
+    const guard = new Guard(root)
+    // Subagents run in the background: the call returns at once, and the result arrives later.
+    const running = new Map() // child session id -> what was dispatched, and the HEAD it started on
+    const dispatched = new Map() // call id -> HEAD at dispatch
+
+    const finished = (event) => {
+      const data = event?.data
+      const item = data?.item
+      // "synthetic" items are written by opencode itself; typed or pasted text arrives as "user".
+      if (event?.type !== "session.inbox.enqueued" || item?.type !== "synthetic") return
+      const meta = item.payload?.metadata
+      if (meta?.source !== "subagent") return
+      const run = running.get(meta.childID)
+      if (!run || run.parent !== data.sessionID) return
+      const m = String(item.payload.text || "").match(/^<background-result\b([^>]*)>\n?([\s\S]*?)\n?<\/background-result>\s*$/)
+      if (!m) return
+      running.delete(meta.childID)
+      if (!/\bstate="completed"/.test(m[1])) return // a failed or interrupted run is not evidence
+      guard.after("task", run.parent, run.callID, run.args, { output: m[2], sha: run.sha })
+    }
+
+    void (async () => {
+      for await (const event of ctx.event.subscribe()) {
+        try {
+          finished(event)
+        } catch (e) {
+          console.error("sdlc-guard: could not record a subagent result: " + e.message)
+        }
+      }
+    })().catch((e) => console.error("sdlc-guard: event stream failed, reviews will not be recorded: " + e.message))
 
     await ctx.tool.hook("execute.before", (event) => {
-      const args = event.input && typeof event.input === "object" ? event.input : {}
+      const [tool, args] = translate(event.tool, event.input)
       let msg
       try {
-        msg = guard.before(event.tool, event.sessionID, event.id, args)
+        msg = guard.before(tool, event.sessionID, event.id, args)
       } catch (e) {
         msg = e.message
       }
       if (msg) throw new Error("SDLC-GUARD: " + msg)
-      event.input = args
+      // The only rewrite gates.mjs makes is the `sdlc-gates` pseudo-command.
+      if (tool === "bash" && args.command !== event.input?.command) event.input = { ...event.input, command: args.command }
+      if (tool === "task") dispatched.set(event.id, head(root))
     })
 
     await ctx.tool.hook("execute.after", (event) => {
+      const sha = dispatched.get(event.id)
+      dispatched.delete(event.id)
       if (event.status !== "completed") return
       try {
+        const [tool, args] = translate(event.tool, event.input)
         const result = event.result || {}
-        const text = result.output ?? result.content
-        guard.after(event.tool, event.sessionID, event.id, event.input, {
+        if (tool === "task") {
+          const child = result.output?.sessionID
+          if (child) running.set(child, { parent: event.sessionID, callID: event.id, args, sha })
+          return
+        }
+        // A command run in another directory says nothing about this working tree.
+        if (tool === "bash" && args.workdir && path.resolve(root, args.workdir) !== path.resolve(root)) return
+        const text = result.output?.output ?? result.output ?? result.content
+        guard.after(tool, event.sessionID, event.id, args, {
           metadata: result.metadata,
           output: typeof text === "string" ? text : JSON.stringify(text ?? ""),
         })

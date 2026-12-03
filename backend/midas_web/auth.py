@@ -12,9 +12,10 @@ from urllib.parse import urlencode
 import httpx
 from authlib.jose import JsonWebKey, JsonWebToken
 from authlib.jose.errors import JoseError
-from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse, RedirectResponse, Response
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import RedirectResponse, Response
 
+from midas_web.api import EMAIL_KEY, require_csrf, require_user
 from midas_web.config import Settings
 
 log = logging.getLogger(__name__)
@@ -23,10 +24,7 @@ AUTHORIZATION_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"
 JWKS_URI = "https://www.googleapis.com/oauth2/v3/certs"
 ISSUERS = ("https://accounts.google.com", "accounts.google.com")
-CSRF_HEADER = "X-Requested-With"
-CSRF_VALUE = "midas-web"
 PENDING_KEY = "oidc_pending"
-EMAIL_KEY = "email"
 LEEWAY_SECONDS = 60
 
 
@@ -110,12 +108,6 @@ class GoogleOidcVerifier:
         return dict(claims)
 
 
-def _error(status: int, code: str, message: str) -> JSONResponse:
-    return JSONResponse(
-        status_code=status, content={"error": {"code": code, "message": message}}
-    )
-
-
 def _pkce_challenge(verifier: str) -> str:
     digest = hashlib.sha256(verifier.encode("ascii")).digest()
     return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
@@ -180,18 +172,13 @@ def build_router(settings: Settings, verifier: OidcVerifier) -> APIRouter:
         request.session[EMAIL_KEY] = email
         return back()
 
-    @router.post("/auth/logout")
+    @router.post("/auth/logout", dependencies=[Depends(require_csrf)])
     async def logout(request: Request) -> Response:
-        if request.headers.get(CSRF_HEADER) != CSRF_VALUE:
-            return _error(403, "CSRF", "Missing or invalid X-Requested-With header.")
         request.session.clear()
         return Response(status_code=204)
 
-    @router.get("/api/me", response_model=None)
-    async def me(request: Request) -> Response | dict[str, str]:
-        email = request.session.get(EMAIL_KEY)
-        if not isinstance(email, str) or email not in settings.allowed_emails:
-            return _error(401, "UNAUTHENTICATED", "Sign in required.")
+    @router.get("/api/me")
+    async def me(email: str = Depends(require_user)) -> dict[str, str]:
         return {"email": email}
 
     return router

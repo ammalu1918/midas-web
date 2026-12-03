@@ -5,7 +5,7 @@
 
 ## 2. Authentication
 - [x] 2.1 Google OIDC login/callback/logout, allowlist, session cookie, `OidcVerifier` seam. Files: `backend/midas_web/auth.py`, `backend/tests/test_auth.py`. Proves: Successful sign-in, Email not on the allowlist, Unverified email or bad state, Logout.
-- [ ] 2.2 Session + CSRF dependency and consistent error shape on `/api/*`. Files: `backend/midas_web/api.py` (deps only), `backend/tests/test_protection.py`. Proves: Unauthenticated call, Missing CSRF header.
+- [x] 2.2 Session + CSRF dependency and consistent error shape on `/api/*`. Files: `backend/midas_web/api.py` (deps only), `backend/tests/test_protection.py`. Proves: Unauthenticated call, Missing CSRF header.
 
 ## 3. Report routing
 - [ ] 3.1 `JobService` (job state mapping, weekly cache by ISO-week Monday, per-user ticker limit, ownership). Files: `backend/midas_web/jobs.py`, `backend/tests/test_jobs.py`. Proves: Cached per week, Concurrency limit, Job completes/rejected mapping.

@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from starlette.middleware.sessions import SessionMiddleware
 
+from midas_web.api import register_error_handlers
 from midas_web.auth import GoogleOidcVerifier, OidcVerifier, build_router
 from midas_web.config import Settings
 
@@ -27,6 +28,7 @@ def create_app(settings: Settings, verifier: OidcVerifier | None = None) -> Fast
 
     app = FastAPI(title="midas-web", lifespan=lifespan)
     app.state.settings = settings
+    register_error_handlers(app)
     app.add_middleware(
         SessionMiddleware,
         secret_key=settings.session_secret,

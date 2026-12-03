@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from midas_web.config import Settings
 from midas_web.main import create_app
+from test_auth import FakeVerifier, start
 
 ENV = {
     "GOOGLE_CLIENT_ID": "cid",
@@ -47,7 +48,11 @@ def test_unknown_path_falls_back_to_index(client: TestClient) -> None:
     assert "INDEX" in resp.text
 
 
-def test_unknown_api_path_is_json_404(client: TestClient) -> None:
+def test_unknown_api_path_is_json_404(static_dir: Path) -> None:
+    app = create_app(Settings.from_env(ENV), verifier=FakeVerifier(), static_dir=static_dir)
+    client = TestClient(app, follow_redirects=False)
+    state = start(client)
+    client.get(f"/auth/callback?code=c&state={state}")
     resp = client.get("/api/nope")
     assert resp.status_code == 404
     assert "INDEX" not in resp.text

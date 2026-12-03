@@ -189,3 +189,17 @@ def test_logout_requires_csrf_header() -> None:
     assert resp.status_code == 403
     assert resp.json()["error"]["code"] == "CSRF"
     assert client.get("/api/me").status_code == 200
+
+
+def test_non_ascii_state_is_login_failed_not_500() -> None:
+    client, _ = make()
+    start(client)
+    resp = client.get("/auth/callback", params={"code": "c", "state": "é"})
+    assert resp.status_code == 302, resp.status_code
+    assert "error=login_failed" in resp.headers["location"]
+
+
+def test_unknown_api_path_requires_session() -> None:
+    client, _ = make()
+    resp = client.get("/api/does-not-exist")
+    assert resp.status_code == 401, resp.status_code

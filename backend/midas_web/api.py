@@ -59,8 +59,14 @@ def require_user_csrf(request: Request) -> str:
     return email
 
 
-async def _http_exception(_: Request, exc: Exception) -> JSONResponse:
+async def _http_exception(request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, StarletteHTTPException)
+    if exc.status_code == 404 and request.url.path.startswith("/api/"):
+        # Unknown /api/* paths must not reveal routing to unauthenticated callers.
+        try:
+            require_user(request)
+        except HTTPException as denied:
+            exc = denied
     detail = exc.detail
     if isinstance(detail, dict) and "code" in detail and "message" in detail:
         body = error_body(str(detail["code"]), str(detail["message"]), detail.get("details"))

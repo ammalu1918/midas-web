@@ -114,7 +114,8 @@ def test_error_shape_404_422_500() -> None:
 
 
 def test_unknown_route_uses_error_shape() -> None:
-    client, _, _ = make()
+    client, verifier, _ = make()
+    sign_in(client, verifier)
     resp = client.get("/api/nope")
     assert resp.status_code == 404
     assert_shape(resp.json(), "NOT_FOUND")

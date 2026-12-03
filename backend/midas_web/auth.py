@@ -148,7 +148,7 @@ def build_router(settings: Settings, verifier: OidcVerifier) -> APIRouter:
             not isinstance(pending, dict)
             or not code
             or not state
-            or not hmac.compare_digest(str(pending.get("state", "")), state)
+            or not hmac.compare_digest(str(pending.get("state", "")).encode(), state.encode())
         ):
             return back("login_failed")
         try:

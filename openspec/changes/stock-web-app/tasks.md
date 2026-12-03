@@ -13,7 +13,7 @@
 - [x] 3.3 `main.py` wires app, serves `frontend/dist` if present. Files: `backend/midas_web/main.py`, `backend/tests/test_app_wiring.py`.
 
 ## 4. Frontend
-- [ ] 4.1 Scaffold Vite React TS, api client (`X-Requested-With`, error shape), auth context, login page, route guard, vitest+msw. Files: `frontend/**`. Proves: signed-out user sees Sign in with Google; 401 redirects to login; `?error=not_allowed` message.
+- [x] 4.1 Scaffold Vite React TS, api client (`X-Requested-With`, error shape), auth context, login page, route guard, vitest+msw. Files: `frontend/**`. Proves: signed-out user sees Sign in with Google; 401 redirects to login; `?error=not_allowed` message.
 - [ ] 4.2 Weekly report page with job polling and safe markdown rendering. Files: `frontend/src/pages/Weekly.tsx`, `frontend/src/components/Report.tsx`, tests. Proves: Weekly report page (progress, render, no raw HTML).
 - [ ] 4.3 Ticker page with client-side validation and job polling. Files: `frontend/src/pages/Ticker.tsx`, tests. Proves: Ticker report page, Invalid ticker inline error.
 

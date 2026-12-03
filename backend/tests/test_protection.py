@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -18,7 +19,9 @@ class Payload(BaseModel):
 def make() -> tuple[TestClient, FakeVerifier, list[str]]:
     work: list[str] = []
     verifier = FakeVerifier()
-    app = create_app(Settings.from_env(ENV), verifier=verifier)
+    app = create_app(
+        Settings.from_env(ENV), verifier=verifier, static_dir=Path("/nonexistent-dist")
+    )
     router = APIRouter(
         prefix="/api/t", dependencies=[Depends(require_user), Depends(require_csrf)]
     )

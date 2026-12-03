@@ -15,10 +15,26 @@ function normalise(raw: string): string | null {
   return value.toUpperCase()
 }
 
-export default function Ticker({ pollMs }: { pollMs?: number }) {
-  const [text, setText] = useState('')
+export default function Ticker({
+  pollMs,
+  initialSymbol = '',
+  searchId = '',
+}: {
+  pollMs?: number
+  initialSymbol?: string
+  searchId?: string
+}) {
+  const [text, setText] = useState(initialSymbol)
+  const [seed, setSeed] = useState(searchId)
   const [invalid, setInvalid] = useState(false)
   const ticker = useRef('')
+
+  // A new search refills the box without discarding a report that is still running.
+  if (seed !== searchId) {
+    setSeed(searchId)
+    setText(initialSymbol)
+    setInvalid(false)
+  }
 
   const startJob = useCallback(async () => {
     try {
@@ -51,38 +67,50 @@ export default function Ticker({ pollMs }: { pollMs?: number }) {
   const showAlert = (state.phase === 'failed' && !invalid) || state.phase === 'rejected'
 
   return (
-    <section>
+    <section className="page">
       <h1>Ticker report</h1>
-      <form onSubmit={submit} noValidate>
-        <label>
-          Ticker symbol
-          <input
-            type="text"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            aria-invalid={invalid}
-            autoComplete="off"
-          />
-        </label>
-        <button type="submit" disabled={running}>
-          Get report
-        </button>
-      </form>
-      {invalid && <p role="alert">{INVALID_MESSAGE}</p>}
-      {running && (
-        <p role="status">
-          {state.status === 'queued' ? 'Queued…' : 'Researching, this can take a few minutes…'}
-        </p>
-      )}
-      {showAlert && (
-        <div role="alert">
-          <p>{state.phase === 'failed' || state.phase === 'rejected' ? state.message : ''}</p>
-          <button type="button" onClick={submit}>
-            Try again
-          </button>
+      <div className="columns">
+        <div className="card">
+          <h2>Analyze a stock</h2>
+          <p className="muted">Enter one symbol to get the agent's analysis.</p>
+          <form onSubmit={submit} noValidate>
+            <label>
+              Ticker symbol
+              <input
+                type="text"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                aria-invalid={invalid}
+                autoComplete="off"
+              />
+            </label>
+            <button type="submit" disabled={running}>
+              Get report
+            </button>
+          </form>
+          {invalid && <p role="alert">{INVALID_MESSAGE}</p>}
+          {running && (
+            <p role="status">
+              {state.status === 'queued' ? 'Queued…' : 'Researching, this can take a few minutes…'}
+            </p>
+          )}
+          {showAlert && (
+            <div role="alert">
+              <p>{state.phase === 'failed' || state.phase === 'rejected' ? state.message : ''}</p>
+              <button type="button" onClick={submit}>
+                Try again
+              </button>
+            </div>
+          )}
         </div>
-      )}
-      {state.phase === 'completed' && <Report markdown={state.markdown} />}
+        <div className="card">
+          {state.phase === 'completed' ? (
+            <Report markdown={state.markdown} />
+          ) : (
+            <p className="muted empty">Your report will appear here.</p>
+          )}
+        </div>
+      </div>
     </section>
   )
 }

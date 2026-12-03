@@ -10,10 +10,15 @@ export default function Login() {
   const error = params.get('error')
   const message = error ? MESSAGES[error] : undefined
   return (
-    <main>
-      <h1>Midas</h1>
-      {message && <p role="alert">{message}</p>}
-      <a href="/auth/login">Sign in with Google</a>
+    <main className="login">
+      <div className="card">
+        <h1>Midas</h1>
+        <p className="muted">Stock research from your own agent.</p>
+        {message && <p role="alert">{message}</p>}
+        <a className="button" href="/auth/login">
+          Sign in with Google
+        </a>
+      </div>
     </main>
   )
 }

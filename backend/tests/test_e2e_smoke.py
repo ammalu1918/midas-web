@@ -2,6 +2,7 @@
 
 import json
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -10,6 +11,7 @@ from midas_web.a2a_client import A2AClient
 from midas_web.config import Settings
 from midas_web.jobs import JobService
 from midas_web.main import create_app
+from midas_web.store import ReportStore
 from test_auth import ENV, FakeVerifier, start
 
 HEADERS = {"X-Requested-With": "midas-web"}
@@ -52,12 +54,13 @@ class Agent:
 class Browser:
     """Test client that records everything the browser would see."""
 
-    def __init__(self) -> None:
+    def __init__(self, db: Path | None = None) -> None:
         self.agent = Agent()
         self.verifier = FakeVerifier()
         http = httpx.AsyncClient(transport=httpx.MockTransport(self.agent))
         a2a = A2AClient("http://agent.internal:9999/", TOKEN, http)
-        service = JobService(a2a, clock=lambda: NOW)
+        store = None if db is None else ReportStore(db)
+        service = JobService(a2a, clock=lambda: NOW, store=store)
         app = create_app(Settings.from_env(ENV), verifier=self.verifier, job_service=service)
         self.client = TestClient(app, follow_redirects=False)
         self.seen: list[httpx.Response] = []
@@ -87,8 +90,8 @@ class Browser:
         assert TOKEN not in json.dumps(dict(self.client.cookies))
 
 
-def test_full_journey() -> None:
-    b = Browser()
+def test_full_journey(tmp_path: Path) -> None:
+    b = Browser(tmp_path / "r.db")
     assert b.request("GET", "/api/me").status_code == 401
 
     login = b.request("GET", "/auth/login")
@@ -106,6 +109,15 @@ def test_full_journey() -> None:
     assert ticker.status_code == 202
     assert b.poll(ticker.json()["id"])["report"] == {"markdown": TICKER}
     assert b.agent.sends[-1] == {"tickers": ["AAPL"]}
+
+    restarted = Browser(tmp_path / "r.db")
+    restarted.sign_in("a@x.com")
+    listed = restarted.request("GET", "/api/reports").json()["reports"]
+    assert sorted(r["kind"] for r in listed) == ["ticker", "weekly"]
+    kept = next(r for r in listed if r["kind"] == "weekly")
+    assert restarted.request("GET", f"/api/reports/{kept['id']}").json()["markdown"] == WEEKLY
+    assert restarted.agent.sends == []
+    restarted.assert_token_never_seen()
 
     assert b.request("POST", "/auth/logout", headers=HEADERS).status_code in (200, 204)
     assert b.request("GET", "/api/me").status_code == 401

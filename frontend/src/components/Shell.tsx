@@ -55,6 +55,10 @@ export default function Shell() {
             <span className="nav-icon" aria-hidden="true">≡</span>
             <span className="label">History</span>
           </NavLink>
+          <NavLink to="/track-record" title="Track record">
+            <span className="nav-icon" aria-hidden="true">↗</span>
+            <span className="label">Track record</span>
+          </NavLink>
         </nav>
         <button
           type="button"

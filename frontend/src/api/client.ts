@@ -53,6 +53,24 @@ export interface Watchlist {
   limit: number
 }
 
+export interface WeekResult {
+  as_of: string
+  report_id: string
+  status: 'complete' | 'incomplete' | 'pending' | 'no_picks'
+  start: string | null
+  end: string | null
+  pick_return: number | null
+  spy_return: number | null
+  difference: number | null
+  picks: { symbol: string; weight: number; entry_date: string; return: number | null }[]
+}
+
+export interface TrackRecord {
+  configured: boolean
+  weeks: WeekResult[]
+  problem: 'rate_limited' | 'unavailable' | null
+}
+
 export interface Me {
   email: string
 }
@@ -114,3 +132,5 @@ export const getWatchlist = () => apiGet<Watchlist>('/api/watchlist')
 export const addToWatchlist = (symbol: string) => apiPost<Watchlist>('/api/watchlist', { symbol })
 export const removeFromWatchlist = (symbol: string) =>
   request<void>(`/api/watchlist/${encodeURIComponent(symbol)}`, 'DELETE')
+
+export const getTrackRecord = () => apiGet<TrackRecord>('/api/track-record')

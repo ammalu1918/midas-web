@@ -1,4 +1,4 @@
-"""SQLite storage for saved reports and watchlists (ADR 0002).
+"""SQLite storage for saved reports, watchlists and cached prices (ADR 0002).
 
 The file holds users' emails and symbols, so it is created readable by its owner only.
 """
@@ -43,6 +43,15 @@ ALTER TABLE reports ADD COLUMN shortlist INTEGER;
 ALTER TABLE reports ADD COLUMN team INTEGER;
 UPDATE reports SET shortlist = 10, team = 0 WHERE kind = 'weekly';
 """,
+    """
+CREATE TABLE price_series (
+    symbol     TEXT PRIMARY KEY,
+    start      TEXT NOT NULL,
+    end        TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    closes     TEXT NOT NULL
+);
+""",
 )
 SCHEMA_VERSION = len(_MIGRATIONS)
 _VISIBLE = "(kind = 'weekly' OR owner = ?)"
@@ -67,6 +76,17 @@ class SavedReport:
     # Weekly settings; None for ticker reports.
     shortlist: int | None = None
     team: bool | None = None
+
+
+@dataclass(frozen=True)
+class PriceSeries:
+    """Daily closes fetched together for one symbol over start..end."""
+
+    symbol: str
+    start: date
+    end: date
+    fetched_at: datetime
+    closes: dict[date, float]
 
 
 class ReportStore:
@@ -178,6 +198,34 @@ class ReportStore:
     def unwatch(self, owner: str, symbol: str) -> None:
         with self._db() as db:
             db.execute("DELETE FROM watchlist WHERE owner = ? AND symbol = ?", (owner, symbol))
+
+    def price_series(self, symbol: str) -> PriceSeries | None:
+        with self._db() as db:
+            row = db.execute("SELECT * FROM price_series WHERE symbol = ?", (symbol,)).fetchone()
+        if row is None:
+            return None
+        return PriceSeries(
+            symbol=row["symbol"],
+            start=date.fromisoformat(row["start"]),
+            end=date.fromisoformat(row["end"]),
+            fetched_at=datetime.fromisoformat(row["fetched_at"]),
+            closes={date.fromisoformat(d): c for d, c in json.loads(row["closes"]).items()},
+        )
+
+    def save_price_series(self, series: PriceSeries) -> None:
+        """Replaces the symbol's whole series: closes from different fetches are never mixed."""
+        closes = {d.isoformat(): c for d, c in series.closes.items()}
+        with self._db() as db:
+            db.execute(
+                "INSERT OR REPLACE INTO price_series VALUES (?, ?, ?, ?, ?)",
+                (
+                    series.symbol,
+                    series.start.isoformat(),
+                    series.end.isoformat(),
+                    series.fetched_at.isoformat(),
+                    json.dumps(closes),
+                ),
+            )
 
 
 def _report(row: sqlite3.Row) -> SavedReport:

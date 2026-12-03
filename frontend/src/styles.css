@@ -141,6 +141,12 @@ button.chip { padding: 0.25rem 0.75rem; font-size: 0.85rem; border-radius: 999px
 .settings label.check { justify-content: flex-start; }
 .settings label.check input { width: auto; margin: 0; }
 .settings p { margin: 0.25rem 0; font-size: 0.9rem; }
+.record table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.record th, .record td { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--line); text-align: right; vertical-align: top; }
+.record th:first-child, .record td:first-child { text-align: left; }
+.record small { display: block; color: var(--muted); }
+.record details { margin-top: 0.25rem; }
+.record summary { cursor: pointer; font-size: 0.85rem; color: var(--muted); }
 button.link { background: none; border: 0; color: var(--muted); padding: 0.25rem; font-size: 0.85rem; text-decoration: underline; }
 
 .table-scroll { overflow-x: auto; margin: 1rem 0; }

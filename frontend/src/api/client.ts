@@ -63,3 +63,6 @@ export const apiPost = <T>(path: string, body?: unknown) => request<T>(path, 'PO
 
 export const getMe = () => apiGet<Me>('/api/me')
 export const logout = () => apiPost<void>('/auth/logout')
+
+export const startWeeklyReport = () => apiPost<Job>('/api/reports/weekly')
+export const getJob = (id: string) => apiGet<Job>(`/api/jobs/${encodeURIComponent(id)}`)

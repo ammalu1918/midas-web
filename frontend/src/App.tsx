@@ -4,6 +4,7 @@ import RequireAuth from './components/RequireAuth'
 import Shell from './components/Shell'
 import Login from './pages/Login'
 import Placeholder from './pages/Placeholder'
+import Weekly from './pages/Weekly'
 
 export default function App() {
   return (
@@ -13,7 +14,7 @@ export default function App() {
         <Route element={<RequireAuth />}>
           <Route element={<Shell />}>
             <Route path="/" element={<Navigate to="/weekly" replace />} />
-            <Route path="/weekly" element={<Placeholder title="Weekly top 10" />} />
+            <Route path="/weekly" element={<Weekly />} />
             <Route path="/ticker" element={<Placeholder title="Ticker" />} />
           </Route>
         </Route>

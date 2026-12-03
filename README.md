@@ -1,2 +1,74 @@
 # midas-web
-interface to midas
+
+A small web app for the [midas](../midas) stock research agent. Allowlisted users sign in with
+Google, request the weekly top-picks report or an analysis of one ticker, and read the markdown
+report the agent produces.
+
+## Architecture
+
+- Browser (React SPA) talks only to the FastAPI backend, using a signed HttpOnly session cookie.
+- FastAPI handles Google OIDC sign-in, the email allowlist, CSRF checks and an in-memory job store.
+- The backend calls the midas A2A server (JSON-RPC over HTTP) and polls it when a job is read.
+- The A2A bearer token (`MIDAS_A2A_TOKEN`) stays server-side and never reaches the browser.
+- In production the backend also serves the built frontend from `frontend/dist`.
+
+## Configuration
+
+Set these in the environment (see `backend/.env.example`). They are validated at startup.
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `GOOGLE_CLIENT_ID` | yes | Google OAuth client id |
+| `GOOGLE_CLIENT_SECRET` | yes | Google OAuth client secret |
+| `MIDAS_WEB_SESSION_SECRET` | yes | Long random string used to sign session cookies |
+| `MIDAS_WEB_ALLOWED_EMAILS` | yes | Comma-separated emails allowed to sign in (case-insensitive) |
+| `MIDAS_A2A_URL` | no | midas A2A server URL (default `http://127.0.0.1:9999/`) |
+| `MIDAS_A2A_TOKEN` | no | Bearer token sent to the A2A server; must match the agent's |
+| `MIDAS_WEB_BASE_URL` | yes | Public URL of this app, e.g. `https://midas.example.com`; `https` makes the cookie `Secure` |
+
+## Create the Google OAuth client
+
+1. In Google Cloud Console, open APIs & Services > Credentials > Create credentials > OAuth client ID.
+2. Application type: Web application.
+3. Add the authorized redirect URI `<MIDAS_WEB_BASE_URL>/auth/callback`
+   (for dev: `http://localhost:8000/auth/callback`, or the Vite origin if you sign in through it).
+4. Copy the client id and secret into `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`.
+
+## Run the midas A2A server
+
+In the midas repo:
+
+```sh
+MIDAS_A2A_TOKEN=<token> uv run --env-file .env python scripts/serve_a2a.py --db picks.duckdb
+```
+
+It listens on `127.0.0.1:9999`. Use the same token for `MIDAS_A2A_TOKEN` here.
+
+## Development
+
+```sh
+uv run --project backend uvicorn --factory midas_web.main:create_app_from_env --port 8000
+npm --prefix frontend run dev      # Vite proxies /api and /auth to the backend
+```
+
+## Production
+
+```sh
+make build        # builds frontend/dist
+uv run --project backend uvicorn --factory midas_web.main:create_app_from_env --port 8000
+```
+
+uvicorn serves the API and `frontend/dist`.
+
+## Checks
+
+`make build lint test` (backend: ruff, mypy, pytest; frontend: lint, vitest).
+The end-to-end smoke test alone: `uv run --project backend pytest backend/tests/test_e2e_smoke.py`.
+
+## Known limitations
+
+- Jobs live in memory and are lost when the backend restarts.
+- TLS is not handled here; terminate it in a reverse proxy in front (and use an `https` base URL).
+- Agent runs take minutes and cost tokens; the weekly report is cached per week and each user may
+  have one active ticker job.
+- The agent runs one task at a time, so queued jobs can wait for others to finish.

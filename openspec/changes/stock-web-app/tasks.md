@@ -18,4 +18,4 @@
 - [x] 4.3 Ticker page with client-side validation and job polling. Files: `frontend/src/pages/Ticker.tsx`, tests. Proves: Ticker report page, Invalid ticker inline error.
 
 ## 5. Delivery
-- [ ] 5.1 README (env vars, Google OAuth client setup, run dev/prod against `scripts/serve_a2a.py`), `.env.example` without secrets, and an end-to-end smoke test with fake A2A + fake OIDC. Files: `README.md`, `backend/.env.example`, `backend/tests/test_e2e_smoke.py`.
+- [x] 5.1 README (env vars, Google OAuth client setup, run dev/prod against `scripts/serve_a2a.py`), `.env.example` without secrets, and an end-to-end smoke test with fake A2A + fake OIDC. Files: `README.md`, `backend/.env.example`, `backend/tests/test_e2e_smoke.py`.

@@ -1,22 +1,85 @@
+import { useRef, useState } from 'react'
 import Markdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+
+/** Level-two headings outside code fences, as plain text, for the section buttons. */
+function sections(markdown: string): string[] {
+  return markdown
+    .replace(/^```[\s\S]*?^```/gm, '')
+    .split('\n')
+    .flatMap((line) => /^## +(.+?)\s*$/.exec(line)?.[1] ?? [])
+    .map((title) => title.replace(/[*_`]/g, ''))
+}
+
+function download(markdown: string, name: string) {
+  const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `${name}.md`
+  link.click()
+  URL.revokeObjectURL(url)
+}
 
 /** Renders markdown without raw HTML: embedded tags are dropped, never parsed. */
-export default function Report({ markdown }: { markdown: string }) {
+export default function Report({ markdown, name = 'report' }: { markdown: string; name?: string }) {
+  const body = useRef<HTMLElement>(null)
+  const [copied, setCopied] = useState<'yes' | 'no' | null>(null)
+  const titles = sections(markdown)
+
+  const copy = () =>
+    navigator.clipboard.writeText(markdown).then(
+      () => setCopied('yes'),
+      () => setCopied('no'),
+    )
+
   return (
-    <article className="report">
-      <Markdown
-        skipHtml
-        disallowedElements={['img']}
-        components={{
-          a: ({ href, children }) => (
-            <a href={href} target="_blank" rel="noopener noreferrer">
-              {children}
-            </a>
-          ),
-        }}
-      >
-        {markdown}
-      </Markdown>
-    </article>
+    <>
+      <div className="toolbar">
+        <button type="button" className="secondary" onClick={() => void copy()}>
+          {copied === 'yes' ? 'Copied' : copied === 'no' ? 'Copy failed' : 'Copy'}
+        </button>
+        <button type="button" className="secondary" onClick={() => download(markdown, name)}>
+          Download
+        </button>
+        <button type="button" className="secondary" onClick={() => window.print()}>
+          Print
+        </button>
+      </div>
+      {titles.length > 1 && (
+        <nav className="chips" aria-label="Report sections">
+          {titles.map((title, i) => (
+            <button
+              type="button"
+              className="chip"
+              key={`${i}-${title}`}
+              onClick={() => body.current?.querySelectorAll('h2')[i]?.scrollIntoView({ behavior: 'smooth' })}
+            >
+              {title}
+            </button>
+          ))}
+        </nav>
+      )}
+      <article className="report" ref={body}>
+        <Markdown
+          skipHtml
+          remarkPlugins={[remarkGfm]}
+          disallowedElements={['img']}
+          components={{
+            a: ({ href, children }) => (
+              <a href={href} target="_blank" rel="noopener noreferrer">
+                {children}
+              </a>
+            ),
+            table: ({ children }) => (
+              <div className="table-scroll">
+                <table>{children}</table>
+              </div>
+            ),
+          }}
+        >
+          {markdown}
+        </Markdown>
+      </article>
+    </>
   )
 }

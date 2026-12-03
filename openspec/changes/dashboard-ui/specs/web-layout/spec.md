@@ -27,3 +27,37 @@ searched text filled in, without starting a report.
 #### Scenario: Searching while a report runs
 - **WHEN** a ticker report is in progress and the user searches another symbol
 - **THEN** the box shows the new symbol and the running report keeps showing progress
+
+### Requirement: Report tools
+The frontend SHALL render markdown tables in a report and let the user copy, download and print it and
+jump to its sections.
+
+#### Scenario: Report with tables and sections
+- **WHEN** a completed report contains a markdown table and several sections
+- **THEN** the table renders as a table and each section has a jump button
+
+#### Scenario: Copying and printing
+- **WHEN** the user chooses copy or print
+- **THEN** the report markdown is placed on the clipboard, or the print dialog opens
+
+### Requirement: Display preferences
+The frontend SHALL let the user choose a theme and collapse the menu, and remember both in the browser.
+
+#### Scenario: Choosing a theme
+- **WHEN** the user selects the dark theme
+- **THEN** the page uses it and the choice is remembered
+
+#### Scenario: Collapsing the menu
+- **WHEN** the user collapses the menu
+- **THEN** the navigation links keep their names
+
+### Requirement: Recent symbols
+The frontend SHALL keep up to six recently requested symbols per signed-in email in the browser.
+
+#### Scenario: Reusing a recent symbol
+- **WHEN** the user chooses a recent symbol
+- **THEN** the symbol box is filled and no report request is sent
+
+#### Scenario: Separate users and clearing
+- **WHEN** another user signs in on the same browser, or the user clears the list
+- **THEN** the earlier symbols are not shown

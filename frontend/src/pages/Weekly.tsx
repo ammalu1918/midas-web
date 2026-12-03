@@ -1,4 +1,5 @@
 import { startWeeklyReport } from '../api/client'
+import Progress from '../components/Progress'
 import Report from '../components/Report'
 import { useJob } from '../hooks/useJob'
 
@@ -13,16 +14,14 @@ export default function Weekly({ pollMs }: { pollMs?: number }) {
         <div className="card">
           <h2>This week</h2>
           <p className="muted">The agent's top picks. The report is shared and reused for the week.</p>
-          <p className="callout">A new report can take a few minutes.</p>
+          {state.phase !== 'completed' && <p className="callout">A new report can take a few minutes.</p>}
           {(state.phase === 'idle' || running) && (
             <button type="button" onClick={start} disabled={running}>
               Get this week's top 10
             </button>
           )}
           {running && (
-            <p role="status">
-              {state.status === 'queued' ? 'Queued…' : 'Researching, this can take a few minutes…'}
-            </p>
+            <Progress status={state.status} />
           )}
           {(state.phase === 'failed' || state.phase === 'rejected') && (
             <div role="alert">
@@ -35,7 +34,7 @@ export default function Weekly({ pollMs }: { pollMs?: number }) {
         </div>
         <div className="card">
           {state.phase === 'completed' ? (
-            <Report markdown={state.markdown} />
+            <Report markdown={state.markdown} name="weekly-top-10" />
           ) : (
             <p className="muted empty">Your report will appear here.</p>
           )}

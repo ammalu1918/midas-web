@@ -1,12 +1,23 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
+import { usePreference } from '../preferences'
+
+type Theme = 'system' | 'light' | 'dark'
+const isTheme = (v: unknown): v is Theme => v === 'system' || v === 'light' || v === 'dark'
+const isBoolean = (v: unknown): v is boolean => typeof v === 'boolean'
 
 export default function Shell() {
   const { state, signOut } = useAuth()
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
+  const [theme, setTheme] = usePreference<Theme>('midas.theme', 'system', isTheme)
+  const [collapsed, setCollapsed] = usePreference('midas.sidebar.collapsed', false, isBoolean)
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+  }, [theme])
 
   // Only fills in the ticker page: a report costs agent time, so the user still starts it.
   const search = (e: FormEvent) => {
@@ -18,7 +29,7 @@ export default function Shell() {
   }
 
   return (
-    <div className="app">
+    <div className={collapsed ? 'app collapsed' : 'app'}>
       <aside className="sidebar">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">M</span>
@@ -28,9 +39,24 @@ export default function Shell() {
           </span>
         </div>
         <nav aria-label="Main">
-          <NavLink to="/weekly">Weekly top 10</NavLink>
-          <NavLink to="/ticker">Ticker</NavLink>
+          <NavLink to="/weekly" title="Weekly top 10">
+            <span className="nav-icon" aria-hidden="true">★</span>
+            <span className="label">Weekly top 10</span>
+          </NavLink>
+          <NavLink to="/ticker" title="Ticker">
+            <span className="nav-icon" aria-hidden="true">⌕</span>
+            <span className="label">Ticker</span>
+          </NavLink>
         </nav>
+        <button
+          type="button"
+          className="collapse"
+          aria-label={collapsed ? 'Expand menu' : 'Collapse menu'}
+          aria-expanded={!collapsed}
+          onClick={() => setCollapsed(!collapsed)}
+        >
+          {collapsed ? '›' : '‹'}
+        </button>
       </aside>
       <div className="content">
         <header className="topbar">
@@ -45,6 +71,11 @@ export default function Shell() {
             />
           </form>
           <div className="account">
+            <select aria-label="Theme" value={theme} onChange={(e) => setTheme(e.target.value as Theme)}>
+              <option value="system">System theme</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
             <span>{state.status === 'signedIn' ? state.email : ''}</span>
             <button type="button" className="secondary" onClick={() => void signOut()}>
               Sign out

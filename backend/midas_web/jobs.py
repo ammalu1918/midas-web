@@ -69,6 +69,14 @@ class Job:
     inflight: "asyncio.Future[None] | None" = field(default=None, repr=False, compare=False)
 
 
+def normalise_symbol(raw: str) -> str:
+    """The upper-case ticker symbol, or ValueError."""
+    stripped = raw.strip()
+    if len(stripped) > MAX_TICKER_LENGTH or not TICKER_PATTERN.fullmatch(stripped):
+        raise ValueError("invalid ticker")
+    return stripped.upper()
+
+
 def _monday(now: datetime) -> date:
     day = now.astimezone(UTC).date()
     return day - timedelta(days=day.weekday())
@@ -113,10 +121,7 @@ class JobService:
         return job
 
     async def start_ticker(self, user: str, ticker: str) -> Job:
-        stripped = ticker.strip()
-        if len(stripped) > MAX_TICKER_LENGTH or not TICKER_PATTERN.fullmatch(stripped):
-            raise ValueError("invalid ticker")
-        symbol = stripped.upper()
+        symbol = normalise_symbol(ticker)
         while (existing := self._open_tickers.get(user)) is not None:
             await self._refresh(existing)
             if existing.status not in FINAL:

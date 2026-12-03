@@ -15,7 +15,7 @@ from midas_web.a2a_client import A2AClient, AgentTask, AgentUnavailable
 from midas_web.config import DEFAULT_DB_PATH, Settings
 from midas_web.jobs import MAX_BACKGROUND_FAILURES, JobService
 from midas_web.main import create_app
-from midas_web.store import ReportStore, SavedReport, StoreError
+from midas_web.store import SCHEMA_VERSION, ReportStore, SavedReport, StoreError
 from test_auth import ENV, FakeVerifier
 from test_jobs import ALICE, BOB, FakeClient
 from test_reports_api import HEADERS, sign_in
@@ -57,7 +57,7 @@ def test_store_survives_reopening_and_is_private(tmp_path: Path) -> None:
     assert ReportStore(path).get_visible("w1", BOB) == saved("w1", orders=[BUY])
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     with sqlite3.connect(path) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
 
 
 def test_store_refuses_a_newer_schema(tmp_path: Path) -> None:

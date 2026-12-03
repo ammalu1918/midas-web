@@ -6,21 +6,13 @@ import Report from '../components/Report'
 import { useAuth } from '../auth/AuthContext'
 import { useJob } from '../hooks/useJob'
 import { usePreference } from '../preferences'
+import { INVALID_TICKER_MESSAGE, normaliseTicker, TICKER_PATTERN } from '../tickers'
 
-const INVALID_MESSAGE = 'Enter a valid ticker symbol, e.g. AAPL or BRK.B'
 const TOO_MANY_MESSAGE = 'You already have a report running. Please wait for it to finish.'
-const TICKER_PATTERN = /^(?=.{1,8}$)[A-Za-z]+(\.[A-Za-z]+)?$/
-const MAX_LENGTH = 8
 const MAX_RECENT = 6
 
 const isSymbolList = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((s) => typeof s === 'string' && TICKER_PATTERN.test(s))
-
-function normalise(raw: string): string | null {
-  const value = raw.trim()
-  if (value.length > MAX_LENGTH || !TICKER_PATTERN.test(value)) return null
-  return value.toUpperCase()
-}
 
 export default function Ticker({
   pollMs,
@@ -67,7 +59,7 @@ export default function Ticker({
 
   const submit = (e?: FormEvent, symbol: string = text) => {
     e?.preventDefault()
-    const normalised = normalise(symbol)
+    const normalised = normaliseTicker(symbol)
     if (normalised === null) {
       setInvalid(true)
       return
@@ -124,7 +116,7 @@ export default function Ticker({
               </div>
             </div>
           )}
-          {invalid && <p role="alert">{INVALID_MESSAGE}</p>}
+          {invalid && <p role="alert">{INVALID_TICKER_MESSAGE}</p>}
           {running && (
             <Progress status={state.status} />
           )}

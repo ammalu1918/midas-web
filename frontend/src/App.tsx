@@ -5,6 +5,7 @@ import Shell from './components/Shell'
 import History from './pages/History'
 import Login from './pages/Login'
 import Ticker from './pages/Ticker'
+import Watchlist from './pages/Watchlist'
 import Weekly from './pages/Weekly'
 
 function TickerRoute() {
@@ -23,6 +24,7 @@ export default function App() {
             <Route path="/" element={<Navigate to="/weekly" replace />} />
             <Route path="/weekly" element={<Weekly />} />
             <Route path="/ticker" element={<TickerRoute />} />
+            <Route path="/watchlist" element={<Watchlist />} />
             <Route path="/history" element={<History />} />
           </Route>
         </Route>

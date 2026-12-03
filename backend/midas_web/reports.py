@@ -44,15 +44,15 @@ def saved_json(report: SavedReport, user: str) -> dict[str, Any]:
     }
 
 
-def _store(request: Request) -> ReportStore:
+def report_store(request: Request) -> ReportStore:
     store = _service(request).store
     if store is None:
-        raise api_error(404, "NOT_FOUND", "Report history is not available.")
+        raise api_error(404, "NOT_FOUND", "Saved data is not available.")
     return store
 
 
 def _saved(request: Request, report_id: str, user: str) -> SavedReport:
-    report = _store(request).get_visible(report_id, user)
+    report = report_store(request).get_visible(report_id, user)
     if report is None:
         raise api_error(404, "NOT_FOUND", "Report not found.")
     return report
@@ -93,7 +93,7 @@ def build_router() -> APIRouter:
     # Plain functions: FastAPI runs them in a worker thread, off the event loop.
     @router.get("/reports")
     def list_reports(request: Request, user: str = Depends(require_user)) -> dict[str, Any]:
-        reports = _store(request).list_visible(user)
+        reports = report_store(request).list_visible(user)
         return {"reports": [saved_json(r, user) for r in reports]}
 
     @router.get("/reports/{report_id}")
@@ -109,6 +109,6 @@ def build_router() -> APIRouter:
     ) -> None:
         if _saved(request, report_id, user).kind != "ticker":
             raise api_error(403, "FORBIDDEN", "Weekly reports cannot be deleted.")
-        _store(request).delete_own_ticker(report_id, user)
+        report_store(request).delete_own_ticker(report_id, user)
 
     return router

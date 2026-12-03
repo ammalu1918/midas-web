@@ -40,6 +40,16 @@ export interface SavedReport extends SavedSummary {
   markdown: string
 }
 
+export interface Watched {
+  symbol: string
+  latest: { id: string; completed_at: string } | null
+}
+
+export interface Watchlist {
+  symbols: Watched[]
+  limit: number
+}
+
 export interface Me {
   email: string
 }
@@ -88,3 +98,8 @@ export const listReports = () => apiGet<{ reports: SavedSummary[] }>('/api/repor
 export const getReport = (id: string) => apiGet<SavedReport>(`/api/reports/${encodeURIComponent(id)}`)
 export const deleteReport = (id: string) =>
   request<void>(`/api/reports/${encodeURIComponent(id)}`, 'DELETE')
+
+export const getWatchlist = () => apiGet<Watchlist>('/api/watchlist')
+export const addToWatchlist = (symbol: string) => apiPost<Watchlist>('/api/watchlist', { symbol })
+export const removeFromWatchlist = (symbol: string) =>
+  request<void>(`/api/watchlist/${encodeURIComponent(symbol)}`, 'DELETE')

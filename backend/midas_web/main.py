@@ -16,6 +16,7 @@ from midas_web.config import Settings
 from midas_web.jobs import JobService
 from midas_web.reports import build_router as build_reports_router
 from midas_web.store import ReportStore
+from midas_web.watchlist import build_router as build_watchlist_router
 
 DEFAULT_STATIC_DIR = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 _API_PREFIXES = ("api", "auth")
@@ -66,6 +67,7 @@ def create_app(
     )
     app.include_router(build_router(settings, active))
     app.include_router(build_reports_router())
+    app.include_router(build_watchlist_router())
 
     @app.get("/api/health")
     async def health() -> dict[str, str]:

@@ -6,8 +6,8 @@
 - [x] 1.4 History page and week comparison (`frontend/src/**`, tests). Proves: Comparing weeks.
 
 ## 2. Watchlist
-- [ ] 2.1 Watchlist storage and endpoints (`backend/midas_web/**`, tests). Proves: Adding and removing, Limit.
-- [ ] 2.2 Watchlist page (`frontend/src/**`, tests). Proves: Opening the watchlist.
+- [x] 2.1 Watchlist storage and endpoints (`backend/midas_web/**`, tests). Proves: Adding and removing, Limit.
+- [x] 2.2 Watchlist page (`frontend/src/**`, tests). Proves: Opening the watchlist.
 
 ## 3. Report settings
 - [ ] 3.1 Settings in the weekly endpoint, cache key, per-user limit and `record_orders: false` for non-default runs (`backend/midas_web/{jobs,reports,a2a_client}.py`, tests). Proves: Default, Different settings, Out of range, Second run.

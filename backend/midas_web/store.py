@@ -1,4 +1,4 @@
-"""SQLite storage for saved reports (ADR 0002).
+"""SQLite storage for saved reports and watchlists (ADR 0002).
 
 The file holds users' emails and symbols, so it is created readable by its owner only.
 """
@@ -13,8 +13,9 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-SCHEMA_VERSION = 1
-_SCHEMA = """
+# One script per schema version, applied in order. Never edit a released one: append.
+_MIGRATIONS = (
+    """
 CREATE TABLE reports (
     id           TEXT PRIMARY KEY,
     kind         TEXT NOT NULL CHECK (kind IN ('weekly', 'ticker')),
@@ -27,7 +28,17 @@ CREATE TABLE reports (
     orders       TEXT
 );
 CREATE INDEX reports_completed ON reports (completed_at DESC);
-"""
+""",
+    """
+CREATE TABLE watchlist (
+    owner    TEXT NOT NULL,
+    symbol   TEXT NOT NULL,
+    added_at TEXT NOT NULL,
+    PRIMARY KEY (owner, symbol)
+);
+""",
+)
+SCHEMA_VERSION = len(_MIGRATIONS)
 _VISIBLE = "(kind = 'weekly' OR owner = ?)"
 
 
@@ -68,10 +79,8 @@ class ReportStore:
                 raise StoreError(
                     f"Database schema {version} is newer than this version supports"
                 )
-            if version == 0:
-                db.executescript(
-                    f"BEGIN;{_SCHEMA}PRAGMA user_version = {SCHEMA_VERSION};COMMIT;"
-                )
+            for number, script in enumerate(_MIGRATIONS[version:], start=version + 1):
+                db.executescript(f"BEGIN;{script}PRAGMA user_version = {number};COMMIT;")
         self._ready = True
 
     @contextmanager
@@ -122,6 +131,40 @@ class ReportStore:
                 "DELETE FROM reports WHERE id = ? AND kind = 'ticker' AND owner = ?",
                 (report_id, user),
             )
+
+    def watchlist(self, owner: str) -> list[tuple[str, SavedReport | None]]:
+        """The owner's symbols in the order added, each with their latest ticker report."""
+        with self._db() as db:
+            symbols = db.execute(
+                "SELECT symbol FROM watchlist WHERE owner = ? ORDER BY added_at, symbol", (owner,)
+            ).fetchall()
+            found = []
+            for (symbol,) in symbols:
+                row = db.execute(
+                    "SELECT * FROM reports WHERE kind = 'ticker' AND owner = ? AND symbol = ?"
+                    " ORDER BY completed_at DESC LIMIT 1",
+                    (owner, symbol),
+                ).fetchone()
+                found.append((str(symbol), None if row is None else _report(row)))
+        return found
+
+    def watch(self, owner: str, symbol: str, added_at: datetime, limit: int) -> bool:
+        """Add a symbol. False if the list is full and does not already hold it."""
+        with self._db() as db:
+            # One statement, so concurrent requests cannot pass the limit together.
+            db.execute(
+                "INSERT OR IGNORE INTO watchlist SELECT ?, ?, ?"
+                " WHERE (SELECT COUNT(*) FROM watchlist WHERE owner = ?) < ?",
+                (owner, symbol, added_at.isoformat(), owner, limit),
+            )
+            held = db.execute(
+                "SELECT 1 FROM watchlist WHERE owner = ? AND symbol = ?", (owner, symbol)
+            ).fetchone()
+        return held is not None
+
+    def unwatch(self, owner: str, symbol: str) -> None:
+        with self._db() as db:
+            db.execute("DELETE FROM watchlist WHERE owner = ? AND symbol = ?", (owner, symbol))
 
 
 def _report(row: sqlite3.Row) -> SavedReport:

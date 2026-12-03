@@ -1,0 +1,141 @@
+import { useCallback, useEffect, useState } from 'react'
+import { deleteReport, getReport, listReports } from '../api/client'
+import type { SavedReport, SavedSummary } from '../api/client'
+import { useAuth } from '../auth/AuthContext'
+import Report from '../components/Report'
+
+const title = (r: SavedSummary) =>
+  r.kind === 'weekly' ? `Weekly top 10, week of ${r.as_of ?? 'unknown'}` : `${r.symbol ?? 'Ticker'} analysis`
+
+const saved = (r: SavedSummary) => new Date(r.completed_at).toLocaleString()
+
+/** Older first: by the week reported on, then by when it was saved. */
+const byAge = (a: SavedSummary, b: SavedSummary) =>
+  (a.as_of ?? '').localeCompare(b.as_of ?? '') || Date.parse(a.completed_at) - Date.parse(b.completed_at)
+
+function Changes({ older, newer }: { older: SavedReport; newer: SavedReport }) {
+  if (!older.picks || !newer.picks) {
+    return <p className="muted">Picks are not recorded for one of these reports, so changes cannot be listed.</p>
+  }
+  const missing = (from: string[], other: string[]) => from.filter((s) => !other.includes(s)).join(', ') || 'none'
+  return (
+    <dl>
+      <dt>Added</dt>
+      <dd>{missing(newer.picks, older.picks)}</dd>
+      <dt>Dropped</dt>
+      <dd>{missing(older.picks, newer.picks)}</dd>
+    </dl>
+  )
+}
+
+export default function History() {
+  const { handleApiError } = useAuth()
+  const [reports, setReports] = useState<SavedSummary[] | null>(null)
+  const [chosen, setChosen] = useState<string[]>([])
+  const [shown, setShown] = useState<SavedReport[]>([])
+  const [error, setError] = useState<string | null>(null)
+
+  const fail = useCallback(
+    (err: unknown) => {
+      handleApiError(err)
+      setError(err instanceof Error && err.message ? err.message : 'Something went wrong. Please try again.')
+    },
+    [handleApiError],
+  )
+
+  useEffect(() => {
+    listReports().then((r) => setReports(r.reports), fail)
+  }, [fail])
+
+  const open = (ids: string[]) => {
+    setError(null)
+    Promise.all(ids.map(getReport)).then((found) => setShown(found.sort(byAge)), fail)
+  }
+
+  const remove = (report: SavedSummary) => {
+    if (!window.confirm(`Delete the ${title(report)} saved ${saved(report)}?`)) return
+    setError(null)
+    deleteReport(report.id).then(() => {
+      setReports((all) => all?.filter((r) => r.id !== report.id) ?? null)
+      setShown((all) => all.filter((r) => r.id !== report.id))
+    }, fail)
+  }
+
+  const toggle = (id: string) =>
+    setChosen((ids) => (ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id]))
+
+  const [first, second] = shown
+
+  return (
+    <section className="page history">
+      <h1>History</h1>
+      {error && <p role="alert">{error}</p>}
+      <div className="card history-index">
+        {reports === null ? (
+          !error && <p className="muted">Loading…</p>
+        ) : reports.length === 0 ? (
+          <p className="muted empty">Completed reports will appear here.</p>
+        ) : (
+          <>
+            <ul className="history-list">
+              {reports.map((r) => (
+                <li key={r.id}>
+                  <span className="title">
+                    {title(r)}
+                    <small>Saved {saved(r)}</small>
+                  </span>
+                  {r.kind === 'weekly' && (
+                    <label>
+                      <input
+                        type="checkbox"
+                        aria-label={`Compare ${title(r)} saved ${saved(r)}`}
+                        checked={chosen.includes(r.id)}
+                        disabled={chosen.length >= 2 && !chosen.includes(r.id)}
+                        onChange={() => toggle(r.id)}
+                      />
+                      Compare
+                    </label>
+                  )}
+                  <button type="button" className="secondary" aria-label={`Open ${title(r)}`} onClick={() => open([r.id])}>
+                    Open
+                  </button>
+                  {r.deletable && (
+                    <button type="button" className="secondary" aria-label={`Delete ${title(r)}`} onClick={() => remove(r)}>
+                      Delete
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <button type="button" disabled={chosen.length !== 2} onClick={() => open(chosen)}>
+              Compare two weekly reports
+            </button>
+          </>
+        )}
+      </div>
+      {first && second ? (
+        <>
+          <div className="card">
+            <h2>Changes in picks</h2>
+            <Changes older={first} newer={second} />
+          </div>
+          <div className="compare">
+            {shown.map((r) => (
+              <div className="card" key={r.id}>
+                <h2>{title(r)}</h2>
+                <Report markdown={r.markdown} name={`weekly-${r.as_of ?? r.id}`} />
+              </div>
+            ))}
+          </div>
+        </>
+      ) : (
+        first && (
+          <div className="card">
+            <h2>{title(first)}</h2>
+            <Report markdown={first.markdown} name={`${first.symbol ?? 'weekly'}-${first.as_of ?? first.id}`} />
+          </div>
+        )
+      )}
+    </section>
+  )
+}

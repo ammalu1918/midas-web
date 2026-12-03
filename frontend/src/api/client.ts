@@ -25,6 +25,21 @@ export interface Job {
   report?: Report
 }
 
+export interface SavedSummary {
+  id: string
+  kind: JobKind
+  symbol: string | null
+  as_of: string | null
+  completed_at: string
+  /** Buy symbols; null when the agent sent no order data. */
+  picks: string[] | null
+  deletable: boolean
+}
+
+export interface SavedReport extends SavedSummary {
+  markdown: string
+}
+
 export interface Me {
   email: string
 }
@@ -68,3 +83,8 @@ export const startWeeklyReport = () => apiPost<Job>('/api/reports/weekly')
 export const startTickerReport = (ticker: string) =>
   apiPost<Job>('/api/reports/ticker', { ticker })
 export const getJob = (id: string) => apiGet<Job>(`/api/jobs/${encodeURIComponent(id)}`)
+
+export const listReports = () => apiGet<{ reports: SavedSummary[] }>('/api/reports')
+export const getReport = (id: string) => apiGet<SavedReport>(`/api/reports/${encodeURIComponent(id)}`)
+export const deleteReport = (id: string) =>
+  request<void>(`/api/reports/${encodeURIComponent(id)}`, 'DELETE')

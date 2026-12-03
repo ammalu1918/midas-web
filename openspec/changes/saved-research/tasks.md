@@ -3,7 +3,7 @@
 - [x] 1.1 SQLite store with schema versioning and `MIDAS_WEB_DB` (`backend/midas_web/{store,config}.py`, tests, `.gitignore`). Proves: Restart.
 - [x] 1.2 Read `paper-orders`, save completed jobs, background poller (`backend/midas_web/{a2a_client,jobs,main}.py`, tests). Proves: User leaves while it runs.
 - [x] 1.3 History endpoints with ownership and delete (`backend/midas_web/reports.py`, tests). Proves: Another user's ticker report, Deleting a weekly report.
-- [ ] 1.4 History page and week comparison (`frontend/src/**`, tests). Proves: Comparing weeks.
+- [x] 1.4 History page and week comparison (`frontend/src/**`, tests). Proves: Comparing weeks.
 
 ## 2. Watchlist
 - [ ] 2.1 Watchlist storage and endpoints (`backend/midas_web/**`, tests). Proves: Adding and removing, Limit.

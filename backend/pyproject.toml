@@ -5,7 +5,7 @@ requires-python = ">=3.12"
 dependencies = ["fastapi", "uvicorn", "httpx", "authlib", "itsdangerous", "pydantic"]
 
 [dependency-groups]
-dev = ["pytest", "pytest-asyncio", "ruff", "mypy"]
+dev = ["pytest", "pytest-asyncio", "ruff", "mypy", "types-authlib"]
 
 [build-system]
 requires = ["hatchling"]

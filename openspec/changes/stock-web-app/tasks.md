@@ -4,7 +4,7 @@
 - [x] 1.2 `A2AClient` with `submit_top_picks`, `submit_ticker`, `get_task`, bearer header, artifact parsing, error mapping. Files: `backend/midas_web/a2a_client.py`, `backend/tests/test_a2a_client.py` (httpx MockTransport). Proves: request shape (`shortlist: 10`, `tickers: ["AAPL"]`), "Agent unavailable or failed".
 
 ## 2. Authentication
-- [ ] 2.1 Google OIDC login/callback/logout, allowlist, session cookie, `OidcVerifier` seam. Files: `backend/midas_web/auth.py`, `backend/tests/test_auth.py`. Proves: Successful sign-in, Email not on the allowlist, Unverified email or bad state, Logout.
+- [x] 2.1 Google OIDC login/callback/logout, allowlist, session cookie, `OidcVerifier` seam. Files: `backend/midas_web/auth.py`, `backend/tests/test_auth.py`. Proves: Successful sign-in, Email not on the allowlist, Unverified email or bad state, Logout.
 - [ ] 2.2 Session + CSRF dependency and consistent error shape on `/api/*`. Files: `backend/midas_web/api.py` (deps only), `backend/tests/test_protection.py`. Proves: Unauthenticated call, Missing CSRF header.
 
 ## 3. Report routing

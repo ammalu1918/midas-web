@@ -1,6 +1,6 @@
 <!-- sdlc-track: major -->
 ## 1. Backend foundation
-- [ ] 1.1 Scaffold `backend/` (pyproject with uv, ruff, mypy, pytest), `midas_web/config.py` validating env; `GET /api/health`. Files: `backend/pyproject.toml`, `backend/midas_web/{__init__,config,main}.py`, `backend/tests/test_health.py`. Proves: startup fails clearly on missing config; health open.
+- [x] 1.1 Scaffold `backend/` (pyproject with uv, ruff, mypy, pytest), `midas_web/config.py` validating env; `GET /api/health`. Files: `backend/pyproject.toml`, `backend/midas_web/{__init__,config,main}.py`, `backend/tests/test_health.py`. Proves: startup fails clearly on missing config; health open.
 - [ ] 1.2 `A2AClient` with `submit_top_picks`, `submit_ticker`, `get_task`, bearer header, artifact parsing, error mapping. Files: `backend/midas_web/a2a_client.py`, `backend/tests/test_a2a_client.py` (httpx MockTransport). Proves: request shape (`shortlist: 10`, `tickers: ["AAPL"]`), "Agent unavailable or failed".
 
 ## 2. Authentication

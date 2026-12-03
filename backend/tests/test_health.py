@@ -1,0 +1,42 @@
+import pytest
+from fastapi.testclient import TestClient
+from midas_web.config import ConfigError, Settings
+from midas_web.main import create_app
+
+ENV = {
+    "GOOGLE_CLIENT_ID": "cid",
+    "GOOGLE_CLIENT_SECRET": "csecret",
+    "MIDAS_WEB_SESSION_SECRET": "sessionsecret",
+    "MIDAS_WEB_ALLOWED_EMAILS": "A@x.com, b@x.com",
+    "MIDAS_WEB_BASE_URL": "http://localhost:8000",
+}
+
+
+def test_health_is_open() -> None:
+    client = TestClient(create_app(Settings.from_env(ENV)))
+    resp = client.get("/api/health")
+    assert resp.status_code == 200
+    assert resp.json() == {"status": "ok"}
+
+
+def test_settings_defaults_and_normalisation() -> None:
+    s = Settings.from_env(ENV)
+    assert s.allowed_emails == frozenset({"a@x.com", "b@x.com"})
+    assert s.a2a_url == "http://127.0.0.1:9999/"
+    assert s.a2a_token is None
+
+
+@pytest.mark.parametrize("name", sorted(ENV))
+def test_missing_required_names_variable(name: str) -> None:
+    env = {k: v for k, v in ENV.items() if k != name}
+    with pytest.raises(ConfigError) as exc:
+        Settings.from_env(env)
+    assert name in str(exc.value)
+
+
+def test_error_never_contains_secret_values() -> None:
+    env = {k: v for k, v in ENV.items() if k != "GOOGLE_CLIENT_ID"}
+    with pytest.raises(ConfigError) as exc:
+        Settings.from_env(env)
+    assert "csecret" not in str(exc.value)
+    assert "sessionsecret" not in str(exc.value)

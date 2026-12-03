@@ -141,7 +141,7 @@ def test_valid_ticker_is_uppercased_and_sent_alone() -> None:
     assert agent.sends == [{"tickers": ["AAPL"]}]
 
 
-@pytest.mark.parametrize("ticker", ["", "   ", "TOOLONGXYZ", "ABCDEFGHI", "AA PL", "AAPL1", "A..B", "A.B.C", ".A", "A.", "<b>"])
+@pytest.mark.parametrize("ticker", ["", "   ", "TOOLONGXYZ", "ABCDEFGHI", "AA PL", "AAPL1", "A..B", "A.B.C", ".A", "A.", "<b>", "ß", "ſ"])
 def test_invalid_ticker_is_422_and_agent_untouched(ticker: str) -> None:
     client, _, agent = signed_in()
     resp = client.post("/api/reports/ticker", json={"ticker": ticker}, headers=HEADERS)

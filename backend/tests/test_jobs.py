@@ -112,7 +112,7 @@ async def test_ticker_normalised_and_submitted() -> None:
 
 @pytest.mark.parametrize(
     "bad",
-    ["", "   ", "TOOLONGSYM", "ABCDEFGHI", "AB1", "A.", ".A", "A.B.C", "A..B", "A B", "A;B"],
+    ["", "   ", "TOOLONGSYM", "ABCDEFGHI", "AB1", "A.", ".A", "A.B.C", "A..B", "A B", "A;B", "ß", "ſ"],
 )
 async def test_invalid_ticker_rejected(bad: str) -> None:
     svc, client = make()
@@ -357,6 +357,45 @@ async def test_old_final_jobs_are_evicted_but_unfinished_are_kept() -> None:
     with pytest.raises(JobNotFound):
         await svc.get(done.id, ALICE)
     assert (await svc.get(open_job.id, BOB)).status == "queued"
+
+
+async def test_weekly_cache_survives_ttl_within_same_week() -> None:
+    now = [datetime(2026, 11, 30, 9, 0, tzinfo=UTC)]  # Monday
+    client = FakeClient()
+    svc = JobService(client, clock=lambda: now[0])
+    job = await svc.start_weekly(ALICE)
+    client.tasks[job.task_id or ""] = AgentTask("completed", "# r", None)
+    await svc.get(job.id, ALICE)
+    now[0] += timedelta(hours=25)  # still the same ISO week
+    await svc.start_ticker(BOB, "AAPL")  # any new job triggers eviction
+    again = await svc.start_weekly(ALICE)
+    assert len(client.weekly) == 1, "completed weekly report re-requested from agent within same week"
+    assert again.id == job.id
+
+
+async def test_ttl_counts_from_finish_time_not_creation() -> None:
+    now = [datetime(2026, 12, 2, 15, 0, tzinfo=UTC)]
+    client = FakeClient()
+    svc = JobService(client, clock=lambda: now[0], ttl=timedelta(hours=24))
+    job = await svc.start_ticker(ALICE, "AAPL")
+    now[0] += timedelta(hours=30)  # created long ago, finishes now
+    client.tasks[job.task_id or ""] = AgentTask("completed", "# A", None)
+    await svc.get(job.id, ALICE)
+    await svc.start_ticker(BOB, "MSFT")  # triggers eviction
+    assert (await svc.get(job.id, ALICE)).status == "completed"
+
+
+async def test_weekly_entry_evicted_once_week_is_over() -> None:
+    now = [datetime(2026, 11, 30, 9, 0, tzinfo=UTC)]
+    client = FakeClient()
+    svc = JobService(client, clock=lambda: now[0])
+    job = await svc.start_weekly(ALICE)
+    client.tasks[job.task_id or ""] = AgentTask("completed", "# r", None)
+    await svc.get(job.id, ALICE)
+    now[0] += timedelta(days=8)
+    await svc.start_ticker(BOB, "AAPL")
+    with pytest.raises(JobNotFound):
+        await svc.get(job.id, ALICE)
 
 
 async def test_size_cap_evicts_oldest_final_jobs_only() -> None:

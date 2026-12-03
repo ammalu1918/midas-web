@@ -12,7 +12,7 @@ from midas_web.a2a_client import AgentTask, AgentUnavailable
 
 SHORTLIST = 10
 MAX_TICKER_LENGTH = 8
-TICKER_PATTERN = re.compile(r"^(?=.{1,8}$)[A-Za-z]+(\.[A-Za-z]+)?$")
+TICKER_PATTERN = re.compile(r"^(?=.{1,8}$)[A-Za-z]+(\.[A-Za-z]+)?$", re.ASCII)
 FINAL = frozenset({"completed", "rejected", "failed", "canceled"})
 _STATE_MAP = {"submitted": "queued", "working": "running"}
 _NOT_COVERED = "That ticker is not covered."
@@ -48,6 +48,8 @@ class Job:
     message: str | None = None
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    # When the job reached a final state; the eviction TTL counts from here.
+    finished_at: datetime | None = None
     # Set once the submit call has finished (task_id attached or job failed).
     ready: asyncio.Event = field(default_factory=asyncio.Event, repr=False, compare=False)
     # The refresh round currently in flight, shared by concurrent pollers.
@@ -95,9 +97,10 @@ class JobService:
         return job
 
     async def start_ticker(self, user: str, ticker: str) -> Job:
-        symbol = ticker.strip().upper()
-        if len(symbol) > MAX_TICKER_LENGTH or not TICKER_PATTERN.fullmatch(symbol):
+        stripped = ticker.strip()
+        if len(stripped) > MAX_TICKER_LENGTH or not TICKER_PATTERN.fullmatch(stripped):
             raise ValueError("invalid ticker")
+        symbol = stripped.upper()
         while (existing := self._open_tickers.get(user)) is not None:
             await self._refresh(existing)
             if existing.status not in FINAL:
@@ -129,21 +132,28 @@ class JobService:
 
     def _evict(self) -> None:
         """Drop final jobs past the TTL, then the oldest final jobs beyond the cap."""
-        cutoff = self._clock() - self._ttl
-        finals = [j for j in self._jobs.values() if j.status in FINAL]
-        doomed = [j for j in finals if j.created_at < cutoff]
+        now = self._clock()
+        cutoff = now - self._ttl
+        current_week = _monday(now)
+        pinned = {id(j) for week, j in self._weekly.items() if week == current_week}
+        finals = [j for j in self._jobs.values() if j.status in FINAL and id(j) not in pinned]
+
+        def finished(job: Job) -> datetime:
+            return job.finished_at or job.created_at
+
+        doomed = [j for j in finals if finished(j) < cutoff]
         excess = len(self._jobs) - len(doomed) - self._max_jobs
         if excess > 0:
-            rest = [j for j in finals if j.created_at >= cutoff]
-            doomed += sorted(rest, key=lambda j: j.created_at)[:excess]
+            rest = [j for j in finals if finished(j) >= cutoff]
+            doomed += sorted(rest, key=finished)[:excess]
         for job in doomed:
             del self._jobs[job.id]
             for week, cached in list(self._weekly.items()):
                 if cached is job:
                     del self._weekly[week]
 
-    @staticmethod
-    def _fail(job: Job) -> None:
+    def _fail(self, job: Job) -> None:
+        job.finished_at = self._clock()
         job.status = "failed"
         job.message = _FAILED
 
@@ -184,6 +194,8 @@ class JobService:
         if job.status in FINAL:
             return
         job.status = _STATE_MAP.get(task.state, task.state)
+        if job.status in FINAL:
+            job.finished_at = self._clock()
         if job.status == "completed":
             job.markdown = task.markdown
         elif job.status == "rejected":

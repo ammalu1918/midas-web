@@ -1,0 +1,137 @@
+"""Client for the midas agent's A2A 0.3 JSON-RPC endpoint.
+
+Hides JSON-RPC framing, the bearer header and artifact parsing. Every failure
+surfaces as ``AgentUnavailable`` with a generic message (never the token, URL
+or response body).
+"""
+
+import uuid
+from dataclasses import dataclass
+from datetime import date
+from typing import Any
+
+import httpx
+
+STATES = frozenset(
+    {"submitted", "working", "completed", "rejected", "failed", "canceled"}
+)
+ARTIFACTS = frozenset({"weekly-report", "ticker-report"})
+TIMEOUT_SECONDS = 15.0
+_GENERIC = "The report agent is unavailable."
+
+
+class AgentUnavailable(Exception):
+    """The agent could not be reached or returned an unusable response."""
+
+    def __init__(self) -> None:
+        super().__init__(_GENERIC)
+
+
+@dataclass(frozen=True)
+class AgentTask:
+    state: str
+    markdown: str | None
+    message: str | None
+
+
+def _text_of(parts: Any) -> str | None:
+    if not isinstance(parts, list):
+        return None
+    for part in parts:
+        if (
+            isinstance(part, dict)
+            and part.get("kind", "text") == "text"
+            and isinstance(part.get("text"), str)
+        ):
+            return str(part["text"])
+    return None
+
+
+class A2AClient:
+    def __init__(
+        self,
+        base_url: str,
+        token: str | None,
+        http: httpx.AsyncClient | None = None,
+    ) -> None:
+        self._url = base_url
+        self._token = token
+        self._owns_http = http is None
+        self._http = http or httpx.AsyncClient(timeout=TIMEOUT_SECONDS)
+
+    async def aclose(self) -> None:
+        """Close the HTTP client only if this instance created it."""
+        if self._owns_http:
+            await self._http.aclose()
+
+    async def submit_top_picks(self, as_of: date, shortlist: int) -> str:
+        data = {"as_of": as_of.isoformat(), "shortlist": shortlist}
+        return _task_id(await self._send(data))
+
+    async def submit_ticker(self, symbol: str) -> str:
+        return _task_id(await self._send({"tickers": [symbol]}))
+
+    async def get_task(self, task_id: str) -> AgentTask:
+        result = await self._call("tasks/get", {"id": task_id})
+        _task_id(result)
+        status = result.get("status")
+        if not isinstance(status, dict) or status.get("state") not in STATES:
+            raise AgentUnavailable
+        state = str(status["state"])
+        message = None
+        status_message = status.get("message")
+        if isinstance(status_message, dict):
+            message = _text_of(status_message.get("parts"))
+        markdown = None
+        if state == "completed":
+            markdown = _markdown(result.get("artifacts"))
+            if markdown is None:
+                raise AgentUnavailable
+        return AgentTask(state, markdown, message)
+
+    async def _send(self, data: dict[str, Any]) -> dict[str, Any]:
+        message = {
+            "kind": "message",
+            "role": "user",
+            "messageId": str(uuid.uuid4()),
+            "parts": [{"kind": "data", "data": data}],
+        }
+        return await self._call("message/send", {"message": message})
+
+    async def _call(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
+        headers = {"Authorization": f"Bearer {self._token}"} if self._token else {}
+        body = {
+            "jsonrpc": "2.0",
+            "id": str(uuid.uuid4()),
+            "method": method,
+            "params": params,
+        }
+        try:
+            resp = await self._http.post(self._url, json=body, headers=headers)
+            if resp.status_code != 200:
+                raise AgentUnavailable
+            payload = resp.json()
+        except (httpx.HTTPError, ValueError):
+            raise AgentUnavailable from None
+        if not isinstance(payload, dict) or "error" in payload:
+            raise AgentUnavailable
+        result = payload.get("result")
+        if not isinstance(result, dict):
+            raise AgentUnavailable
+        return result
+
+
+def _task_id(result: dict[str, Any]) -> str:
+    task_id = result.get("id")
+    if not isinstance(task_id, str) or not task_id:
+        raise AgentUnavailable
+    return task_id
+
+
+def _markdown(artifacts: Any) -> str | None:
+    if not isinstance(artifacts, list):
+        return None
+    for artifact in artifacts:
+        if isinstance(artifact, dict) and artifact.get("name") in ARTIFACTS:
+            return _text_of(artifact.get("parts"))
+    return None

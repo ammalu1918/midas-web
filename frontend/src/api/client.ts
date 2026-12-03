@@ -1,0 +1,70 @@
+export class ApiError extends Error {
+  readonly code: string
+  readonly status: number
+
+  constructor(code: string, message: string, status: number) {
+    super(message)
+    this.name = 'ApiError'
+    this.code = code
+    this.status = status
+  }
+}
+
+export type JobKind = 'weekly' | 'ticker'
+export type JobStatus = 'queued' | 'running' | 'completed' | 'rejected' | 'failed' | 'canceled'
+
+export interface Report {
+  markdown: string
+}
+
+export interface Job {
+  id: string
+  kind: JobKind
+  status: JobStatus
+  message?: string
+  report?: Report
+}
+
+export interface Me {
+  email: string
+}
+
+async function request<T>(path: string, method: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = {}
+  if (method !== 'GET') headers['X-Requested-With'] = 'midas-web'
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const res = await fetch(path, {
+    method,
+    headers,
+    credentials: 'same-origin',
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  if (!res.ok) {
+    let code = 'unknown'
+    let message = res.statusText || 'Request failed'
+    try {
+      const data = (await res.json()) as { error?: { code?: string; message?: string } }
+      if (data.error) {
+        code = data.error.code ?? code
+        message = data.error.message ?? message
+      }
+    } catch {
+      // non-JSON error body: keep defaults
+    }
+    throw new ApiError(code, message, res.status)
+  }
+  if (res.status === 204) return undefined as T
+  const text = await res.text()
+  return (text ? JSON.parse(text) : undefined) as T
+}
+
+export const apiGet = <T>(path: string) => request<T>(path, 'GET')
+export const apiPost = <T>(path: string, body?: unknown) => request<T>(path, 'POST', body)
+
+export const getMe = () => apiGet<Me>('/api/me')
+export const logout = () => apiPost<void>('/auth/logout')
+
+export const startWeeklyReport = () => apiPost<Job>('/api/reports/weekly')
+export const startTickerReport = (ticker: string) =>
+  apiPost<Job>('/api/reports/ticker', { ticker })
+export const getJob = (id: string) => apiGet<Job>(`/api/jobs/${encodeURIComponent(id)}`)

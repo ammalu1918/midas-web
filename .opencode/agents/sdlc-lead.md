@@ -1,7 +1,7 @@
 ---
 description: "SDLC tech lead: runs the spec-driven multi-agent pipeline inside opencode"
 mode: primary
-model: github-copilot/claude-sonnet-5.5
+model: anthropic/claude-sonnet-5-5
 permission:
   edit: allow
   bash:

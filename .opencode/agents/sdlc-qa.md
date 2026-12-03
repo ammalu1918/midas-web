@@ -1,7 +1,7 @@
 ---
 description: "SDLC QA engineer: independently verifies acceptance criteria hands-on"
 mode: all
-model: anthropic/claude-sonnet-5.5
+model: anthropic/claude-sonnet-5-5
 steps: 10
 permission:
   edit: deny

@@ -1,7 +1,7 @@
 ---
 description: "SDLC critic: attacks a finished change before its PR; proves each defect with a failing test"
 mode: all
-model: anthropic/claude-sonnet-5.5
+model: anthropic/claude-sonnet-5-5
 steps: 18
 permission:
   edit: allow

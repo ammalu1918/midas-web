@@ -3,27 +3,39 @@
 // bar, dispatches without a current plan or past a limit, resumed review sessions, and pull requests
 // whose gates or body do not hold. The rules live in ../sdlc/gates.mjs, shared with the CI check.
 // Humans can switch it off for a session with SDLC_GUARD=off.
+// OpenCode 2 plugin: a plain default-exported definition, so no @opencode/plugin import is needed.
 import { Guard } from "../sdlc/gates.mjs"
 
-export const SdlcGuard = async ({ worktree, directory }) => {
-  if (process.env.SDLC_GUARD === "off") return {}
-  const guard = new Guard(worktree || directory)
-  return {
-    "tool.execute.before": async (input, output) => {
+export default {
+  id: "sdlc-guard",
+  async setup(ctx) {
+    if (process.env.SDLC_GUARD === "off") return
+    const guard = new Guard(ctx.location.project?.directory || ctx.location.directory)
+
+    await ctx.tool.hook("execute.before", (event) => {
+      const args = event.input && typeof event.input === "object" ? event.input : {}
       let msg
       try {
-        msg = guard.before(input.tool, input.sessionID, input.callID, output.args)
+        msg = guard.before(event.tool, event.sessionID, event.id, args)
       } catch (e) {
         msg = e.message
       }
       if (msg) throw new Error("SDLC-GUARD: " + msg)
-    },
-    "tool.execute.after": async (input, output) => {
+      event.input = args
+    })
+
+    await ctx.tool.hook("execute.after", (event) => {
+      if (event.status !== "completed") return
       try {
-        guard.after(input.tool, input.sessionID, input.callID, input.args, output)
+        const result = event.result || {}
+        const text = result.output ?? result.content
+        guard.after(event.tool, event.sessionID, event.id, event.input, {
+          metadata: result.metadata,
+          output: typeof text === "string" ? text : JSON.stringify(text ?? ""),
+        })
       } catch {
         // evidence is best effort: a failure here only means the gate will ask for a re-run
       }
-    },
-  }
+    })
+  },
 }

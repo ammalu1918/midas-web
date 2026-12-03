@@ -2,9 +2,11 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import httpx
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from starlette.middleware.sessions import SessionMiddleware
 
 from midas_web.a2a_client import TIMEOUT_SECONDS, A2AClient
@@ -14,11 +16,15 @@ from midas_web.config import Settings
 from midas_web.jobs import JobService
 from midas_web.reports import build_router as build_reports_router
 
+DEFAULT_STATIC_DIR = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+_API_PREFIXES = ("api", "auth")
+
 
 def create_app(
     settings: Settings,
     verifier: OidcVerifier | None = None,
     job_service: JobService | None = None,
+    static_dir: Path | None = None,
 ) -> FastAPI:
     http: httpx.AsyncClient | None = None
     if job_service is None:
@@ -59,4 +65,28 @@ def create_app(
     async def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    root = (static_dir if static_dir is not None else DEFAULT_STATIC_DIR).resolve()
+    if (root / "index.html").is_file():
+        _mount_spa(app, root)
+
     return app
+
+
+def _mount_spa(app: FastAPI, root: Path) -> None:
+    index = root / "index.html"
+
+    # Registered last so every API and auth route takes precedence.
+    @app.get("/{path:path}", include_in_schema=False)
+    async def spa(path: str) -> FileResponse:
+        if path.split("/", 1)[0] in _API_PREFIXES:
+            raise HTTPException(status_code=404)
+        if path:
+            candidate = (root / path).resolve()
+            if candidate.is_relative_to(root) and candidate.is_file():
+                return FileResponse(candidate)
+        return FileResponse(index)
+
+
+def create_app_from_env() -> FastAPI:
+    """Factory for `uvicorn --factory midas_web.main:create_app_from_env`."""
+    return create_app(Settings.from_env())

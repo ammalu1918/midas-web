@@ -6,7 +6,7 @@ import { useJob } from '../hooks/useJob'
 
 const INVALID_MESSAGE = 'Enter a valid ticker symbol, e.g. AAPL or BRK.B'
 const TOO_MANY_MESSAGE = 'You already have a report running. Please wait for it to finish.'
-const TICKER_PATTERN = /^[A-Za-z]{1,6}(\.[A-Za-z]{1,2})?$/
+const TICKER_PATTERN = /^(?=.{1,8}$)[A-Za-z]+(\.[A-Za-z]+)?$/
 const MAX_LENGTH = 8
 
 function normalise(raw: string): string | null {

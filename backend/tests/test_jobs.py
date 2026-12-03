@@ -112,13 +112,20 @@ async def test_ticker_normalised_and_submitted() -> None:
 
 @pytest.mark.parametrize(
     "bad",
-    ["", "   ", "TOOLONGX", "AB1", "A.", ".A", "ABC.DEF", "A B", "AAAAAAA", "A;B"],
+    ["", "   ", "TOOLONGSYM", "ABCDEFGHI", "AB1", "A.", ".A", "A.B.C", "A..B", "A B", "A;B"],
 )
 async def test_invalid_ticker_rejected(bad: str) -> None:
     svc, client = make()
     with pytest.raises(ValueError, match="invalid ticker"):
         await svc.start_ticker(ALICE, bad)
     assert client.tickers == []
+
+
+@pytest.mark.parametrize("good,expected", [("ABCDEFGH", "ABCDEFGH"), ("brk.b", "BRK.B"), ("ABCDEFG", "ABCDEFG")])
+async def test_valid_ticker_boundaries_accepted(good: str, expected: str) -> None:
+    svc, client = make()
+    await svc.start_ticker(ALICE, good)
+    assert client.tickers == [expected]
 
 
 async def test_one_unfinished_ticker_job_per_user() -> None:

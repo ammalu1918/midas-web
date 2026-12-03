@@ -42,7 +42,7 @@ async function submit(text: string) {
 }
 
 describe('Ticker page', () => {
-  it.each(['', '   ', 'TOOLONGSYM', 'AA PL', 'AAPL1'])(
+  it.each(['', '   ', 'TOOLONGSYM', 'ABCDEFGHI', 'AA PL', 'AAPL1', 'A.B.C', '.A', 'A.'])(
     'rejects %j client-side without any request',
     async (text) => {
       received.length = 0
@@ -51,6 +51,18 @@ describe('Ticker page', () => {
       await submit(text)
       expect(await screen.findByText(INVALID)).toBeInTheDocument()
       expect(received).toHaveLength(0)
+    },
+  )
+
+  it.each([['ABCDEFGH', 'ABCDEFGH'], ['brk.b', 'BRK.B']])(
+    'accepts %j and sends %j',
+    async (text, sent) => {
+      received.length = 0
+      server.use(start())
+      renderPage()
+      await submit(text)
+      await waitFor(() => expect(received).toHaveLength(1))
+      expect(JSON.stringify(received[0])).toContain(sent)
     },
   )
 

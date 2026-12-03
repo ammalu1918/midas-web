@@ -12,7 +12,7 @@ from midas_web.a2a_client import AgentTask, AgentUnavailable
 
 SHORTLIST = 10
 MAX_TICKER_LENGTH = 8
-TICKER_PATTERN = re.compile(r"^[A-Za-z]{1,6}(\.[A-Za-z]{1,2})?$")
+TICKER_PATTERN = re.compile(r"^(?=.{1,8}$)[A-Za-z]+(\.[A-Za-z]+)?$")
 FINAL = frozenset({"completed", "rejected", "failed", "canceled"})
 _STATE_MAP = {"submitted": "queued", "working": "running"}
 _NOT_COVERED = "That ticker is not covered."

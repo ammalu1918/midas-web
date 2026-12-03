@@ -28,7 +28,7 @@ runs at a time; tasks live in memory only. This repo (`midas-web`) is empty. ADR
   `MIDAS_WEB_SESSION_SECRET`, `MIDAS_WEB_ALLOWED_EMAILS` (comma list, case-insensitive), `MIDAS_A2A_URL`
   (default `http://127.0.0.1:9999/`), `MIDAS_A2A_TOKEN` (optional), `MIDAS_WEB_BASE_URL`.
 - **Security**: PKCE + state + nonce; require `email_verified`; cookie HttpOnly, SameSite=Lax, Secure when base URL is https;
-  CSRF via required `X-Requested-With` header on POST; ticker regex `^[A-Za-z]{1,6}(\.[A-Za-z]{1,2})?$`, max 8 chars;
+  CSRF via required `X-Requested-With` header on POST; ticker rule: 1-8 chars, ASCII letters, at most one inner `.` (not first or last);
   errors never include the token, A2A URL or stack traces; markdown rendered without raw HTML.
 
 ## Risks / trade-offs

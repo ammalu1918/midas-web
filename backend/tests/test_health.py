@@ -53,3 +53,28 @@ def test_short_session_secret_rejected() -> None:
 
 def test_session_secret_of_32_chars_accepted() -> None:
     Settings.from_env({**ENV, "MIDAS_WEB_SESSION_SECRET": "s" * 32})
+
+
+def test_direct_settings_with_short_secret_rejected() -> None:
+    with pytest.raises(ConfigError) as exc:
+        Settings(
+            google_client_id="cid",
+            google_client_secret="csecret",
+            session_secret="s" * 31,
+            allowed_emails=frozenset({"a@x.com"}),
+            base_url="http://localhost:8000",
+        )
+    assert "MIDAS_WEB_SESSION_SECRET" in str(exc.value)
+    assert "s" * 31 not in str(exc.value)
+
+
+def test_env_example_secret_placeholder_fails_until_set() -> None:
+    from pathlib import Path
+
+    values = dict(
+        line.split("=", 1)
+        for line in (Path(__file__).parents[1] / ".env.example").read_text().splitlines()
+        if "=" in line and not line.startswith("#")
+    )
+    with pytest.raises(ConfigError):
+        Settings.from_env({**ENV, "MIDAS_WEB_SESSION_SECRET": values["MIDAS_WEB_SESSION_SECRET"]})

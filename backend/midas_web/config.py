@@ -28,6 +28,13 @@ class Settings:
     a2a_url: str = "http://127.0.0.1:9999/"
     a2a_token: str | None = field(default=None, repr=False)
 
+    def __post_init__(self) -> None:
+        if len(self.session_secret) < MIN_SESSION_SECRET_LENGTH:
+            raise ConfigError(
+                "MIDAS_WEB_SESSION_SECRET must be at least "
+                f"{MIN_SESSION_SECRET_LENGTH} characters"
+            )
+
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
         env = os.environ if env is None else env
@@ -35,11 +42,6 @@ class Settings:
         if missing:
             raise ConfigError(
                 "Missing required environment variable(s): " + ", ".join(missing)
-            )
-        if len(env["MIDAS_WEB_SESSION_SECRET"]) < MIN_SESSION_SECRET_LENGTH:
-            raise ConfigError(
-                "MIDAS_WEB_SESSION_SECRET must be at least "
-                f"{MIN_SESSION_SECRET_LENGTH} characters"
             )
         emails = frozenset(
             e.strip().lower()

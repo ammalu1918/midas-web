@@ -3,6 +3,7 @@ __pycache__/
 node_modules/
 dist/
 .env
+backend/data/
 .mypy_cache/
 .pytest_cache/
 .ruff_cache/

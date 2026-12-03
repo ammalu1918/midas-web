@@ -25,6 +25,7 @@ Set these in the environment (see `backend/.env.example`). They are validated at
 | `MIDAS_A2A_URL` | no | midas A2A server URL (default `http://127.0.0.1:9999/`) |
 | `MIDAS_A2A_TOKEN` | no | Bearer token sent to the A2A server; must match the agent's |
 | `MIDAS_WEB_BASE_URL` | yes | Public URL of this app, e.g. `https://midas.example.com`; `https` makes the cookie `Secure` |
+| `MIDAS_WEB_DB` | no | SQLite file for saved reports (default `backend/data/midas_web.db`); it holds emails and symbols, so protect it like `.env` |
 
 ## Create the Google OAuth client
 
@@ -67,7 +68,8 @@ The end-to-end smoke test alone: `uv run --project backend pytest backend/tests/
 
 ## Known limitations
 
-- Jobs live in memory and are lost when the backend restarts.
+- Completed reports are saved to SQLite. Jobs still running live in memory and are lost when the
+  backend restarts.
 - TLS is not handled here; terminate it in a reverse proxy in front (and use an `https` base URL).
 - Agent runs take minutes and cost tokens; the weekly report is cached per week and each user may
   have one active ticker job.

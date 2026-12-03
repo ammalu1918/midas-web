@@ -1,14 +1,19 @@
-"""Owns report jobs: A2A state mapping, the weekly cache and per-user ticker limit."""
+"""Owns report jobs: A2A state mapping, the weekly cache, the per-user ticker limit and saving."""
 
 import asyncio
+import logging
 import re
+import sqlite3
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
-from typing import Protocol
+from typing import Any, Protocol
 
 from midas_web.a2a_client import AgentTask, AgentUnavailable
+from midas_web.store import ReportStore, SavedReport, StoreError
+
+log = logging.getLogger(__name__)
 
 SHORTLIST = 10
 MAX_TICKER_LENGTH = 8
@@ -20,6 +25,9 @@ _FAILED = "The report could not be produced."
 # Memory bound: final jobs are evicted after this TTL and beyond this many jobs.
 DEFAULT_TTL = timedelta(hours=24)
 DEFAULT_MAX_JOBS = 1000
+POLL_SECONDS = 15.0
+# Background polls ride out an agent hiccup; this many failures in a row fail the job.
+MAX_BACKGROUND_FAILURES = 20
 
 
 class JobNotFound(Exception):
@@ -46,6 +54,11 @@ class Job:
     task_id: str | None = None
     markdown: str | None = None
     message: str | None = None
+    symbol: str | None = None
+    as_of: date | None = None
+    orders: list[dict[str, Any]] | None = None
+    saved: bool = False
+    poll_failures: int = 0
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     # When the job reached a final state; the eviction TTL counts from here.
@@ -71,7 +84,9 @@ class JobService:
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         ttl: timedelta = DEFAULT_TTL,
         max_jobs: int = DEFAULT_MAX_JOBS,
+        store: ReportStore | None = None,
     ) -> None:
+        self.store = store
         self._client = client
         self._clock = clock
         self._ttl = ttl
@@ -90,6 +105,7 @@ class JobService:
             if self._weekly.get(week) is cached:
                 del self._weekly[week]
         job = self._new("weekly", user)
+        job.as_of = week
         self._weekly[week] = job
         await self._submit(job, self._client.submit_top_picks(week, SHORTLIST))
         if job.status == "failed" and self._weekly.get(week) is job:
@@ -107,6 +123,7 @@ class JobService:
                 raise TooManyJobs
             self._release(existing)
         job = self._new("ticker", user)
+        job.symbol = symbol
         self._open_tickers[user] = job
         await self._submit(job, self._client.submit_ticker(symbol))
         if job.status in FINAL:
@@ -119,6 +136,52 @@ class JobService:
             raise JobNotFound
         await self._refresh(job)
         return job
+
+    async def poll_unfinished(self) -> None:
+        """Advance every open job and retry failed saves, so no browser has to be polling."""
+        open_jobs = [j for j in self._jobs.values() if j.status not in FINAL]
+        results = await asyncio.gather(
+            *(self._refresh(j, background=True) for j in open_jobs), return_exceptions=True
+        )
+        for result in results:
+            if isinstance(result, BaseException):
+                log.error("Background poll failed", exc_info=result)
+        for job in list(self._jobs.values()):
+            self._save(job)
+
+    async def run_poller(self, interval: float = POLL_SECONDS) -> None:
+        while True:
+            await asyncio.sleep(interval)
+            try:
+                await self.poll_unfinished()
+            except Exception:  # the loop must outlive any one bad round
+                log.exception("Background poll round failed")
+
+    def _unsaved(self, job: Job) -> bool:
+        return self.store is not None and job.status == "completed" and not job.saved
+
+    def _save(self, job: Job) -> None:
+        if not self._unsaved(job) or job.markdown is None:
+            return
+        assert self.store is not None
+        report = SavedReport(
+            id=job.id,
+            kind=job.kind,
+            owner=job.owner,
+            symbol=job.symbol,
+            as_of=job.as_of,
+            created_at=job.created_at,
+            completed_at=job.finished_at or self._clock(),
+            markdown=job.markdown,
+            orders=job.orders,
+        )
+        try:
+            self.store.save(report)
+        except (sqlite3.Error, OSError, StoreError):
+            # The report is still served from memory; the poller tries again.
+            log.exception("Could not save report %s", job.id)
+        else:
+            job.saved = True
 
     def _new(self, kind: str, owner: str) -> Job:
         self._evict()
@@ -136,7 +199,11 @@ class JobService:
         cutoff = now - self._ttl
         current_week = _monday(now)
         pinned = {id(j) for week, j in self._weekly.items() if week == current_week}
-        finals = [j for j in self._jobs.values() if j.status in FINAL and id(j) not in pinned]
+        finals = [
+            j
+            for j in self._jobs.values()
+            if j.status in FINAL and id(j) not in pinned and not self._unsaved(j)
+        ]
 
         def finished(job: Job) -> datetime:
             return job.finished_at or job.created_at
@@ -168,29 +235,33 @@ class JobService:
         finally:
             job.ready.set()
 
-    async def _refresh(self, job: Job) -> None:
+    async def _refresh(self, job: Job, background: bool = False) -> None:
         if job.status in FINAL or job.task_id is None:
             return
         if job.inflight is None:
-            job.inflight = asyncio.ensure_future(self._poll(job))
+            job.inflight = asyncio.ensure_future(self._poll(job, background))
         await asyncio.shield(job.inflight)
 
-    async def _poll(self, job: Job) -> None:
+    async def _poll(self, job: Job, background: bool) -> None:
         try:
-            await self._apply_task(job)
+            await self._apply_task(job, background)
         finally:
             job.inflight = None
             if job.status in FINAL:
                 self._release(job)
 
-    async def _apply_task(self, job: Job) -> None:
+    async def _apply_task(self, job: Job, background: bool) -> None:
         assert job.task_id is not None
         try:
             task = await self._client.get_task(job.task_id)
         except AgentUnavailable:
+            job.poll_failures += 1
+            if background and job.poll_failures < MAX_BACKGROUND_FAILURES:
+                return
             if job.status not in FINAL:
                 self._fail(job)
             return
+        job.poll_failures = 0
         if job.status in FINAL:
             return
         job.status = _STATE_MAP.get(task.state, task.state)
@@ -198,6 +269,8 @@ class JobService:
             job.finished_at = self._clock()
         if job.status == "completed":
             job.markdown = task.markdown
+            job.orders = task.orders
+            self._save(job)
         elif job.status == "rejected":
             job.message = _NOT_COVERED
         elif job.status == "failed":

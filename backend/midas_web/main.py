@@ -1,7 +1,8 @@
 """FastAPI application factory."""
 
+import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -14,6 +15,7 @@ from midas_web.auth import GoogleOidcVerifier, OidcVerifier, build_router
 from midas_web.config import Settings
 from midas_web.jobs import JobService
 from midas_web.reports import build_router as build_reports_router
+from midas_web.store import ReportStore
 
 DEFAULT_STATIC_DIR = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 _API_PREFIXES = ("api", "auth")
@@ -28,18 +30,23 @@ def create_app(
     agent: A2AClient | None = None
     if job_service is None:
         agent = A2AClient(settings.a2a_url, settings.a2a_token)
-        job_service = JobService(agent)
+        job_service = JobService(agent, store=ReportStore(settings.db_path))
     owned: GoogleOidcVerifier | None = None
     if verifier is None:
         owned = GoogleOidcVerifier(settings)
         verifier = owned
     active: OidcVerifier = verifier
+    jobs: JobService = job_service
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        poller = asyncio.create_task(jobs.run_poller())
         try:
             yield
         finally:
+            poller.cancel()
+            with suppress(asyncio.CancelledError):
+                await poller
             if agent is not None:
                 await agent.aclose()
             if owned is not None:
@@ -88,4 +95,6 @@ def _mount_spa(app: FastAPI, root: Path) -> None:
 
 def create_app_from_env() -> FastAPI:
     """Factory for `uvicorn --factory midas_web.main:create_app_from_env`."""
-    return create_app(Settings.from_env())
+    app = create_app(Settings.from_env())
+    app.state.job_service.store.open()  # an unusable database stops startup
+    return app

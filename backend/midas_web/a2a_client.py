@@ -16,6 +16,7 @@ STATES = frozenset(
     {"submitted", "working", "completed", "rejected", "failed", "canceled"}
 )
 ARTIFACTS = frozenset({"weekly-report", "ticker-report"})
+ORDERS_ARTIFACT = "paper-orders"
 TIMEOUT_SECONDS = 15.0
 _GENERIC = "The report agent is unavailable."
 
@@ -32,6 +33,8 @@ class AgentTask:
     state: str
     markdown: str | None
     message: str | None
+    # Simulated orders of a completed run; None when absent or unusable.
+    orders: list[dict[str, Any]] | None = None
 
 
 def _text_of(parts: Any) -> str | None:
@@ -83,11 +86,13 @@ class A2AClient:
         if isinstance(status_message, dict):
             message = _text_of(status_message.get("parts"))
         markdown = None
+        orders = None
         if state == "completed":
             markdown = _markdown(result.get("artifacts"))
             if markdown is None:
                 raise AgentUnavailable
-        return AgentTask(state, markdown, message)
+            orders = _orders(result.get("artifacts"))
+        return AgentTask(state, markdown, message, orders)
 
     async def _send(self, data: dict[str, Any]) -> dict[str, Any]:
         message = {
@@ -135,3 +140,27 @@ def _markdown(artifacts: Any) -> str | None:
         if isinstance(artifact, dict) and artifact.get("name") in ARTIFACTS:
             return _text_of(artifact.get("parts"))
     return None
+
+
+def _orders(artifacts: Any) -> list[dict[str, Any]] | None:
+    """The orders artifact, or None if any of it is malformed: a partial list would mislead."""
+    for artifact in artifacts:
+        if not isinstance(artifact, dict) or artifact.get("name") != ORDERS_ARTIFACT:
+            continue
+        parts = artifact.get("parts")
+        for part in parts if isinstance(parts, list) else []:
+            data = part.get("data") if isinstance(part, dict) else None
+            orders = data.get("orders") if isinstance(data, dict) else None
+            if isinstance(orders, list) and all(_is_order(o) for o in orders):
+                return orders
+        return None
+    return None
+
+
+def _is_order(order: Any) -> bool:
+    return (
+        isinstance(order, dict)
+        and isinstance(order.get("ticker"), str)
+        and bool(order["ticker"])
+        and order.get("side") in ("buy", "sell")
+    )

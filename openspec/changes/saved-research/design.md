@@ -16,16 +16,14 @@
 6. **UI:** new sidebar pages History, Watchlist and Track record; settings sit on the weekly page.
 
 ## Dependencies on the midas repository
-Both come from reading its current code:
-- **Team runs reuse saved research.** Outcomes are stored per `(as_of, company)` regardless of the team
-  flag, so a team run after a normal run in the same week returns the earlier research for the same names.
-  Fix: include the team flag in that key.
-- **Orders from different runs mix.** The `paper-orders` artifact returns every order stored for the date,
-  so a second run with other settings can include picks from the first. Fix: return only this run's orders,
-  and do not let non-default runs overwrite the week's paper orders.
+Two problems in midas are fixed by a separate patch there, which must be applied first:
+- Saved research is keyed by research mode, so a team run no longer reuses single-analyst results.
+- The `paper-orders` artifact holds only that run's orders.
 
-Until both are fixed, the team control stays hidden, and track record uses only a week's first
-default-settings report when no other settings ran before it.
+The patch also adds an optional `record_orders` request field. `midas_web` sends `record_orders: false`
+for weekly runs with non-default settings, so they do not overwrite the week's paper orders, and omits
+the field otherwise. An unpatched agent rejects the unknown field, so those runs fail visibly.
+Track record uses each week's first default-settings report.
 
 ## Risks
 - Polygon plan limits and terms are not verified; caching reduces calls.
@@ -33,7 +31,7 @@ default-settings report when no other settings ran before it.
 - Returns exclude dividends, costs and stop-loss exits, so they are not a trading result. The page says so.
 
 ## Rollback
-Revert the merge; the database file can be deleted. The A2A protocol is unchanged.
+Revert the merge; the database file can be deleted. The A2A change is additive.
 
 ## Delivery order
 History, then watchlist, then settings, then track record. Each is usable on its own.

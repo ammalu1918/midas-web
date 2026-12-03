@@ -10,8 +10,8 @@
 - [ ] 2.2 Watchlist page (`frontend/src/**`, tests). Proves: Opening the watchlist.
 
 ## 3. Report settings
-- [ ] 3.1 Settings in the weekly endpoint, cache key and per-user limit (`backend/midas_web/{jobs,reports,a2a_client}.py`, tests). Proves: Default, Different settings, Out of range, Second run.
-- [ ] 3.2 Shortlist control on the weekly page; team control hidden until the midas fix (`frontend/src/**`, tests). Proves: Second run.
+- [ ] 3.1 Settings in the weekly endpoint, cache key, per-user limit and `record_orders: false` for non-default runs (`backend/midas_web/{jobs,reports,a2a_client}.py`, tests). Proves: Default, Different settings, Out of range, Second run.
+- [ ] 3.2 Shortlist and team controls on the weekly page, with the team cost notice (`frontend/src/**`, tests). Proves: Second run.
 
 ## 4. Track record
 - [ ] 4.1 Polygon price client with cache and rate-limit handling (`backend/midas_web/prices.py`, config, tests, `.env.example`). Proves: No key, Rate limited.

@@ -95,6 +95,19 @@ describe('Weekly page', () => {
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')
   })
 
+  it('does not render markdown images', async () => {
+    server.use(
+      start('completed'),
+      http.get('/api/jobs/j1', () =>
+        job('completed', { report: { markdown: 'Chart ![pic](https://evil.example/t.png) end' } }),
+      ),
+    )
+    const { container } = renderPage()
+    await userEvent.click(screen.getByRole('button', { name: "Get this week's top 10" }))
+    await screen.findByText(/Chart/)
+    expect(container.querySelector('img')).toBeNull()
+  })
+
   it('shows the failure message and retries', async () => {
     let calls = 0
     server.use(

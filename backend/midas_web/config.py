@@ -11,6 +11,7 @@ REQUIRED = (
     "MIDAS_WEB_ALLOWED_EMAILS",
     "MIDAS_WEB_BASE_URL",
 )
+MIN_SESSION_SECRET_LENGTH = 32
 
 
 class ConfigError(Exception):
@@ -34,6 +35,11 @@ class Settings:
         if missing:
             raise ConfigError(
                 "Missing required environment variable(s): " + ", ".join(missing)
+            )
+        if len(env["MIDAS_WEB_SESSION_SECRET"]) < MIN_SESSION_SECRET_LENGTH:
+            raise ConfigError(
+                "MIDAS_WEB_SESSION_SECRET must be at least "
+                f"{MIN_SESSION_SECRET_LENGTH} characters"
             )
         emails = frozenset(
             e.strip().lower()

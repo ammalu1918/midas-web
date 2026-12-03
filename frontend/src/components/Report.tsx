@@ -6,6 +6,7 @@ export default function Report({ markdown }: { markdown: string }) {
     <article className="report">
       <Markdown
         skipHtml
+        disallowedElements={['img']}
         components={{
           a: ({ href, children }) => (
             <a href={href} target="_blank" rel="noopener noreferrer">

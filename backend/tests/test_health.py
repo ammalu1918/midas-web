@@ -6,7 +6,7 @@ from midas_web.main import create_app
 ENV = {
     "GOOGLE_CLIENT_ID": "cid",
     "GOOGLE_CLIENT_SECRET": "csecret",
-    "MIDAS_WEB_SESSION_SECRET": "sessionsecret",
+    "MIDAS_WEB_SESSION_SECRET": "s" * 32,
     "MIDAS_WEB_ALLOWED_EMAILS": "A@x.com, b@x.com",
     "MIDAS_WEB_BASE_URL": "http://localhost:8000",
 }
@@ -39,4 +39,17 @@ def test_error_never_contains_secret_values() -> None:
     with pytest.raises(ConfigError) as exc:
         Settings.from_env(env)
     assert "csecret" not in str(exc.value)
-    assert "sessionsecret" not in str(exc.value)
+    assert "s" * 32 not in str(exc.value)
+
+
+def test_short_session_secret_rejected() -> None:
+    env = {**ENV, "MIDAS_WEB_SESSION_SECRET": "s" * 31}
+    with pytest.raises(ConfigError) as exc:
+        Settings.from_env(env)
+    assert "MIDAS_WEB_SESSION_SECRET" in str(exc.value)
+    assert "32" in str(exc.value)
+    assert "s" * 31 not in str(exc.value)
+
+
+def test_session_secret_of_32_chars_accepted() -> None:
+    Settings.from_env({**ENV, "MIDAS_WEB_SESSION_SECRET": "s" * 32})

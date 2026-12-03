@@ -79,7 +79,7 @@ def _mount_spa(app: FastAPI, root: Path) -> None:
     async def spa(path: str) -> FileResponse:
         if path.split("/", 1)[0] in _API_PREFIXES:
             raise HTTPException(status_code=404)
-        if path:
+        if path and "\x00" not in path:
             candidate = (root / path).resolve()
             if candidate.is_relative_to(root) and candidate.is_file():
                 return FileResponse(candidate)

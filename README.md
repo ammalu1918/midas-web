@@ -20,7 +20,7 @@ Set these in the environment (see `backend/.env.example`). They are validated at
 | --- | --- | --- |
 | `GOOGLE_CLIENT_ID` | yes | Google OAuth client id |
 | `GOOGLE_CLIENT_SECRET` | yes | Google OAuth client secret |
-| `MIDAS_WEB_SESSION_SECRET` | yes | Long random string used to sign session cookies |
+| `MIDAS_WEB_SESSION_SECRET` | yes | Random string of at least 32 characters used to sign session cookies |
 | `MIDAS_WEB_ALLOWED_EMAILS` | yes | Comma-separated emails allowed to sign in (case-insensitive) |
 | `MIDAS_A2A_URL` | no | midas A2A server URL (default `http://127.0.0.1:9999/`) |
 | `MIDAS_A2A_TOKEN` | no | Bearer token sent to the A2A server; must match the agent's |

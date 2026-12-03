@@ -8,7 +8,7 @@ from midas_web.main import create_app
 ENV = {
     "GOOGLE_CLIENT_ID": "cid",
     "GOOGLE_CLIENT_SECRET": "csecret",
-    "MIDAS_WEB_SESSION_SECRET": "sessionsecret",
+    "MIDAS_WEB_SESSION_SECRET": "s" * 32,
     "MIDAS_WEB_ALLOWED_EMAILS": "a@x.com",
     "MIDAS_WEB_BASE_URL": "http://localhost:8000",
 }
@@ -96,3 +96,9 @@ def test_lifespan_closes_the_agent_client(
     with TestClient(create_app(Settings.from_env(ENV), static_dir=static_dir)):
         assert closed == []
     assert closed == [True]
+
+
+def test_nul_byte_path_falls_back_to_index(client: TestClient) -> None:
+    resp = client.get("/assets/x%00.js")
+    assert resp.status_code == 200
+    assert "INDEX" in resp.text

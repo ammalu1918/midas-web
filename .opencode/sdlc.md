@@ -9,10 +9,10 @@ source of truth for the pipeline (no other tool or config is involved).
   `main`
 
 ## Commands (run from the repository root)
-- Build: (none)
-- Lint: (none)
-- Tests: (none)
-- End-to-end: (none) (before opening the PR)
+- Build: make build
+- Lint: make lint
+- Tests: make test
+- End-to-end: uv run --project backend pytest backend/tests/test_e2e_smoke.py
 
 A task is done only when build, lint and tests pass. The change is ready for a PR only when the
 end-to-end suite also passes.
@@ -132,11 +132,11 @@ change the major panel, the critic and QA. Agents cannot edit this file.
   "base": "main",
   "protected": ["main"],
   "commands": {
-    "build": [],
-    "lint": null,
-    "test": null,
-    "e2e": null
-  },
+  "build": ["make build"],
+  "lint": "make lint",
+  "test": "make test",
+  "e2e": "uv run --project backend pytest backend/tests/test_e2e_smoke.py"
+},
   "high_risk": ["*auth*", "*login*", "*session*", "*permission*", "*acl*", "*rbac*", "*payment*", "*billing*", "*invoice*", "*stripe*", "*migration*", "*migrations/*", "*.sql", "*schema*", "*.tf", "*.tfvars", "infra/*", "terraform/*", "k8s/*", "helm/*", "*Dockerfile*", "docker-compose*", ".github/workflows/*", ".gitlab-ci*", "*secret*", "*.pem", "*.key", "*crypto*", "*security*"],
   "mode": "tracks",
   "critic": "code",

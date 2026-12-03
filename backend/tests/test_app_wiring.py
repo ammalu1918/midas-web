@@ -78,3 +78,21 @@ def test_no_static_dir_still_starts(tmp_path: Path) -> None:
     client = TestClient(app)
     assert client.get("/api/health").status_code == 200
     assert client.get("/ticker").status_code == 404
+
+
+def test_lifespan_closes_the_agent_client(
+    monkeypatch: pytest.MonkeyPatch, static_dir: Path
+) -> None:
+    from midas_web import main
+
+    closed: list[bool] = []
+
+    class Spy(main.A2AClient):
+        async def aclose(self) -> None:
+            closed.append(True)
+            await super().aclose()
+
+    monkeypatch.setattr(main, "A2AClient", Spy)
+    with TestClient(create_app(Settings.from_env(ENV), static_dir=static_dir)):
+        assert closed == []
+    assert closed == [True]

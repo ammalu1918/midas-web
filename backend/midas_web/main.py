@@ -4,12 +4,11 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from starlette.middleware.sessions import SessionMiddleware
 
-from midas_web.a2a_client import TIMEOUT_SECONDS, A2AClient
+from midas_web.a2a_client import A2AClient
 from midas_web.api import register_error_handlers
 from midas_web.auth import GoogleOidcVerifier, OidcVerifier, build_router
 from midas_web.config import Settings
@@ -26,10 +25,10 @@ def create_app(
     job_service: JobService | None = None,
     static_dir: Path | None = None,
 ) -> FastAPI:
-    http: httpx.AsyncClient | None = None
+    agent: A2AClient | None = None
     if job_service is None:
-        http = httpx.AsyncClient(timeout=TIMEOUT_SECONDS)
-        job_service = JobService(A2AClient(settings.a2a_url, settings.a2a_token, http))
+        agent = A2AClient(settings.a2a_url, settings.a2a_token)
+        job_service = JobService(agent)
     owned: GoogleOidcVerifier | None = None
     if verifier is None:
         owned = GoogleOidcVerifier(settings)
@@ -41,8 +40,8 @@ def create_app(
         try:
             yield
         finally:
-            if http is not None:
-                await http.aclose()
+            if agent is not None:
+                await agent.aclose()
             if owned is not None:
                 await owned.aclose()
 

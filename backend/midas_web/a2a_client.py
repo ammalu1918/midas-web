@@ -56,7 +56,13 @@ class A2AClient:
     ) -> None:
         self._url = base_url
         self._token = token
+        self._owns_http = http is None
         self._http = http or httpx.AsyncClient(timeout=TIMEOUT_SECONDS)
+
+    async def aclose(self) -> None:
+        """Close the HTTP client only if this instance created it."""
+        if self._owns_http:
+            await self._http.aclose()
 
     async def submit_top_picks(self, as_of: date, shortlist: int) -> str:
         data = {"as_of": as_of.isoformat(), "shortlist": shortlist}

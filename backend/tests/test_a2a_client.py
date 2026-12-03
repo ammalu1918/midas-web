@@ -143,3 +143,28 @@ async def test_get_task_rejects_malformed_task(result: dict[str, Any]) -> None:
     client, _ = make(lambda r: rpc(result))
     with pytest.raises(AgentUnavailable):
         await client.get_task("t1")
+
+
+async def test_injected_http_client_is_not_closed() -> None:
+    http = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: rpc({})))
+    await A2AClient(URL, TOKEN, http).aclose()
+    assert not http.is_closed
+    await http.aclose()
+
+
+async def test_internally_created_http_client_is_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    created: list[httpx.AsyncClient] = []
+
+    class Tracking(httpx.AsyncClient):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            super().__init__(*args, **kwargs)
+            created.append(self)
+
+    monkeypatch.setattr(httpx, "AsyncClient", Tracking)
+    client = A2AClient(URL, TOKEN)
+    assert len(created) == 1
+    assert not created[0].is_closed
+    await client.aclose()
+    assert created[0].is_closed

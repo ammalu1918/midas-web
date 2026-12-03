@@ -293,6 +293,7 @@ async def test_slow_submit_by_one_user_does_not_block_another() -> None:
 async def test_concurrent_weekly_second_caller_gets_fully_initialised_job() -> None:
     svc, client = make_gated()
     client.block_weekly = True
+    client.get_gate.set()  # the follow-up refresh of the cached job must not block
     first = asyncio.create_task(svc.start_weekly(ALICE))
     await client.submit_started.wait()
     second = asyncio.create_task(svc.start_weekly(BOB))

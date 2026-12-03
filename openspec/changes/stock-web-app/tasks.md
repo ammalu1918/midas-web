@@ -15,7 +15,7 @@
 ## 4. Frontend
 - [x] 4.1 Scaffold Vite React TS, api client (`X-Requested-With`, error shape), auth context, login page, route guard, vitest+msw. Files: `frontend/**`. Proves: signed-out user sees Sign in with Google; 401 redirects to login; `?error=not_allowed` message.
 - [x] 4.2 Weekly report page with job polling and safe markdown rendering. Files: `frontend/src/pages/Weekly.tsx`, `frontend/src/components/Report.tsx`, tests. Proves: Weekly report page (progress, render, no raw HTML).
-- [ ] 4.3 Ticker page with client-side validation and job polling. Files: `frontend/src/pages/Ticker.tsx`, tests. Proves: Ticker report page, Invalid ticker inline error.
+- [x] 4.3 Ticker page with client-side validation and job polling. Files: `frontend/src/pages/Ticker.tsx`, tests. Proves: Ticker report page, Invalid ticker inline error.
 
 ## 5. Delivery
 - [ ] 5.1 README (env vars, Google OAuth client setup, run dev/prod against `scripts/serve_a2a.py`), `.env.example` without secrets, and an end-to-end smoke test with fake A2A + fake OIDC. Files: `README.md`, `backend/.env.example`, `backend/tests/test_e2e_smoke.py`.

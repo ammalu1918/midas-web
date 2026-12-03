@@ -1,7 +1,7 @@
 ---
 description: "SDLC architect: designs changes and breaks them into verifiable tasks"
 mode: all
-model: github-copilot/claude-sonnet-5.5
+model: anthropic/claude-sonnet-5.5
 steps: 18
 permission:
   edit: allow

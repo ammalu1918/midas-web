@@ -1,5 +1,5 @@
 import asyncio
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from midas_web.a2a_client import AgentTask, AgentUnavailable
@@ -240,3 +240,148 @@ async def test_agent_down_on_refresh_yields_failed_job() -> None:
     got = await svc.get(job.id, ALICE)
     assert got.status == "failed"
     assert got.message == "The report could not be produced."
+
+
+class GatedClient(FakeClient):
+    """Submits and get_task calls block until the test opens the gate."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.submit_gate = asyncio.Event()
+        self.get_gate = asyncio.Event()
+        self.submit_started = asyncio.Event()
+        self.get_started = asyncio.Event()
+        self.block_symbols: set[str] = set()
+        self.block_weekly = False
+
+    async def submit_top_picks(self, as_of: date, shortlist: int) -> str:
+        if self.block_weekly:
+            self.submit_started.set()
+            await self.submit_gate.wait()
+        return await super().submit_top_picks(as_of, shortlist)
+
+    async def submit_ticker(self, symbol: str) -> str:
+        if symbol in self.block_symbols:
+            self.submit_started.set()
+            await self.submit_gate.wait()
+        return await super().submit_ticker(symbol)
+
+    async def get_task(self, task_id: str) -> AgentTask:
+        self.get_started.set()
+        await self.get_gate.wait()
+        return await super().get_task(task_id)
+
+
+def make_gated() -> tuple[JobService, GatedClient]:
+    client = GatedClient()
+    moment = datetime(2026, 12, 2, 15, 0, tzinfo=UTC)
+    return JobService(client, clock=lambda: moment), client
+
+
+async def test_slow_submit_by_one_user_does_not_block_another() -> None:
+    svc, client = make_gated()
+    client.block_symbols = {"AAPL"}
+    slow = asyncio.create_task(svc.start_ticker(ALICE, "AAPL"))
+    await client.submit_started.wait()
+    bob = await asyncio.wait_for(svc.start_ticker(BOB, "MSFT"), timeout=5)
+    assert bob.status == "queued"
+    assert not slow.done()
+    client.submit_gate.set()
+    assert (await slow).task_id is not None
+
+
+async def test_concurrent_weekly_second_caller_gets_fully_initialised_job() -> None:
+    svc, client = make_gated()
+    client.block_weekly = True
+    first = asyncio.create_task(svc.start_weekly(ALICE))
+    await client.submit_started.wait()
+    second = asyncio.create_task(svc.start_weekly(BOB))
+    client.submit_gate.set()
+    a, b = await asyncio.gather(first, second)
+    assert a.id == b.id
+    assert b.task_id == "w-1"
+    assert len(client.weekly) == 1
+
+
+async def test_concurrent_double_ticker_start_by_one_user() -> None:
+    svc, client = make_gated()
+    client.block_symbols = {"AAPL", "MSFT"}
+    first = asyncio.create_task(svc.start_ticker(ALICE, "AAPL"))
+    await client.submit_started.wait()
+    with pytest.raises(TooManyJobs):
+        await svc.start_ticker(ALICE, "MSFT")
+    client.submit_gate.set()
+    await first
+    assert client.tickers == ["AAPL"]
+
+
+async def test_concurrent_polls_share_one_get_task_and_final_is_kept() -> None:
+    svc, client = make_gated()
+    job = await svc.start_ticker(ALICE, "AAPL")
+    client.tasks["t-1"] = AgentTask("completed", "# R", None)
+    polls = [asyncio.create_task(svc.get(job.id, ALICE)) for _ in range(5)]
+    await client.get_started.wait()
+    client.get_gate.set()
+    results = await asyncio.gather(*polls)
+    assert client.get_calls == 1
+    assert {r.status for r in results} == {"completed"}
+    client.tasks["t-1"] = AgentTask("working", None, None)
+    again = await svc.get(job.id, ALICE)
+    assert again.status == "completed"
+    assert again.markdown == "# R"
+
+
+async def test_final_state_not_overwritten_by_stale_refresh() -> None:
+    svc, client = make_gated()
+    job = await svc.start_ticker(ALICE, "AAPL")
+    poll = asyncio.create_task(svc.get(job.id, ALICE))
+    await client.get_started.wait()
+    client.tasks["t-1"] = AgentTask("completed", "# R", None)
+    client.get_gate.set()
+    assert (await poll).status == "completed"
+    client.tasks["t-1"] = AgentTask("working", None, None)
+    assert (await svc.get(job.id, ALICE)).status == "completed"
+
+
+async def test_old_final_jobs_are_evicted_but_unfinished_are_kept() -> None:
+    now = [datetime(2026, 12, 2, 15, 0, tzinfo=UTC)]
+    client = FakeClient()
+    svc = JobService(client, clock=lambda: now[0], ttl=timedelta(hours=24))
+    done = await svc.start_ticker(ALICE, "AAPL")
+    client.tasks["t-1"] = AgentTask("completed", "# A", None)
+    await svc.get(done.id, ALICE)
+    open_job = await svc.start_ticker(BOB, "MSFT")
+    now[0] += timedelta(hours=25)
+    await svc.start_ticker(ALICE, "NVDA")  # triggers eviction
+    with pytest.raises(JobNotFound):
+        await svc.get(done.id, ALICE)
+    assert (await svc.get(open_job.id, BOB)).status == "queued"
+
+
+async def test_size_cap_evicts_oldest_final_jobs_only() -> None:
+    client = FakeClient()
+    moment = datetime(2026, 12, 2, 15, 0, tzinfo=UTC)
+    svc = JobService(client, clock=lambda: moment, max_jobs=2)
+    kept_open = await svc.start_ticker(BOB, "MSFT")
+    finals = []
+    for i, name in enumerate(["AAPL", "NVDA", "TSLA"]):
+        job = await svc.start_ticker(ALICE, name)
+        client.tasks[job.task_id or ""] = AgentTask("completed", "# x", None)
+        await svc.get(job.id, ALICE)
+        finals.append(job)
+    await svc.start_ticker(ALICE, "AMZN")
+    with pytest.raises(JobNotFound):
+        await svc.get(finals[0].id, ALICE)
+    assert (await svc.get(kept_open.id, BOB)).status == "queued"
+
+
+async def test_failed_weekly_submit_is_not_cached_and_retried() -> None:
+    svc, client = make()
+    client.down = True
+    failed = await svc.start_weekly(ALICE)
+    assert failed.status == "failed"
+    client.down = False
+    retry = await svc.start_weekly(BOB)
+    assert retry.id != failed.id
+    assert retry.status == "queued"
+    assert len(client.weekly) == 2

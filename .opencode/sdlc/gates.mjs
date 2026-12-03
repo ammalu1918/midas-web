@@ -432,7 +432,7 @@ export class Guard {
       if (!br.startsWith("sdlc/")) return
       const who = String(args?.subagent_type || "")
       const l = readLedger(root, br)
-      const h = head(root)
+      const h = output?.sha || head(root)     // a background run vouches for the HEAD it started on
       if (who.startsWith("sdlc-reviewer-")) l.reviews = { ...(l.reviews || {}), [who.slice(14)]: h }
       if (who === "sdlc-qa") l.qa = h
       if (who === "sdlc-critic") {

@@ -9,7 +9,7 @@
 
 ## 3. Report routing
 - [x] 3.1 `JobService` (job state mapping, weekly cache by ISO-week Monday, per-user ticker limit, ownership). Files: `backend/midas_web/jobs.py`, `backend/tests/test_jobs.py`. Proves: Cached per week, Concurrency limit, Job completes/rejected mapping.
-- [ ] 3.2 Report endpoints `POST /api/reports/weekly`, `POST /api/reports/ticker`, `GET /api/jobs/{id}` with ticker validation. Files: `backend/midas_web/api.py`, `backend/tests/test_reports_api.py` (fake A2A app). Proves: Request starts a job, Job completes, Valid/Invalid ticker, Ticker not in universe, Agent unavailable or failed.
+- [x] 3.2 Report endpoints `POST /api/reports/weekly`, `POST /api/reports/ticker`, `GET /api/jobs/{id}` with ticker validation. Files: `backend/midas_web/api.py`, `backend/tests/test_reports_api.py` (fake A2A app). Proves: Request starts a job, Job completes, Valid/Invalid ticker, Ticker not in universe, Agent unavailable or failed.
 - [ ] 3.3 `main.py` wires app, serves `frontend/dist` if present. Files: `backend/midas_web/main.py`, `backend/tests/test_app_wiring.py`.
 
 ## 4. Frontend

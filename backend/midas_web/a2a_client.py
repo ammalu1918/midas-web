@@ -67,8 +67,12 @@ class A2AClient:
         if self._owns_http:
             await self._http.aclose()
 
-    async def submit_top_picks(self, as_of: date, shortlist: int) -> str:
-        data = {"as_of": as_of.isoformat(), "shortlist": shortlist}
+    async def submit_top_picks(
+        self, as_of: date, shortlist: int, team: bool = False, record_orders: bool = True
+    ) -> str:
+        data: dict[str, Any] = {"as_of": as_of.isoformat(), "shortlist": shortlist, "team": team}
+        if not record_orders:  # omitted otherwise: agents without the field reject it
+            data["record_orders"] = False
         return _task_id(await self._send(data))
 
     async def submit_ticker(self, symbol: str) -> str:

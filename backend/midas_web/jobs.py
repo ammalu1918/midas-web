@@ -1,4 +1,4 @@
-"""Owns report jobs: A2A state mapping, the weekly cache, the per-user ticker limit and saving."""
+"""Owns report jobs: A2A state mapping, the weekly cache, per-user limits and saving."""
 
 import asyncio
 import logging
@@ -15,7 +15,8 @@ from midas_web.store import ReportStore, SavedReport, StoreError
 
 log = logging.getLogger(__name__)
 
-SHORTLIST = 10
+DEFAULT_SHORTLIST = 10
+MAX_SHORTLIST = 20
 MAX_TICKER_LENGTH = 8
 TICKER_PATTERN = re.compile(r"^(?=.{1,8}$)[A-Za-z]+(\.[A-Za-z]+)?$", re.ASCII)
 FINAL = frozenset({"completed", "rejected", "failed", "canceled"})
@@ -35,11 +36,13 @@ class JobNotFound(Exception):
 
 
 class TooManyJobs(Exception):
-    """The user already has an unfinished ticker job."""
+    """The user already has an unfinished job of this kind."""
 
 
 class AgentClient(Protocol):
-    async def submit_top_picks(self, as_of: date, shortlist: int) -> str: ...
+    async def submit_top_picks(
+        self, as_of: date, shortlist: int, team: bool = False, record_orders: bool = True
+    ) -> str: ...
 
     async def submit_ticker(self, symbol: str) -> str: ...
 
@@ -56,6 +59,9 @@ class Job:
     message: str | None = None
     symbol: str | None = None
     as_of: date | None = None
+    # Weekly settings; None for ticker jobs.
+    shortlist: int | None = None
+    team: bool | None = None
     orders: list[dict[str, Any]] | None = None
     saved: bool = False
     poll_failures: int = 0
@@ -100,40 +106,58 @@ class JobService:
         self._ttl = ttl
         self._max_jobs = max_jobs
         self._jobs: dict[str, Job] = {}
-        self._weekly: dict[date, Job] = {}
-        self._open_tickers: dict[str, Job] = {}
+        # Keyed by (week, shortlist, team).
+        self._weekly: dict[tuple[date, int, bool], Job] = {}
+        # The unfinished job each user started, per (kind, user).
+        self._open: dict[tuple[str, str], Job] = {}
 
-    async def start_weekly(self, user: str) -> Job:
+    async def start_weekly(
+        self, user: str, shortlist: int = DEFAULT_SHORTLIST, team: bool = False
+    ) -> Job:
+        if not 1 <= shortlist <= MAX_SHORTLIST:
+            raise ValueError("invalid shortlist")
         week = _monday(self._clock())
-        while (cached := self._weekly.get(week)) is not None:
-            await cached.ready.wait()
-            await self._refresh(cached)
-            if cached.status in ("queued", "running", "completed"):
-                return cached
-            if self._weekly.get(week) is cached:
-                del self._weekly[week]
+        key = (week, shortlist, team)
+        while True:
+            if (cached := self._weekly.get(key)) is not None:
+                await cached.ready.wait()
+                await self._refresh(cached)
+                if cached.status in ("queued", "running", "completed"):
+                    return cached
+                if self._weekly.get(key) is cached:
+                    del self._weekly[key]
+            elif ("weekly", user) in self._open:
+                await self._check_free("weekly", user)
+            else:
+                break
         job = self._new("weekly", user)
-        job.as_of = week
-        self._weekly[week] = job
-        await self._submit(job, self._client.submit_top_picks(week, SHORTLIST))
-        if job.status == "failed" and self._weekly.get(week) is job:
-            del self._weekly[week]
+        job.as_of, job.shortlist, job.team = week, shortlist, team
+        self._weekly[key] = job
+        self._open[("weekly", user)] = job
+        # Only a default run may record the week's paper orders; others are what-ifs.
+        default = shortlist == DEFAULT_SHORTLIST and not team
+        await self._submit(job, self._client.submit_top_picks(week, shortlist, team, default))
+        if job.status == "failed" and self._weekly.get(key) is job:
+            del self._weekly[key]
         return job
 
     async def start_ticker(self, user: str, ticker: str) -> Job:
         symbol = normalise_symbol(ticker)
-        while (existing := self._open_tickers.get(user)) is not None:
-            await self._refresh(existing)
-            if existing.status not in FINAL:
-                raise TooManyJobs
-            self._release(existing)
+        while ("ticker", user) in self._open:
+            await self._check_free("ticker", user)
         job = self._new("ticker", user)
         job.symbol = symbol
-        self._open_tickers[user] = job
+        self._open[("ticker", user)] = job
         await self._submit(job, self._client.submit_ticker(symbol))
-        if job.status in FINAL:
-            self._release(job)
         return job
+
+    async def _check_free(self, kind: str, user: str) -> None:
+        """Release the user's open job if it has finished, else raise TooManyJobs."""
+        existing = self._open[(kind, user)]
+        await self._refresh(existing)
+        if existing.status not in FINAL:
+            raise TooManyJobs
+        self._release(existing)
 
     async def get(self, job_id: str, user: str) -> Job:
         job = self._jobs.get(job_id)
@@ -179,6 +203,8 @@ class JobService:
             completed_at=job.finished_at or self._clock(),
             markdown=job.markdown,
             orders=job.orders,
+            shortlist=job.shortlist,
+            team=job.team,
         )
         try:
             self.store.save(report)
@@ -195,15 +221,15 @@ class JobService:
         return job
 
     def _release(self, job: Job) -> None:
-        if job.kind == "ticker" and self._open_tickers.get(job.owner) is job:
-            del self._open_tickers[job.owner]
+        if self._open.get((job.kind, job.owner)) is job:
+            del self._open[(job.kind, job.owner)]
 
     def _evict(self) -> None:
         """Drop final jobs past the TTL, then the oldest final jobs beyond the cap."""
         now = self._clock()
         cutoff = now - self._ttl
         current_week = _monday(now)
-        pinned = {id(j) for week, j in self._weekly.items() if week == current_week}
+        pinned = {id(j) for key, j in self._weekly.items() if key[0] == current_week}
         finals = [
             j
             for j in self._jobs.values()
@@ -220,9 +246,9 @@ class JobService:
             doomed += sorted(rest, key=finished)[:excess]
         for job in doomed:
             del self._jobs[job.id]
-            for week, cached in list(self._weekly.items()):
+            for key, cached in list(self._weekly.items()):
                 if cached is job:
-                    del self._weekly[week]
+                    del self._weekly[key]
 
     def _fail(self, job: Job) -> None:
         job.finished_at = self._clock()
@@ -238,6 +264,8 @@ class JobService:
             self._fail(job)
             raise
         finally:
+            if job.status in FINAL:
+                self._release(job)
             job.ready.set()
 
     async def _refresh(self, job: Job, background: bool = False) -> None:

@@ -37,6 +37,12 @@ CREATE TABLE watchlist (
     PRIMARY KEY (owner, symbol)
 );
 """,
+    # Weekly reports saved before settings existed were all default runs.
+    """
+ALTER TABLE reports ADD COLUMN shortlist INTEGER;
+ALTER TABLE reports ADD COLUMN team INTEGER;
+UPDATE reports SET shortlist = 10, team = 0 WHERE kind = 'weekly';
+""",
 )
 SCHEMA_VERSION = len(_MIGRATIONS)
 _VISIBLE = "(kind = 'weekly' OR owner = ?)"
@@ -58,6 +64,9 @@ class SavedReport:
     markdown: str
     # None when the agent sent no usable order data; [] when the run made no orders.
     orders: list[dict[str, Any]] | None
+    # Weekly settings; None for ticker reports.
+    shortlist: int | None = None
+    team: bool | None = None
 
 
 class ReportStore:
@@ -95,7 +104,9 @@ class ReportStore:
         """Insert once; saving the same id again changes nothing."""
         with self._db() as db:
             db.execute(
-                "INSERT OR IGNORE INTO reports VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT OR IGNORE INTO reports (id, kind, owner, symbol, as_of, created_at,"
+                " completed_at, markdown, orders, shortlist, team)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     report.id,
                     report.kind,
@@ -106,6 +117,8 @@ class ReportStore:
                     report.completed_at.isoformat(),
                     report.markdown,
                     None if report.orders is None else json.dumps(report.orders),
+                    report.shortlist,
+                    report.team,
                 ),
             )
 
@@ -178,4 +191,6 @@ def _report(row: sqlite3.Row) -> SavedReport:
         completed_at=datetime.fromisoformat(row["completed_at"]),
         markdown=row["markdown"],
         orders=None if row["orders"] is None else json.loads(row["orders"]),
+        shortlist=row["shortlist"],
+        team=None if row["team"] is None else bool(row["team"]),
     )

@@ -5,7 +5,9 @@ import { useAuth } from '../auth/AuthContext'
 import Report from '../components/Report'
 
 const title = (r: SavedSummary) =>
-  r.kind === 'weekly' ? `Weekly top 10, week of ${r.as_of ?? 'unknown'}` : `${r.symbol ?? 'Ticker'} analysis`
+  r.kind === 'weekly'
+    ? `Weekly top ${r.shortlist ?? 10}${r.team ? ' (agent team)' : ''}, week of ${r.as_of ?? 'unknown'}`
+    : `${r.symbol ?? 'Ticker'} analysis`
 
 const saved = (r: SavedSummary) => new Date(r.completed_at).toLocaleString()
 

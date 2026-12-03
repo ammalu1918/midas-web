@@ -3,11 +3,23 @@
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, StrictBool, StrictInt
 
 from midas_web.api import api_error, require_user, require_user_csrf
-from midas_web.jobs import Job, JobNotFound, JobService, TooManyJobs
+from midas_web.jobs import (
+    DEFAULT_SHORTLIST,
+    MAX_SHORTLIST,
+    Job,
+    JobNotFound,
+    JobService,
+    TooManyJobs,
+)
 from midas_web.store import ReportStore, SavedReport
+
+
+class WeeklyRequest(BaseModel):
+    shortlist: StrictInt = Field(default=DEFAULT_SHORTLIST, ge=1, le=MAX_SHORTLIST)
+    team: StrictBool = False
 
 
 class TickerRequest(BaseModel):
@@ -40,6 +52,8 @@ def saved_json(report: SavedReport, user: str) -> dict[str, Any]:
         "as_of": report.as_of.isoformat() if report.as_of else None,
         "completed_at": report.completed_at.isoformat(),
         "picks": picks,
+        "shortlist": report.shortlist,
+        "team": report.team,
         "deletable": report.kind == "ticker" and report.owner == user,
     }
 
@@ -63,9 +77,18 @@ def build_router() -> APIRouter:
 
     @router.post("/reports/weekly", status_code=202)
     async def weekly(
-        request: Request, user: str = Depends(require_user_csrf)
+        request: Request,
+        body: WeeklyRequest | None = None,
+        user: str = Depends(require_user_csrf),
     ) -> dict[str, Any]:
-        return job_json(await _service(request).start_weekly(user))
+        settings = body or WeeklyRequest()
+        try:
+            job = await _service(request).start_weekly(user, settings.shortlist, settings.team)
+        except TooManyJobs:
+            raise api_error(
+                429, "TOO_MANY_JOBS", "You already have a weekly report running."
+            ) from None
+        return job_json(job)
 
     @router.post("/reports/ticker", status_code=202)
     async def ticker(

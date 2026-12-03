@@ -33,6 +33,9 @@ export interface SavedSummary {
   completed_at: string
   /** Buy symbols; null when the agent sent no order data. */
   picks: string[] | null
+  /** Weekly settings; null for ticker reports. */
+  shortlist: number | null
+  team: boolean | null
   deletable: boolean
 }
 
@@ -89,7 +92,15 @@ export const apiPost = <T>(path: string, body?: unknown) => request<T>(path, 'PO
 export const getMe = () => apiGet<Me>('/api/me')
 export const logout = () => apiPost<void>('/auth/logout')
 
-export const startWeeklyReport = () => apiPost<Job>('/api/reports/weekly')
+export interface WeeklySettings {
+  shortlist: number
+  team: boolean
+}
+export const DEFAULT_WEEKLY: WeeklySettings = { shortlist: 10, team: false }
+export const MAX_SHORTLIST = 20
+
+export const startWeeklyReport = (settings: WeeklySettings = DEFAULT_WEEKLY) =>
+  apiPost<Job>('/api/reports/weekly', settings)
 export const startTickerReport = (ticker: string) =>
   apiPost<Job>('/api/reports/ticker', { ticker })
 export const getJob = (id: string) => apiGet<Job>(`/api/jobs/${encodeURIComponent(id)}`)

@@ -7,7 +7,7 @@ import { server } from '../test/server'
 import App from '../App'
 
 const week = (id: string, asOf: string, picks: string[] | null) => ({
-  id, kind: 'weekly', symbol: null, as_of: asOf, completed_at: `${asOf}T10:00:00+00:00`, picks, deletable: false,
+  id, kind: 'weekly', shortlist: 10, team: false, symbol: null, as_of: asOf, completed_at: `${asOf}T10:00:00+00:00`, picks, deletable: false,
 })
 const mine = {
   id: 't', kind: 'ticker', symbol: 'MSFT', as_of: null, completed_at: '2026-12-02T10:00:00+00:00', picks: null,

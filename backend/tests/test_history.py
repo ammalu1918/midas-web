@@ -231,6 +231,8 @@ def test_list_is_newest_first_and_limited_to_what_the_user_may_see(tmp_path: Pat
         "as_of": "2026-11-30",
         "completed_at": NOW.isoformat(),
         "picks": ["AAA"],
+        "shortlist": None,
+        "team": None,
         "deletable": False,
     }
     assert reports[0]["deletable"] and reports[0]["picks"] is None

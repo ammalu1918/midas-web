@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from midas_web.config import Settings
 from midas_web.jobs import JobService
 from midas_web.main import create_app
-from midas_web.store import SCHEMA_VERSION, ReportStore
+from midas_web.store import _MIGRATIONS, SCHEMA_VERSION, ReportStore
 from midas_web.watchlist import MAX_SYMBOLS
 from test_auth import ENV, FakeVerifier
 from test_history import NOW, saved
@@ -97,12 +97,15 @@ def test_lists_are_private_and_show_only_own_latest_report(tmp_path: Path) -> No
 
 def test_database_from_the_first_version_is_upgraded_without_losing_reports(tmp_path: Path) -> None:
     path = tmp_path / "r.db"
-    store = ReportStore(path)
-    store.save(saved("w1"))
-    with sqlite3.connect(path) as db:  # put it back to what version 1 created
-        db.executescript("DROP TABLE watchlist; PRAGMA user_version = 1;")
+    with sqlite3.connect(path) as db:  # exactly what version 1 created
+        db.executescript(_MIGRATIONS[0] + "PRAGMA user_version = 1;")
+        db.execute(
+            "INSERT INTO reports VALUES ('w1', 'weekly', ?, NULL, '2026-11-30', ?, ?, '# w', NULL)",
+            (ALICE, NOW.isoformat(), NOW.isoformat()),
+        )
     upgraded = ReportStore(path)
     assert upgraded.watch(ALICE, "AAPL", NOW, MAX_SYMBOLS)
-    assert upgraded.get_visible("w1", ALICE) is not None
+    old = upgraded.get_visible("w1", ALICE)
+    assert old is not None and (old.shortlist, old.team) == (10, False)
     with sqlite3.connect(path) as db:
         assert db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION

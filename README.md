@@ -71,6 +71,6 @@ The end-to-end smoke test alone: `uv run --project backend pytest backend/tests/
 - Completed reports are saved to SQLite. Jobs still running live in memory and are lost when the
   backend restarts.
 - TLS is not handled here; terminate it in a reverse proxy in front (and use an `https` base URL).
-- Agent runs take minutes and cost tokens; the weekly report is cached per week and each user may
-  have one active ticker job.
+- Agent runs take minutes and cost tokens; the weekly report is cached per week and settings, and
+  each user may have one active weekly job and one active ticker job.
 - The agent runs one task at a time, so queued jobs can wait for others to finish.

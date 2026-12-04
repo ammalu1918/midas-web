@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { addToWatchlist, getReport, getWatchlist, removeFromWatchlist } from '../api/client'
@@ -14,6 +14,14 @@ export default function Watchlist() {
   const [text, setText] = useState('')
   const [shown, setShown] = useState<SavedReport | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // One change at a time, so an older answer cannot undo a newer one.
+  const [busy, setBusy] = useState(false)
+  const opening = useRef({ request: 0, symbol: '' })
+  const heading = useRef<HTMLHeadingElement>(null)
+
+  useEffect(() => {
+    heading.current?.focus()
+  }, [shown])
 
   const fail = useCallback(
     (err: unknown) => {
@@ -35,23 +43,40 @@ export default function Watchlist() {
       return
     }
     setError(null)
-    addToWatchlist(symbol).then((next) => {
-      setList(next)
-      setText('')
-    }, fail)
+    setBusy(true)
+    addToWatchlist(symbol)
+      .then((next) => {
+        setList(next)
+        // Keep anything typed while the request was out.
+        setText((t) => (normaliseTicker(t) === symbol ? '' : t))
+      }, fail)
+      .finally(() => setBusy(false))
   }
 
   const remove = (symbol: string) => {
     setError(null)
-    removeFromWatchlist(symbol).then(() => {
-      setList((l) => l && { ...l, symbols: l.symbols.filter((s) => s.symbol !== symbol) })
-      setShown((r) => (r?.symbol === symbol ? null : r))
-    }, fail)
+    setBusy(true)
+    removeFromWatchlist(symbol)
+      .then(() => {
+        if (opening.current.symbol === symbol) opening.current.request++
+        setList((l) => l && { ...l, symbols: l.symbols.filter((s) => s.symbol !== symbol) })
+        setShown((r) => (r?.symbol === symbol ? null : r))
+      }, fail)
+      .finally(() => setBusy(false))
   }
 
-  const open = (id: string) => {
+  const open = (symbol: string, id: string) => {
+    const request = opening.current.request + 1
+    opening.current = { request, symbol }
     setError(null)
-    getReport(id).then(setShown, fail)
+    getReport(id).then(
+      (report) => {
+        if (request === opening.current.request) setShown(report)
+      },
+      (err: unknown) => {
+        if (request === opening.current.request) fail(err)
+      },
+    )
   }
 
   return (
@@ -64,7 +89,9 @@ export default function Watchlist() {
             Add a symbol
             <input type="text" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" />
           </label>
-          <button type="submit">Add</button>
+          <button type="submit" disabled={busy || list === null}>
+            Add
+          </button>
         </form>
         {list === null ? (
           !error && <p className="muted">Loading…</p>
@@ -82,14 +109,14 @@ export default function Watchlist() {
                     </small>
                   </span>
                   {latest && (
-                    <button type="button" className="secondary" aria-label={`Open ${symbol} report`} onClick={() => open(latest.id)}>
+                    <button type="button" className="secondary" aria-label={`Open ${symbol} report`} onClick={() => open(symbol, latest.id)}>
                       Open
                     </button>
                   )}
                   <Link className="button" aria-label={`Analyze ${symbol}`} to={`/ticker?symbol=${encodeURIComponent(symbol)}`}>
                     Analyze
                   </Link>
-                  <button type="button" className="secondary" aria-label={`Remove ${symbol}`} onClick={() => remove(symbol)}>
+                  <button type="button" className="secondary" aria-label={`Remove ${symbol}`} disabled={busy} onClick={() => remove(symbol)}>
                     Remove
                   </button>
                 </li>
@@ -103,8 +130,8 @@ export default function Watchlist() {
       </div>
       {shown && (
         <div className="card">
-          <h2>{shown.symbol} analysis</h2>
-          <Report markdown={shown.markdown} name={`${shown.symbol}-report`} />
+          <h2 ref={heading} tabIndex={-1}>{shown.symbol} analysis</h2>
+          <Report key={shown.id} markdown={shown.markdown} name={`${shown.symbol}-report`} />
         </div>
       )}
     </section>

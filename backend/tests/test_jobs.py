@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from midas_web.a2a_client import AgentTask, AgentUnavailable
-from midas_web.jobs import JobNotFound, JobService, TooManyJobs
+from midas_web.jobs import OUTAGE_LIMIT, JobNotFound, JobService, TooManyJobs
 
 ALICE = "alice@example.com"
 BOB = "bob@example.com"
@@ -237,10 +237,14 @@ async def test_failed_ticker_submit_does_not_block_user() -> None:
     assert again.status == "queued"
 
 
-async def test_agent_down_on_refresh_yields_failed_job() -> None:
-    svc, client = make()
+async def test_agent_staying_down_on_refresh_yields_failed_job() -> None:
+    clock = [datetime(2026, 12, 2, 15, 0, tzinfo=UTC)]
+    client = FakeClient()
+    svc = JobService(client, clock=lambda: clock[0])
     job = await svc.start_ticker(ALICE, "AAPL")
     client.down = True
+    assert (await svc.get(job.id, ALICE)).status == "queued"
+    clock[0] += OUTAGE_LIMIT
     got = await svc.get(job.id, ALICE)
     assert got.status == "failed"
     assert got.message == "The report could not be produced."

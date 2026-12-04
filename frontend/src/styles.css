@@ -68,7 +68,8 @@ button:disabled { opacity: 0.55; cursor: default; }
 @media (max-width: 640px) {
   .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .sidebar { padding: 1rem 0 0; }
-  .sidebar nav { flex-direction: row; }
+  .sidebar nav { flex-direction: row; flex-wrap: wrap; }
+  .sidebar nav a { padding-inline: 0.75rem; gap: 0.4rem; }
   .sidebar nav a { border-left: 0; border-bottom: 4px solid transparent; }
   .sidebar nav a.active { border-bottom-color: #f2b705; }
   .topbar, .content main { padding: 1rem; }

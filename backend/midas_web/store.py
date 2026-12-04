@@ -158,6 +158,16 @@ class ReportStore:
             ).fetchone()
         return None if row is None else _report(row)
 
+    def find_weekly(self, week: date, shortlist: int, team: bool) -> SavedReport | None:
+        """The first saved weekly report for the week and settings."""
+        with self._db() as db:
+            row = db.execute(
+                "SELECT * FROM reports WHERE kind = 'weekly' AND as_of = ? AND shortlist = ?"
+                " AND team = ? ORDER BY completed_at, id LIMIT 1",
+                (week.isoformat(), shortlist, team),
+            ).fetchone()
+        return None if row is None else _report(row)
+
     def delete_own_ticker(self, report_id: str, user: str) -> None:
         with self._db() as db:
             db.execute(

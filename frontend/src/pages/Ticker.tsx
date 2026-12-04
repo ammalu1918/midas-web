@@ -1,10 +1,10 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError, startTickerReport } from '../api/client'
 import Progress from '../components/Progress'
 import Report from '../components/Report'
 import { useAuth } from '../auth/AuthContext'
-import { useJob } from '../hooks/useJob'
+import { readPending, useJob } from '../hooks/useJob'
 import { usePreference } from '../preferences'
 import { INVALID_TICKER_MESSAGE, normaliseTicker, TICKER_PATTERN } from '../tickers'
 
@@ -23,14 +23,21 @@ export default function Ticker({
   initialSymbol?: string
   searchId?: string
 }) {
-  const [text, setText] = useState(initialSymbol)
+  const { state: auth } = useAuth()
+  const email = auth.status === 'signedIn' ? auth.email : ''
+  const jobKey = email ? `midas.job.ticker.${email}` : ''
+  // The symbol of a report left running when the page was last closed.
+  const [left] = useState(() => {
+    const meta = jobKey ? readPending(jobKey)?.meta : null
+    return typeof meta === 'string' ? meta : ''
+  })
+  const [text, setText] = useState(initialSymbol || left)
   const [seed, setSeed] = useState(searchId)
   const [invalid, setInvalid] = useState(false)
-  const ticker = useRef('')
-  const [requested, setRequested] = useState('')
-  const { state: auth } = useAuth()
+  const ticker = useRef(left)
+  const [requested, setRequested] = useState(left)
   const [recent, setRecent] = usePreference<string[]>(
-    `midas.recent.${auth.status === 'signedIn' ? auth.email : ''}`,
+    `midas.recent.${email}`,
     [],
     isSymbolList,
   )
@@ -54,7 +61,8 @@ export default function Ticker({
     }
   }, [])
 
-  const { state, start } = useJob(startJob, pollMs)
+  const resume = useMemo(() => (jobKey ? { key: jobKey, meta: () => ticker.current } : undefined), [jobKey])
+  const { state, start } = useJob(startJob, pollMs, resume)
   const running = state.phase === 'running'
 
   const submit = (e?: FormEvent, symbol: string = text) => {
@@ -118,12 +126,12 @@ export default function Ticker({
           )}
           {invalid && <p role="alert">{INVALID_TICKER_MESSAGE}</p>}
           {running && (
-            <Progress status={state.status} />
+            <Progress status={state.status} since={state.since} />
           )}
           {showAlert && (
             <div role="alert">
               <p>{state.phase === 'failed' || state.phase === 'rejected' ? state.message : ''}</p>
-              <button type="button" onClick={() => submit()}>
+              <button type="button" onClick={() => submit(undefined, requested || text)}>
                 Try again
               </button>
             </div>

@@ -12,6 +12,10 @@ send them to the agent, and cache weekly reports per week and settings.
 - **WHEN** a report exists for the week and a user asks with different settings
 - **THEN** a new job starts and the earlier report is kept
 
+#### Scenario: After a restart
+- **WHEN** a saved report exists for the week and settings and the backend has restarted
+- **THEN** that report is returned and the agent is not called
+
 #### Scenario: Out of range
 - **WHEN** the shortlist is 0 or 21
 - **THEN** the response is 422 and the agent is not called

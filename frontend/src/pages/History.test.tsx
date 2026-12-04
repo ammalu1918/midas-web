@@ -37,7 +37,7 @@ afterEach(() => vi.unstubAllGlobals())
 describe('history', () => {
   it('opens a saved report', async () => {
     setup()
-    await userEvent.click(await screen.findByRole('button', { name: 'Open MSFT analysis' }))
+    await userEvent.click(await screen.findByRole('button', { name: /^Open MSFT analysis/ }))
     expect(await screen.findByText('Body of t')).toBeInTheDocument()
   })
 
@@ -67,13 +67,32 @@ describe('history', () => {
       }),
     )
     setup()
-    const button = await screen.findByRole('button', { name: 'Delete MSFT analysis' })
+    const button = await screen.findByRole('button', { name: /^Delete MSFT analysis/ })
     expect(screen.getAllByRole('button', { name: /^Delete/ })).toHaveLength(1)
     await userEvent.click(button)
     expect(deletes).toBe(0)
     await userEvent.click(button)
     await vi.waitFor(() => expect(screen.queryByText('MSFT analysis')).not.toBeInTheDocument())
     expect(deletes).toBe(1)
+  })
+
+  it('shows the report asked for last, even if an earlier one answers later', async () => {
+    let release = () => {}
+    const slow = new Promise<void>((resolve) => (release = resolve))
+    setup()
+    server.use(
+      http.get('/api/reports/:id', async ({ params }) => {
+        if (params.id === 't') await slow
+        return HttpResponse.json({ ...all.find((r) => r.id === params.id), markdown: `Body of ${String(params.id)}` })
+      }),
+    )
+    await userEvent.click(await screen.findByRole('button', { name: /^Open MSFT analysis/ }))
+    await userEvent.click(screen.getByRole('button', { name: /^Open Weekly top 10, week of 2026-11-30/ }))
+    expect(await screen.findByText('Body of new')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /week of 2026-11-30/ })).toHaveFocus()
+    release()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.queryByText('Body of t')).not.toBeInTheDocument()
   })
 
   it('says when there is nothing saved', async () => {

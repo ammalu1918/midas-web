@@ -3,7 +3,6 @@
 import asyncio
 import logging
 import re
-import sqlite3
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -11,7 +10,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any, Protocol
 
 from midas_web.a2a_client import AgentTask, AgentUnavailable
-from midas_web.store import ReportStore, SavedReport, StoreError
+from midas_web.store import ReportStore, SavedReport
 
 log = logging.getLogger(__name__)
 
@@ -27,8 +26,9 @@ _FAILED = "The report could not be produced."
 DEFAULT_TTL = timedelta(hours=24)
 DEFAULT_MAX_JOBS = 1000
 POLL_SECONDS = 15.0
-# Background polls ride out an agent hiccup; this many failures in a row fail the job.
-MAX_BACKGROUND_FAILURES = 20
+# A job fails only when status checks keep failing this long: the agent is probably still working,
+# and giving up early would lose the report and free the user's limit.
+OUTAGE_LIMIT = timedelta(minutes=5)
 
 
 class JobNotFound(Exception):
@@ -64,7 +64,8 @@ class Job:
     team: bool | None = None
     orders: list[dict[str, Any]] | None = None
     saved: bool = False
-    poll_failures: int = 0
+    # When status checks started failing; cleared by the next one that works.
+    failing_since: datetime | None = None
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     # When the job reached a final state; the eviction TTL counts from here.
@@ -126,6 +127,8 @@ class JobService:
                     return cached
                 if self._weekly.get(key) is cached:
                     del self._weekly[key]
+            elif (kept := self._restore_weekly(key)) is not None:
+                return kept
             elif ("weekly", user) in self._open:
                 await self._check_free("weekly", user)
             else:
@@ -139,6 +142,37 @@ class JobService:
         await self._submit(job, self._client.submit_top_picks(week, shortlist, team, default))
         if job.status == "failed" and self._weekly.get(key) is job:
             del self._weekly[key]
+        return job
+
+    def _restore_weekly(self, key: tuple[date, int, bool]) -> Job | None:
+        """A report saved before a restart or eviction, so it is not paid for twice."""
+        if self.store is None:
+            return None
+        try:
+            report = self.store.find_weekly(*key)
+        except Exception:  # an unreadable store must not stop new reports
+            log.exception("Could not look for a saved weekly report")
+            return None
+        if report is None:
+            return None
+        self._evict()
+        job = Job(
+            kind="weekly",
+            owner=report.owner,
+            status="completed",
+            markdown=report.markdown,
+            orders=report.orders,
+            as_of=report.as_of,
+            shortlist=report.shortlist,
+            team=report.team,
+            saved=True,
+            id=report.id,
+            created_at=report.created_at,
+            finished_at=self._clock(),
+        )
+        job.ready.set()
+        self._jobs[job.id] = job
+        self._weekly[key] = job
         return job
 
     async def start_ticker(self, user: str, ticker: str) -> Job:
@@ -170,7 +204,7 @@ class JobService:
         """Advance every open job and retry failed saves, so no browser has to be polling."""
         open_jobs = [j for j in self._jobs.values() if j.status not in FINAL]
         results = await asyncio.gather(
-            *(self._refresh(j, background=True) for j in open_jobs), return_exceptions=True
+            *(self._refresh(j) for j in open_jobs), return_exceptions=True
         )
         for result in results:
             if isinstance(result, BaseException):
@@ -208,7 +242,7 @@ class JobService:
         )
         try:
             self.store.save(report)
-        except (sqlite3.Error, OSError, StoreError):
+        except Exception:  # one unsaveable report must not hold up the others
             # The report is still served from memory; the poller tries again.
             log.exception("Could not save report %s", job.id)
         else:
@@ -268,33 +302,32 @@ class JobService:
                 self._release(job)
             job.ready.set()
 
-    async def _refresh(self, job: Job, background: bool = False) -> None:
+    async def _refresh(self, job: Job) -> None:
         if job.status in FINAL or job.task_id is None:
             return
         if job.inflight is None:
-            job.inflight = asyncio.ensure_future(self._poll(job, background))
+            job.inflight = asyncio.ensure_future(self._poll(job))
         await asyncio.shield(job.inflight)
 
-    async def _poll(self, job: Job, background: bool) -> None:
+    async def _poll(self, job: Job) -> None:
         try:
-            await self._apply_task(job, background)
+            await self._apply_task(job)
         finally:
             job.inflight = None
             if job.status in FINAL:
                 self._release(job)
 
-    async def _apply_task(self, job: Job, background: bool) -> None:
+    async def _apply_task(self, job: Job) -> None:
         assert job.task_id is not None
         try:
             task = await self._client.get_task(job.task_id)
         except AgentUnavailable:
-            job.poll_failures += 1
-            if background and job.poll_failures < MAX_BACKGROUND_FAILURES:
-                return
-            if job.status not in FINAL:
+            now = self._clock()
+            job.failing_since = job.failing_since or now
+            if job.status not in FINAL and now - job.failing_since >= OUTAGE_LIMIT:
                 self._fail(job)
             return
-        job.poll_failures = 0
+        job.failing_since = None
         if job.status in FINAL:
             return
         job.status = _STATE_MAP.get(task.state, task.state)

@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from midas_web.config import Settings
 from midas_web.jobs import JobService
 from midas_web.main import create_app
-from midas_web.prices import RATE_LIMIT_PAUSE, PriceService
+from midas_web.prices import RATE_LIMIT_PAUSE, REFUSED_PAUSE, PriceService
 from midas_web.store import ReportStore
 from test_auth import ENV, FakeVerifier
 from test_history import saved
@@ -203,3 +203,44 @@ def test_a_pick_priced_today_waits_without_asking(tmp_path: Path) -> None:
     body = app.get()
     assert body["problem"] is None and body["weeks"][0]["status"] == "pending"
     assert app.polygon.requests == []
+
+
+def test_picks_bought_on_different_dates_are_compared_over_those_dates(tmp_path: Path) -> None:
+    app = App(tmp_path)
+    app.polygon.closes["SPY"] = {D0: 100.0, D1: 110.0, D2: 110.0}
+    app.store.save(week("w", [order("AAA", 0.1, D0), order("BBB", 0.5, D1)]))
+    (result,) = app.get()["weeks"]
+    assert result["spy_return"] == pytest.approx((0.1 * 0.10 + 0.5 * 0.0) / 0.6)
+
+
+def test_a_pick_priced_today_is_pending_even_when_prices_are_cached(tmp_path: Path) -> None:
+    app = App(tmp_path)
+    app.store.save(week("old", [order("AAA", 1.0)], as_of=date(2026, 11, 23)))
+    app.store.save(week("new", [order("AAA", 1.0, date(2026, 12, 3))]))
+    assert [w["status"] for w in app.get()["weeks"]] == ["pending", "complete"]
+
+
+def test_rate_limit_reaches_every_symbol_over_repeated_visits(tmp_path: Path) -> None:
+    app = App(tmp_path)
+    names = ["AAA", "BBB", "CCC", "DDD", "EEE", "FFF"]
+    for name in names:
+        app.polygon.closes[name] = {D0: 1.0, D2: 1.0, date(2026, 12, 3): 1.0}
+    app.store.save(week("w", [order(n, 0.1) for n in names]))
+    for day in range(4):
+        app.now = NOW + timedelta(days=day)
+        app.polygon.limit = len(app.polygon.requests) + 3  # SPY and two others
+        app.get()
+    assert all(app.store.price_series(n) is not None for n in names)
+
+
+@pytest.mark.parametrize(("status", "pause"), [(403, REFUSED_PAUSE), (503, RATE_LIMIT_PAUSE)])
+def test_failures_are_not_repeated_on_every_visit(tmp_path: Path, status: int, pause: timedelta) -> None:
+    app = App(tmp_path)
+    app.polygon.status["AAA"] = status
+    app.store.save(week("w", [order("AAA", 1.0)]))
+    for _ in range(5):
+        assert app.get()["problem"] == "unavailable"
+    assert len(app.polygon.requests) == 2
+    app.now += pause
+    app.get()
+    assert len(app.polygon.requests) == 3

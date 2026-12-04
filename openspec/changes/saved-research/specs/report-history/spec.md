@@ -33,3 +33,11 @@ A user SHALL be able to delete their own ticker reports and no others.
 #### Scenario: Deleting a weekly report
 - **WHEN** a user tries to delete a weekly report
 - **THEN** the response is 403 and the report remains
+
+### Requirement: Riding out failed status checks
+A failed status check SHALL NOT fail a running job; the job fails only when checks keep failing for
+five minutes.
+
+#### Scenario: One failed check
+- **WHEN** a status check fails once while a job is running
+- **THEN** the job stays open, still counts toward the user's limit, and is saved when it completes

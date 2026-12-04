@@ -7,8 +7,10 @@ report the agent produces.
 ## Architecture
 
 - Browser (React SPA) talks only to the FastAPI backend, using a signed HttpOnly session cookie.
-- FastAPI handles Google OIDC sign-in, the email allowlist, CSRF checks and an in-memory job store.
-- The backend calls the midas A2A server (JSON-RPC over HTTP) and polls it when a job is read.
+- FastAPI handles Google OIDC sign-in, the email allowlist and CSRF checks. Running jobs are held in
+  memory; completed reports, watchlists and cached prices are stored in SQLite.
+- The backend calls the midas A2A server (JSON-RPC over HTTP) and polls it when a job is read and
+  every 15 seconds in the background. The track record also fetches daily closes from Polygon.
 - The A2A bearer token (`MIDAS_A2A_TOKEN`) stays server-side and never reaches the browser.
 - In production the backend also serves the built frontend from `frontend/dist`.
 
@@ -70,7 +72,8 @@ The end-to-end smoke test alone: `uv run --project backend pytest backend/tests/
 ## Known limitations
 
 - Weekly reports can be run with 1-20 names (default 10) and optionally the agent team, which costs
-  more model tokens. Other settings need a midas agent that accepts `record_orders`.
+  more model tokens. This app needs a midas agent that
+  accepts `record_orders` and keeps team and single-analyst runs, and each run's paper orders, apart.
 - Watchlists hold up to 20 symbols per user. Viewing one never starts a report.
 - The track record compares each week's first default report's buy picks with SPY, using
   split-adjusted Polygon closes up to the previous day. It leaves out dividends, costs and stop-loss
@@ -78,6 +81,7 @@ The end-to-end smoke test alone: `uv run --project backend pytest backend/tests/
 - Completed reports are saved to SQLite. Jobs still running live in memory and are lost when the
   backend restarts.
 - TLS is not handled here; terminate it in a reverse proxy in front (and use an `https` base URL).
-- Agent runs take minutes and cost tokens; the weekly report is cached per week and settings, and
-  each user may have one active weekly job and one active ticker job.
+- Agent runs take minutes and cost tokens; the weekly report is cached per week and settings (also
+  across restarts, once saved), and each user may have one active weekly job and one active ticker
+  job. A job fails only after status checks have failed for 5 minutes.
 - The agent runs one task at a time, so queued jobs can wait for others to finish.

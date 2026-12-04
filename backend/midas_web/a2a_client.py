@@ -5,6 +5,7 @@ surfaces as ``AgentUnavailable`` with a generic message (never the token, URL
 or response body).
 """
 
+import re
 import uuid
 from dataclasses import dataclass
 from datetime import date
@@ -17,6 +18,7 @@ STATES = frozenset(
 )
 ARTIFACTS = frozenset({"weekly-report", "ticker-report"})
 ORDERS_ARTIFACT = "paper-orders"
+_ORDER_TICKER = re.compile(r"[A-Za-z0-9.\-]{1,12}")
 TIMEOUT_SECONDS = 15.0
 _GENERIC = "The report agent is unavailable."
 
@@ -46,7 +48,8 @@ def _text_of(parts: Any) -> str | None:
             and part.get("kind", "text") == "text"
             and isinstance(part.get("text"), str)
         ):
-            return str(part["text"])
+            # A lone surrogate is valid in JSON but cannot be stored or sent on.
+            return str(part["text"]).encode("utf-8", "replace").decode("utf-8")
     return None
 
 
@@ -162,9 +165,14 @@ def _orders(artifacts: Any) -> list[dict[str, Any]] | None:
 
 
 def _is_order(order: Any) -> bool:
-    return (
-        isinstance(order, dict)
-        and isinstance(order.get("ticker"), str)
-        and bool(order["ticker"])
-        and order.get("side") in ("buy", "sell")
-    )
+    if not isinstance(order, dict) or order.get("side") not in ("buy", "sell"):
+        return False
+    ticker = order.get("ticker")
+    if not isinstance(ticker, str) or not _ORDER_TICKER.fullmatch(ticker):
+        return False
+    return "weight" not in order or is_weight(order["weight"])
+
+
+def is_weight(value: Any) -> bool:
+    """A portfolio weight: a number from 0 to 1. NaN and huge integers fail the comparison."""
+    return not isinstance(value, bool) and isinstance(value, int | float) and 0 <= value <= 1

@@ -4,7 +4,6 @@ Returns are from split-adjusted closes. They leave out dividends, costs and stop
 and cash earns nothing.
 """
 
-import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -12,6 +11,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Request
 
+from midas_web.a2a_client import is_weight
 from midas_web.api import require_user
 from midas_web.jobs import DEFAULT_SHORTLIST
 from midas_web.prices import Prices, PriceService
@@ -47,15 +47,13 @@ def buy_picks(report: SavedReport) -> list[Pick] | None:
         if order["side"] != "buy":
             continue
         weight = order.get("weight")
-        if isinstance(weight, bool) or not isinstance(weight, int | float):
-            return None
-        if not math.isfinite(weight) or weight < 0:
+        if not is_weight(weight):
             return None
         try:
             entry = date.fromisoformat(str(order.get("price_date")))
         except ValueError:
             return None
-        picks.append(Pick(str(order["ticker"]).upper(), float(weight), entry))
+        picks.append(Pick(str(order["ticker"]).upper(), float(str(weight)), entry))
     return picks
 
 
@@ -70,7 +68,7 @@ def wanted_series(weeks: Sequence[list[Pick] | None]) -> dict[str, date]:
 
 
 def week_result(
-    report: SavedReport, picks: list[Pick] | None, prices: dict[str, Prices]
+    report: SavedReport, picks: list[Pick] | None, prices: dict[str, Prices], last_day: date
 ) -> dict[str, Any]:
     """status: complete, no_picks, pending (prices not fetched yet) or incomplete (missing)."""
     assert report.as_of is not None
@@ -100,7 +98,8 @@ def week_result(
     start = min(p.entry for p in picks)
     result["start"] = start.isoformat()
     symbols = {BENCHMARK, *(p.symbol for p in picks)}
-    if not symbols <= prices.keys():
+    # Priced after the last final close: there is nothing to compare with yet.
+    if max(p.entry for p in picks) > last_day or not symbols <= prices.keys():
         return {**result, "status": "pending"}
     # The benchmark sets the end date; an out-of-date series pulls it back to what it covers.
     ends = [max(prices[s].series.closes, default=None) for s in symbols
@@ -120,7 +119,7 @@ def week_result(
         else:
             row["return"] = gain
             total += pick.weight * gain
-    benchmark = _gain(prices[BENCHMARK], start, end)
+    benchmark = _benchmark_gain(prices[BENCHMARK], picks, end)
     if not complete or benchmark is None:
         return {**result, "status": "pending" if stale else "incomplete"}
     return {
@@ -130,6 +129,19 @@ def week_result(
         "spy_return": benchmark,
         "difference": total - benchmark,
     }
+
+
+def _benchmark_gain(prices: Prices, picks: list[Pick], end: date) -> float | None:
+    """The benchmark over each pick's own dates, averaged by pick weight and fully invested."""
+    invested = sum(p.weight for p in picks)
+    shares = [(p, p.weight / invested if invested else 1 / len(picks)) for p in picks]
+    total = 0.0
+    for pick, share in shares:
+        gain = _gain(prices, pick.entry, end)
+        if gain is None:
+            return None
+        total += share * gain
+    return total
 
 
 def _gain(prices: Prices, start: date, end: date) -> float | None:
@@ -150,7 +162,8 @@ def build_router() -> APIRouter:
         reports = first_default_reports(report_store(request).list_visible(user))
         picks = [buy_picks(r) for r in reports]
         prices, problem = await service.load(wanted_series(picks), BENCHMARK)
-        weeks = [week_result(r, p, prices) for r, p in zip(reports, picks, strict=True)]
+        last_day = service.last_session_day()
+        weeks = [week_result(r, p, prices, last_day) for r, p in zip(reports, picks, strict=True)]
         return {"configured": True, "weeks": weeks, "problem": problem}
 
     return router

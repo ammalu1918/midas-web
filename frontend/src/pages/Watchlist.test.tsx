@@ -53,7 +53,8 @@ describe('watchlist', () => {
       http.delete('/api/watchlist/AAPL', () => new HttpResponse(null, { status: 204 })),
     )
     setup()
-    await userEvent.type(await screen.findByLabelText('Add a symbol'), 'aapl')
+    await screen.findByText('Symbols you add will appear here.')
+    await userEvent.type(screen.getByLabelText('Add a symbol'), 'aapl')
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Remove AAPL' }))
     expect(await screen.findByText('Symbols you add will appear here.')).toBeInTheDocument()
@@ -61,7 +62,8 @@ describe('watchlist', () => {
 
   it('rejects an invalid symbol before sending and shows a full list error', async () => {
     const posts = setup()
-    const box = await screen.findByLabelText('Add a symbol')
+    await screen.findByText('Symbols you add will appear here.')
+    const box = screen.getByLabelText('Add a symbol')
     await userEvent.type(box, '<b>')
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
     expect(screen.getByRole('alert')).toHaveTextContent('valid ticker')

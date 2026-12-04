@@ -1,14 +1,29 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { ApiError, DEFAULT_WEEKLY, MAX_SHORTLIST, startWeeklyReport } from '../api/client'
+import type { WeeklySettings } from '../api/client'
 import Progress from '../components/Progress'
 import Report from '../components/Report'
-import { useJob } from '../hooks/useJob'
+import { useAuth } from '../auth/AuthContext'
+import { readPending, useJob } from '../hooks/useJob'
+
+const isSettings = (v: unknown): v is WeeklySettings => {
+  const s = v as Partial<WeeklySettings> | null
+  return typeof s?.shortlist === 'number' && typeof s.team === 'boolean'
+}
 
 export default function Weekly({ pollMs }: { pollMs?: number }) {
-  const [shortlist, setShortlist] = useState(DEFAULT_WEEKLY.shortlist)
-  const [team, setTeam] = useState(DEFAULT_WEEKLY.team)
+  const { state: auth } = useAuth()
+  const jobKey = auth.status === 'signedIn' ? `midas.job.weekly.${auth.email}` : ''
+  // The settings of a report left running when the page was last closed.
+  const [initial] = useState(() => {
+    const meta = jobKey ? readPending(jobKey)?.meta : null
+    return isSettings(meta) ? meta : DEFAULT_WEEKLY
+  })
+  const [shortlist, setShortlist] = useState(initial.shortlist)
+  const [team, setTeam] = useState(initial.team)
   // The settings of the report being run or shown, which the controls may since have left.
-  const [requested, setRequested] = useState(DEFAULT_WEEKLY)
+  const [requested, setRequested] = useState(initial)
+  const latest = useRef(initial)
   const startJob = useCallback(async () => {
     setRequested({ shortlist, team })
     try {
@@ -20,7 +35,12 @@ export default function Weekly({ pollMs }: { pollMs?: number }) {
       throw err
     }
   }, [shortlist, team])
-  const { state, start } = useJob(startJob, pollMs)
+  const resume = useMemo(() => (jobKey ? { key: jobKey, meta: () => latest.current } : undefined), [jobKey])
+  const { state, start: startRun } = useJob(startJob, pollMs, resume)
+  const start = () => {
+    latest.current = { shortlist, team }
+    void startRun()
+  }
   const running = state.phase === 'running'
   const isDefault = shortlist === DEFAULT_WEEKLY.shortlist && team === DEFAULT_WEEKLY.team
 
@@ -59,7 +79,7 @@ export default function Weekly({ pollMs }: { pollMs?: number }) {
             </button>
           )}
           {running && (
-            <Progress status={state.status} />
+            <Progress status={state.status} since={state.since} />
           )}
           {(state.phase === 'failed' || state.phase === 'rejected') && (
             <div role="alert">

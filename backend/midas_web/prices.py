@@ -22,7 +22,9 @@ log = logging.getLogger(__name__)
 POLYGON_URL = "https://api.polygon.io"
 TIMEOUT_SECONDS = 15.0
 MAX_AGE = timedelta(hours=6)
+# After Polygon refuses or fails altogether, and after it refuses one symbol.
 RATE_LIMIT_PAUSE = timedelta(seconds=60)
+REFUSED_PAUSE = timedelta(minutes=10)
 _MARKET = ZoneInfo("America/New_York")
 # Symbols come from agent output and go into a URL path.
 _SYMBOL = re.compile(r"[A-Z][A-Z0-9]{0,7}([.\-][A-Z0-9]{1,4})?")
@@ -59,7 +61,8 @@ class PriceService:
         self._owns_http = http is None
         self._http = http or httpx.AsyncClient(timeout=TIMEOUT_SECONDS)
         self._clock = clock
-        self._paused_until: datetime | None = None
+        self._pause: tuple[datetime, str] | None = None  # until when, and why
+        self._refused: dict[str, datetime] = {}
         # One round at a time, so concurrent page loads do not fetch the same series twice.
         self._lock = asyncio.Lock()
 
@@ -82,28 +85,37 @@ class PriceService:
             found: dict[str, Prices] = {}
             problem: str | None = None
             now = self._clock()
-            paused = self._paused_until is not None and now < self._paused_until
-            stopped = RATE_LIMITED if paused else None
+            stopped = self._pause[1] if self._pause and now < self._pause[0] else None
             end = self.last_session_day()
-            # The benchmark first: it shows how recent every other series should be.
-            for symbol in sorted(wanted, key=lambda s: (s != benchmark, s)):
-                start = wanted[symbol]
-                cached = self._store.price_series(symbol)
-                if cached is not None and cached.start > start:
-                    cached = None
+            stored = {symbol: self._store.price_series(symbol) for symbol in wanted}
+            for symbol, series in stored.items():
+                if series is not None and series.start > wanted[symbol]:
+                    stored[symbol] = None
+
+            def order(symbol: str) -> tuple[bool, datetime, str]:
+                # The benchmark shows how recent every other series should be. Then the longest
+                # unfetched, so a rate limit cannot keep the same symbols waiting for ever.
+                series = stored[symbol]
+                age = datetime.min.replace(tzinfo=UTC) if series is None else series.fetched_at
+                return symbol != benchmark, age, symbol
+
+            for symbol in sorted(wanted, key=order):
+                start, cached = wanted[symbol], stored[symbol]
                 if start > end:  # no final close since the entry date yet: nothing to ask for
                     continue
                 if cached is not None and self._current(cached, end, found.get(benchmark)):
                     found[symbol] = Prices(cached, fresh=True)
                     continue
-                if stopped is None and _SYMBOL.fullmatch(symbol):
+                refused = symbol in self._refused and now < self._refused[symbol]
+                if stopped is None and not refused and _SYMBOL.fullmatch(symbol):
                     try:
                         series = await self._fetch(symbol, start, end)
                     except _Stop as stop:
                         stopped = stop.problem
+                        self._pause = (self._clock() + RATE_LIMIT_PAUSE, stopped)
                     else:
                         if series is None:
-                            problem = problem or UNAVAILABLE
+                            self._refused[symbol] = self._clock() + REFUSED_PAUSE
                         else:
                             self._store.save_price_series(series)
                             found[symbol] = Prices(series, fresh=True)
@@ -134,7 +146,6 @@ class PriceService:
             log.warning("Price request for %s failed: %s", symbol, type(exc).__name__)
             raise _Stop(UNAVAILABLE) from None
         if resp.status_code == 429:
-            self._paused_until = self._clock() + RATE_LIMIT_PAUSE
             raise _Stop(RATE_LIMITED)
         if resp.status_code != 200:
             log.warning("Price request for %s returned HTTP %s", symbol, resp.status_code)

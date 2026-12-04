@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { deleteReport, getReport, listReports } from '../api/client'
 import type { SavedReport, SavedSummary } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
@@ -49,15 +49,34 @@ export default function History() {
     listReports().then((r) => setReports(r.reports), fail)
   }, [fail])
 
+  const opening = useRef(0) // only the latest "open" may change what is shown
+  const deleted = useRef(new Set<string>())
+  const heading = useRef<HTMLHeadingElement>(null)
+
   const open = (ids: string[]) => {
+    const request = ++opening.current
     setError(null)
-    Promise.all(ids.map(getReport)).then((found) => setShown(found.sort(byAge)), fail)
+    Promise.all(ids.map(getReport)).then(
+      (found) => {
+        if (request !== opening.current) return
+        setShown(found.filter((r) => !deleted.current.has(r.id)).sort(byAge))
+      },
+      (err: unknown) => {
+        if (request === opening.current) fail(err)
+      },
+    )
   }
+
+  // The report appears below the list: take the reader to it.
+  useEffect(() => {
+    heading.current?.focus()
+  }, [shown])
 
   const remove = (report: SavedSummary) => {
     if (!window.confirm(`Delete the ${title(report)} saved ${saved(report)}?`)) return
     setError(null)
     deleteReport(report.id).then(() => {
+      deleted.current.add(report.id)
       setReports((all) => all?.filter((r) => r.id !== report.id) ?? null)
       setShown((all) => all.filter((r) => r.id !== report.id))
     }, fail)
@@ -98,11 +117,11 @@ export default function History() {
                       Compare
                     </label>
                   )}
-                  <button type="button" className="secondary" aria-label={`Open ${title(r)}`} onClick={() => open([r.id])}>
+                  <button type="button" className="secondary" aria-label={`Open ${title(r)} saved ${saved(r)}`} onClick={() => open([r.id])}>
                     Open
                   </button>
                   {r.deletable && (
-                    <button type="button" className="secondary" aria-label={`Delete ${title(r)}`} onClick={() => remove(r)}>
+                    <button type="button" className="secondary" aria-label={`Delete ${title(r)} saved ${saved(r)}`} onClick={() => remove(r)}>
                       Delete
                     </button>
                   )}
@@ -118,7 +137,7 @@ export default function History() {
       {first && second ? (
         <>
           <div className="card">
-            <h2>Changes in picks</h2>
+            <h2 ref={heading} tabIndex={-1}>Changes in picks</h2>
             <Changes older={first} newer={second} />
           </div>
           <div className="compare">
@@ -133,8 +152,8 @@ export default function History() {
       ) : (
         first && (
           <div className="card">
-            <h2>{title(first)}</h2>
-            <Report markdown={first.markdown} name={`${first.symbol ?? 'weekly'}-${first.as_of ?? first.id}`} />
+            <h2 ref={heading} tabIndex={-1}>{title(first)}</h2>
+            <Report key={first.id} markdown={first.markdown} name={`${first.symbol ?? 'weekly'}-${first.as_of ?? first.id}`} />
           </div>
         )
       )}

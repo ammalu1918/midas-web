@@ -26,11 +26,14 @@ export default function Report({ markdown, name = 'report' }: { markdown: string
   const [copied, setCopied] = useState<'yes' | 'no' | null>(null)
   const titles = sections(markdown)
 
-  const copy = () =>
-    navigator.clipboard.writeText(markdown).then(
-      () => setCopied('yes'),
-      () => setCopied('no'),
-    )
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(markdown) // absent on plain http away from localhost
+      setCopied('yes')
+    } catch {
+      setCopied('no')
+    }
+  }
 
   return (
     <>

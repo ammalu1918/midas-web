@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 from midas_web.a2a_client import A2AClient, AgentTask, AgentUnavailable
 from midas_web.config import DEFAULT_DB_PATH, Settings
-from midas_web.jobs import MAX_BACKGROUND_FAILURES, JobService
+from midas_web.jobs import OUTAGE_LIMIT, JobService, TooManyJobs
 from midas_web.main import create_app
 from midas_web.store import SCHEMA_VERSION, ReportStore, SavedReport, StoreError
 from test_auth import ENV, FakeVerifier
@@ -104,13 +104,64 @@ async def test_background_poll_rides_out_a_short_outage(tmp_path: Path) -> None:
     assert job.status == "completed" and job.saved
 
 
-async def test_background_poll_gives_up_on_a_lasting_outage(tmp_path: Path) -> None:
+async def test_a_lasting_outage_fails_the_job(tmp_path: Path) -> None:
+    clock = [NOW]
+    client = FakeClient()
+    svc = JobService(client, clock=lambda: clock[0], store=ReportStore(tmp_path / "r.db"))
+    job = await svc.start_weekly(ALICE)
+    client.down = True
+    for _ in range(50):
+        await svc.get(job.id, ALICE)
+        await svc.poll_unfinished()
+    assert job.status == "queued"  # many quick failures are still one short outage
+    clock[0] = NOW + OUTAGE_LIMIT
+    await svc.poll_unfinished()
+    assert job.status == "failed"
+
+
+async def test_one_failed_status_check_keeps_the_job_and_the_limit(tmp_path: Path) -> None:
     svc, client = service(tmp_path / "r.db")
     job = await svc.start_weekly(ALICE)
     client.down = True
-    for _ in range(MAX_BACKGROUND_FAILURES):
-        await svc.poll_unfinished()
-    assert job.status == "failed"
+    assert (await svc.get(job.id, ALICE)).status == "queued"
+    with pytest.raises(TooManyJobs):
+        await svc.start_weekly(ALICE, 5)
+    assert (await svc.start_weekly(BOB)) is job
+    client.down = False
+    client.tasks["w-1"] = AgentTask("completed", "# W", None)
+    await svc.poll_unfinished()
+    assert job.saved and len(client.weekly) == 1
+
+
+async def test_saved_weekly_report_is_reused_after_a_restart(tmp_path: Path) -> None:
+    svc, client = service(tmp_path / "r.db")
+    first = await svc.start_weekly(ALICE)
+    client.tasks["w-1"] = AgentTask("completed", "# W", None, [BUY])
+    await svc.poll_unfinished()
+    restarted, agent = service(tmp_path / "r.db")
+    again = await restarted.start_weekly(BOB)
+    assert (again.id, again.status, again.markdown) == (first.id, "completed", "# W")
+    assert (await restarted.get(first.id, BOB)).markdown == "# W"
+    assert agent.weekly == []
+    await restarted.start_weekly(BOB, 5)  # other settings still run
+    assert len(agent.weekly) == 1
+
+
+async def test_an_unsaveable_report_does_not_hold_up_the_others(tmp_path: Path) -> None:
+    class Picky(ReportStore):
+        def save(self, report: SavedReport) -> None:
+            if report.kind == "weekly":
+                raise UnicodeEncodeError("utf-8", "x", 0, 1, "bad")
+            super().save(report)
+
+    client = FakeClient()
+    svc = JobService(client, clock=lambda: NOW, store=Picky(tmp_path / "r.db"))
+    weekly = await svc.start_weekly(ALICE)
+    ticker = await svc.start_ticker(ALICE, "msft")
+    client.tasks["w-1"] = AgentTask("completed", "# W", None)
+    client.tasks["t-1"] = AgentTask("completed", "# T", None)
+    await svc.poll_unfinished()
+    assert ticker.saved and not weekly.saved
 
 
 async def test_failed_save_is_retried_and_the_job_kept(tmp_path: Path) -> None:
@@ -176,6 +227,9 @@ def test_app_starts_and_stops_the_poller(tmp_path: Path) -> None:
         ({"orders": []}, []),
         ({"orders": [BUY, {"side": "buy"}]}, None),
         ({"orders": "no"}, None),
+        ({"orders": [{**BUY, "weight": 10**400}]}, None),
+        ({"orders": [{**BUY, "weight": 1.5}]}, None),
+        ({"orders": [{**BUY, "ticker": "\ud800"}]}, None),
     ],
 )
 async def test_client_reads_the_orders_artifact(data: Any, expected: Any) -> None:
@@ -256,3 +310,14 @@ def test_delete_rules(tmp_path: Path) -> None:
     assert client.delete("/api/reports/t-a").status_code == 403  # no CSRF header
     assert client.delete("/api/reports/t-a", headers=HEADERS).status_code == 204
     assert client.get("/api/reports/t-a").status_code == 404
+
+
+async def test_unstorable_characters_in_a_report_are_replaced(tmp_path: Path) -> None:
+    body = (
+        '{"result": {"id": "t1", "status": {"state": "completed"}, "artifacts": '
+        '[{"name": "weekly-report", "parts": [{"kind": "text", "text": "a\\ud800b"}]}]}}'
+    )
+    transport = httpx.MockTransport(lambda r: httpx.Response(200, content=body))
+    task = await A2AClient("http://agent/", None, httpx.AsyncClient(transport=transport)).get_task("t1")
+    assert task.markdown == "a?b"
+    ReportStore(tmp_path / "r.db").save(saved("w", markdown=task.markdown))

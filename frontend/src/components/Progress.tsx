@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
 
-export default function Progress({ status }: { status: 'queued' | 'running' }) {
-  const [seconds, setSeconds] = useState(0)
+const elapsed = (since: number) => Math.max(0, Math.floor((Date.now() - since) / 1000))
 
+export default function Progress({ status, since }: { status: 'queued' | 'running'; since: number }) {
+  const [seconds, setSeconds] = useState(() => elapsed(since))
+
+  // Read from the clock: browsers slow down timers in hidden tabs.
   useEffect(() => {
-    const timer = setInterval(() => setSeconds((s) => s + 1), 1000)
+    const timer = setInterval(() => setSeconds(elapsed(since)), 1000)
     return () => clearInterval(timer)
-  }, [])
+  }, [since])
 
   return (
     <div className="progress">

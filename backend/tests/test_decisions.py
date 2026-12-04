@@ -174,6 +174,60 @@ def test_changes_between_two_weeks() -> None:
     assert [m["ticker"] for m in found["moves"]] == ["BBB"]
 
 
+@pytest.mark.parametrize(
+    ("before", "after", "calls"),
+    [
+        (name("AAA", "Buy", 0.8), skip("AAA"), ("Buy", "Skipped")),
+        (skip("AAA"), name("AAA", "Buy", 0.8), ("Skipped", "Buy")),
+        (name("AAA", "Buy", 0.8), name("AAA", None, 0.8), ("Buy", "No call")),
+    ],
+)
+def test_gaining_or_losing_a_call_is_a_change(before: Any, after: Any, calls: Any) -> None:
+    [change] = changes([before], [after])["actions"]
+    assert (change["from"], change["to"]) == calls
+
+
+def test_a_move_too_small_to_show_is_not_listed() -> None:
+    assert changes([name("AAA", score=0.0951)], [name("AAA", score=0.1049)])["moves"] == []
+
+
+def test_a_ticker_listed_twice_makes_the_record_unusable(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    assert parse_record(record(name("AAA"), name("aaa"))) is None
+    assert "Unusable report-data record" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "other", [{"team": True}, {"shortlist": 5}, {"as_of": "2026-11-23"}]
+)
+async def test_a_weekly_record_for_another_run_is_not_kept(tmp_path: Path, other: Any) -> None:
+    client = FakeClient()
+    svc = JobService(client, clock=lambda: NOW, store=ReportStore(tmp_path / "r.db"))
+    job = await svc.start_weekly(ALICE)
+    client.tasks["w-1"] = AgentTask("completed", "# W", None, parsed(name("AAA"), **other))
+    await svc.poll_unfinished()
+    assert job.saved and job.record is None
+
+
+def test_team_runs_are_not_compared_with_single_analyst_runs(tmp_path: Path) -> None:
+    client, verifier, store = app(tmp_path / "r.db")
+    store.save(saved("team", as_of=LAST, shortlist=10, team=True, record=parsed(name("AAA"))))
+    store.save(week("now", THIS, parsed(name("AAA"))))
+    sign_in(client, verifier)
+    changed = client.get("/api/reports/now/decisions").json()["changes"]
+    assert changed == {"status": "no_earlier_week"}
+
+
+@pytest.mark.parametrize("symbol", ["BRK-B", "BRK.B", "0001067983"])
+def test_every_ranked_ticker_has_a_stock_page(tmp_path: Path, symbol: str) -> None:
+    client, verifier, store = app(tmp_path / "r.db")
+    store.save(saved("mine", "ticker", USER, record=parsed(name(symbol), shortlist=None)))
+    sign_in(client, verifier, USER)
+    assert client.get("/api/reports/mine/decisions").json()["changes"] is None
+    assert len(client.get(f"/api/stocks/{symbol}").json()["entries"]) == 1
+
+
 def app(path: Path) -> tuple[TestClient, FakeVerifier, ReportStore]:
     store = ReportStore(path)
     service = JobService(FakeClient(), clock=lambda: NOW, store=store)

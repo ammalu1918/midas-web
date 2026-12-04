@@ -5,12 +5,9 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request
 
 from midas_web.api import api_error, require_user
-from midas_web.jobs import normalise_symbol
+from midas_web.record import TICKER
 from midas_web.reports import report_store
 from midas_web.store import ReportStore, SavedReport
-
-# Score differences smaller than this are rounding, not a move.
-_SCORE_STEP = 0.005
 
 Name = dict[str, Any]
 
@@ -29,6 +26,13 @@ def _by_ticker(names: list[Name]) -> dict[str, Name]:
     return {str(n["ticker"]): n for n in names}
 
 
+def _call(name: Name) -> str:
+    """What the report said about a name, including that it said nothing."""
+    if name["status"] == "skipped":
+        return "Skipped"
+    return str(name["action"] or "No call")
+
+
 def changes(older: list[Name], newer: list[Name]) -> dict[str, Any]:
     before, after = _by_ticker(older), _by_ticker(newer)
     actions: list[dict[str, Any]] = []
@@ -37,17 +41,18 @@ def changes(older: list[Name], newer: list[Name]) -> dict[str, Any]:
         was, now = before[ticker], after[ticker]
         entry = {
             "ticker": ticker,
-            "from": was["action"],
-            "to": now["action"],
+            "from": _call(was),
+            "to": _call(now),
             "score_from": was["score"],
             "score_to": now["score"],
         }
-        if was["action"] and now["action"] and was["action"] != now["action"]:
+        if _call(was) != _call(now):
             actions.append(entry)
         elif (
             was["score"] is not None
             and now["score"] is not None
-            and abs(now["score"] - was["score"]) >= _SCORE_STEP
+            # Scores are shown to two places: a move that cannot be seen is not listed.
+            and f"{was['score']:.2f}" != f"{now['score']:.2f}"
         ):
             moves.append(entry)
     moves.sort(key=lambda m: -abs(m["score_to"] - m["score_from"]))
@@ -142,10 +147,9 @@ def build_router() -> APIRouter:
 
     @router.get("/stocks/{symbol}")
     def stock(symbol: str, request: Request, user: str = Depends(require_user)) -> dict[str, Any]:
-        try:
-            wanted = normalise_symbol(symbol)
-        except ValueError:
-            raise api_error(422, "VALIDATION_ERROR", "Invalid ticker symbol.") from None
-        return history(report_store(request).list_visible(user), wanted)
+        # Anything a record may name, which is wider than what can be asked to be analysed.
+        if not TICKER.fullmatch(symbol):
+            raise api_error(422, "VALIDATION_ERROR", "Invalid ticker symbol.")
+        return history(report_store(request).list_visible(user), symbol.upper())
 
     return router

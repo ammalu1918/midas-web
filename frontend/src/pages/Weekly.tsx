@@ -5,7 +5,7 @@ import Decisions from '../components/Decisions'
 import Progress from '../components/Progress'
 import Report from '../components/Report'
 import { useAuth } from '../auth/AuthContext'
-import { readPending, useJob } from '../hooks/useJob'
+import { useJob, useRememberedMeta } from '../hooks/useJob'
 
 const isSettings = (v: unknown): v is WeeklySettings => {
   const s = v as Partial<WeeklySettings> | null
@@ -15,9 +15,10 @@ const isSettings = (v: unknown): v is WeeklySettings => {
 export default function Weekly({ pollMs }: { pollMs?: number }) {
   const { state: auth } = useAuth()
   const jobKey = auth.status === 'signedIn' ? `midas.job.weekly.${auth.email}` : ''
-  // The settings of a report left running when the page was last closed.
+  // The settings of the report this page was last showing or running.
+  const remembered = useRememberedMeta(jobKey)
   const [initial] = useState(() => {
-    const meta = jobKey ? readPending(jobKey)?.meta : null
+    const meta = remembered()
     return isSettings(meta) ? meta : DEFAULT_WEEKLY
   })
   const [shortlist, setShortlist] = useState(initial.shortlist)

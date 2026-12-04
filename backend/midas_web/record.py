@@ -5,19 +5,24 @@ and the report is then kept without it: a partial list of names would mislead.
 """
 
 import json
+import logging
+import re
 from datetime import date
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+log = logging.getLogger(__name__)
+
+TICKER = re.compile(r"[A-Za-z0-9.\-]{1,12}")
 MAX_NAMES = 50
 MAX_CITATIONS = 100
 MAX_RECORD_CHARS = 1_000_000
 
 
-Short = Annotated[str, Field(max_length=200)]
+Short = Annotated[str, Field(max_length=500)]
 Long = Annotated[str, Field(max_length=20_000)]
-Ticker = Annotated[str, Field(pattern=r"^[A-Za-z0-9.\-]{1,12}$")]
+Ticker = Annotated[str, Field(pattern=f"^{TICKER.pattern}$")]
 Number = Annotated[float, Field(ge=-1e15, le=1e15)]
 Price = Annotated[float, Field(ge=0, le=1e12)]
 
@@ -72,6 +77,13 @@ class Record(_Strict):
     shortlist: int | None = Field(ge=1, le=100)
     names: list[Name] = Field(max_length=MAX_NAMES)
 
+    @field_validator("names")
+    @classmethod
+    def _each_name_once(cls, names: list[Name]) -> list[Name]:
+        if len({n.ticker.upper() for n in names}) != len(names):
+            raise ValueError("a ticker is listed twice")
+        return names
+
 
 def parse_record(raw: Any) -> dict[str, Any] | None:
     """The record as plain JSON data, or None if it cannot be used."""
@@ -81,8 +93,15 @@ def parse_record(raw: Any) -> dict[str, Any] | None:
         # A lone surrogate is valid in JSON but cannot be stored or sent on.
         text = text.encode("utf-8", "replace").decode("utf-8")
         if len(text) > MAX_RECORD_CHARS:
+            log.warning("Unusable report-data record: %d characters", len(text))
             return None
         record = Record.model_validate_json(text)
         return record.model_dump(mode="json")
-    except (ValidationError, ValueError, TypeError, RecursionError):
+    except ValidationError as err:
+        # Where and what kind only: the values are the agent's and may be large.
+        found = [(".".join(map(str, e["loc"])), e["type"]) for e in err.errors()[:5]]
+        log.warning("Unusable report-data record: %s", found)
+        return None
+    except (ValueError, TypeError, RecursionError) as err:
+        log.warning("Unusable report-data record: %s", type(err).__name__)
         return None

@@ -69,8 +69,8 @@ export interface NameResult {
 
 export interface ScoreChange {
   ticker: string
-  from: Action | null
-  to: Action | null
+  from: Action | 'Skipped' | 'No call'
+  to: Action | 'Skipped' | 'No call'
   score_from: number | null
   score_to: number | null
 }

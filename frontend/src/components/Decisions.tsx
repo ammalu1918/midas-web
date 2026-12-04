@@ -74,7 +74,7 @@ export default function Decisions({ reportId }: { reportId: string }) {
     }
   }, [reportId, handleApiError])
 
-  if (result === null) return null
+  if (result === null) return <p className="muted">Loading ranked results…</p>
   if (result === 'failed') return <p className="muted">Ranked results could not be loaded.</p>
   if (!result.available) return <p className="muted">Ranked results are not available for this report.</p>
 
@@ -82,7 +82,7 @@ export default function Decisions({ reportId }: { reportId: string }) {
     <section className="decisions" aria-label="Ranked results">
       <h2>Ranked results</h2>
       <p className="muted">As of {result.as_of}. Research only, not investment advice.</p>
-      <div className="table-scroll">
+      <div className="table-scroll" role="group" aria-label="Ranked table" tabIndex={0}>
         <table className="ranked">
           <thead>
             <tr>

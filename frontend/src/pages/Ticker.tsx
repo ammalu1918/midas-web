@@ -5,7 +5,7 @@ import Decisions from '../components/Decisions'
 import Progress from '../components/Progress'
 import Report from '../components/Report'
 import { useAuth } from '../auth/AuthContext'
-import { readPending, useJob } from '../hooks/useJob'
+import { useJob, useRememberedMeta } from '../hooks/useJob'
 import { usePreference } from '../preferences'
 import { INVALID_TICKER_MESSAGE, normaliseTicker, TICKER_PATTERN } from '../tickers'
 
@@ -27,9 +27,10 @@ export default function Ticker({
   const { state: auth } = useAuth()
   const email = auth.status === 'signedIn' ? auth.email : ''
   const jobKey = email ? `midas.job.ticker.${email}` : ''
-  // The symbol of a report left running when the page was last closed.
+  // The symbol of the report this page was last showing or running.
+  const remembered = useRememberedMeta(jobKey)
   const [left] = useState(() => {
-    const meta = jobKey ? readPending(jobKey)?.meta : null
+    const meta = remembered()
     return typeof meta === 'string' ? meta : ''
   })
   const [text, setText] = useState(initialSymbol || left)

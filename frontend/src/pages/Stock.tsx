@@ -8,13 +8,19 @@ import { Badges, score } from '../components/results'
 const source = (e: StockEntry) =>
   e.kind === 'weekly' ? `Weekly top ${e.shortlist ?? 10}${e.team ? ' (agent team)' : ''}` : 'Your ticker report'
 
+/** Small values keep their significant digits: a cited 0.000042 must not read as 0. */
 const figure = (value: number | null) =>
-  value === null ? '–' : value.toLocaleString(undefined, { maximumFractionDigits: 4 })
+  value === null
+    ? '–'
+    : value.toLocaleString(undefined, Math.abs(value) < 1 ? { maximumSignificantDigits: 4 } : { maximumFractionDigits: 4 })
 
 function Latest({ asOf, name }: { asOf: string; name: NameResult }) {
   return (
     <div className="card">
       <h2>Latest research, as of {asOf}</h2>
+      <p>
+        {name.action ?? 'No call'}, score {score(name.score)}
+      </p>
       <Badges skipped={false} news={name.data.news.status} />
       {[
         ['Reason', name.reason],
@@ -34,7 +40,7 @@ function Latest({ asOf, name }: { asOf: string; name: NameResult }) {
         <p className="muted">No figures were cited.</p>
       ) : (
         <>
-          <div className="table-scroll">
+          <div className="table-scroll" role="group" aria-label="Cited figures table" tabIndex={0}>
             <table className="figures">
               <thead>
                 <tr>
@@ -95,7 +101,7 @@ export default function Stock({ symbol }: { symbol: string }) {
     <section className="page stock">
       <h1>{shown}</h1>
       {error && <p role="alert">{error}</p>}
-      <div className="card">
+      <div className="card" hidden={error !== null}>
         <h2>History</h2>
         <p className="muted">Research only, not investment advice.</p>
         {history === null ? (
@@ -103,7 +109,7 @@ export default function Stock({ symbol }: { symbol: string }) {
         ) : history.entries.length === 0 ? (
           <p className="muted empty">No saved report you can see covers {shown} yet.</p>
         ) : (
-          <div className="table-scroll">
+          <div className="table-scroll" role="group" aria-label="History table" tabIndex={0}>
             <table className="ranked">
               <thead>
                 <tr>
@@ -111,22 +117,21 @@ export default function Stock({ symbol }: { symbol: string }) {
                   <th scope="col">Report</th>
                   <th scope="col">Action</th>
                   <th scope="col">Score</th>
-                  <th scope="col">Notes</th>
                 </tr>
               </thead>
               <tbody>
                 {history.entries.map((e) => (
                   <tr key={e.report_id}>
                     <th scope="row">{e.as_of}</th>
-                    <td>{source(e)}</td>
-                    <td>{e.action ?? 'No call'}</td>
-                    <td>{score(e.score)}</td>
                     <td className="reason">
-                      {e.skip_reason}
+                      {source(e)}
+                      {e.skip_reason && <div>{e.skip_reason}</div>}
                       <div>
                         <Badges skipped={e.status === 'skipped'} news={e.news} />
                       </div>
                     </td>
+                    <td>{e.action ?? 'No call'}</td>
+                    <td>{score(e.score)}</td>
                   </tr>
                 ))}
               </tbody>

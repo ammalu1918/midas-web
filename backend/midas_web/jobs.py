@@ -85,6 +85,18 @@ def normalise_symbol(raw: str) -> str:
     return stripped.upper()
 
 
+def _matching(job: Job, record: dict[str, Any] | None) -> dict[str, Any] | None:
+    """A weekly record must describe the run that was asked for, or it would mislead."""
+    if record is None or job.kind != "weekly" or job.as_of is None:
+        return record
+    asked = (job.as_of.isoformat(), job.shortlist, job.team)
+    got = (record["as_of"], record["shortlist"], record["team"])
+    if got != asked:
+        log.warning("Report-data record is for %s, not %s: not kept", got, asked)
+        return None
+    return record
+
+
 def _monday(now: datetime) -> date:
     day = now.astimezone(UTC).date()
     return day - timedelta(days=day.weekday())
@@ -339,7 +351,7 @@ class JobService:
         if job.status == "completed":
             job.markdown = task.markdown
             job.orders = task.orders
-            job.record = task.record
+            job.record = _matching(job, task.record)
             self._save(job)
         elif job.status == "rejected":
             job.message = _NOT_COVERED

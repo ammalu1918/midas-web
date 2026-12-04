@@ -87,6 +87,74 @@ describe('decision view', () => {
     expect(screen.getByText('Body text')).toBeInTheDocument()
   })
 
+  it('says when the earlier week has no ranked results, and labels each kind of news gap', async () => {
+    setup('/history', {
+      ...decisions,
+      names: [name('OFF', { data: { news: { status: 'not_used' } } }), name('OLD', { data: { news: { status: 'unknown' } } })],
+      changes: { status: 'earlier_week_not_ranked', report_id: 'v', as_of: '2026-11-23' },
+    })
+    await open()
+    expect(await screen.findByText(/week of 2026-11-23 has no ranked results/)).toBeInTheDocument()
+    expect(screen.getByText('News not used')).toBeInTheDocument()
+    expect(screen.getByText('News status unknown')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['/weekly', /^Get this week/],
+    ['/ticker', 'Get report'],
+  ])('keeps the report on %s after visiting a stock page and going back', async (path, button) => {
+    const job = { id: 'w', kind: 'weekly', status: 'completed', report: { markdown: 'Body text' } }
+    server.use(
+      http.post('/api/reports/:kind', () => HttpResponse.json(job)),
+      http.get('/api/jobs/w', () => HttpResponse.json(job)),
+    )
+    setup(path)
+    if (path === '/ticker') await userEvent.type(await screen.findByLabelText('Ticker symbol'), 'TOP')
+    await userEvent.click(await screen.findByRole('button', { name: button }))
+    await userEvent.click(within(await screen.findByRole('table')).getByRole('link', { name: 'TOP' }))
+    await screen.findByRole('heading', { level: 1, name: 'TOP' })
+    await userEvent.click(screen.getByRole('link', { name: path === '/ticker' ? 'Ticker' : /Weekly top 10/ }))
+    expect(await screen.findByText('Body text')).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Ranked results' })).toBeInTheDocument()
+  })
+
+  it('reopens the history report named in the address', async () => {
+    setup('/history?open=w')
+    expect(await screen.findByText('Body text')).toBeInTheDocument()
+  })
+
+  it('goes back to an empty page, without an error, when the server no longer has the report', async () => {
+    const job = { id: 'w', kind: 'weekly', status: 'completed', report: { markdown: 'Body text' } }
+    server.use(http.post('/api/reports/weekly', () => HttpResponse.json(job)))
+    setup('/weekly')
+    await userEvent.click(await screen.findByRole('button', { name: /^Get this week/ }))
+    await userEvent.click(within(await screen.findByRole('table')).getByRole('link', { name: 'TOP' }))
+    server.use(http.get('/api/jobs/w', () => HttpResponse.json({}, { status: 404 })))
+    await userEvent.click(screen.getByRole('link', { name: /Weekly top 10/ }))
+    expect(await screen.findByText('Your report will appear here.')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('shows an error for a stock page that cannot be loaded', async () => {
+    server.use(http.get('/api/stocks/NOPE', () => HttpResponse.json({ error: { message: 'Invalid ticker symbol.' } }, { status: 422 })))
+    setup('/stocks/NOPE')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid ticker symbol.')
+    expect(screen.queryByRole('link', { name: 'Analyze NOPE' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the digits of a small cited figure', async () => {
+    server.use(
+      http.get('/api/stocks/TINY', () =>
+        HttpResponse.json({
+          symbol: 'TINY', entries: [],
+          latest: { as_of: '2026-11-30', report_id: 'w', name: name('TINY', { citations: [{ source_id: 's', metric: 'yield', value: 0.000042, period_date: null, available_at: '2026-10-30' }] }) },
+        }),
+      ),
+    )
+    setup('/stocks/TINY')
+    expect(await screen.findByText('0.000042')).toBeInTheDocument()
+  })
+
   it('opens a stock page with its history, cases and cited figures', async () => {
     setup('/history')
     await open()

@@ -154,9 +154,13 @@ button.link { background: none; border: 0; color: var(--muted); padding: 0.25rem
 .ranked, .figures { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
 .ranked th, .ranked td, .figures th, .figures td { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 .ranked a, .changes a, .history-list a:not(.button) { color: var(--heading-link); font-weight: 600; }
-.ranked td.reason { min-width: 14rem; overflow-wrap: anywhere; }
-.badge { display: inline-block; margin: 0.25rem 0.35rem 0 0; padding: 0.1rem 0.55rem; border-radius: 999px; background: var(--blue-soft); color: var(--heading-link); font-size: 0.78rem; font-weight: 600; white-space: nowrap; }
+.ranked td.reason { overflow-wrap: anywhere; }
+.ranked th, .ranked td { padding-inline: 0.4rem; }
+.badge { display: inline-block; margin: 0.25rem 0.35rem 0 0; padding: 0.1rem 0.55rem; border-radius: 999px; background: var(--blue-soft); color: var(--heading-link); font-size: 0.78rem; font-weight: 600; }
 .prose { overflow-wrap: anywhere; white-space: pre-line; }
+.changes dt { font-weight: 600; margin-top: 0.5rem; }
+.changes dd { margin: 0; }
+.changes ul { margin: 0; padding-left: 1.25rem; }
 .stock > .card { margin-bottom: 1.5rem; }
 
 .table-scroll { overflow-x: auto; margin: 1rem 0; }
@@ -176,7 +180,7 @@ button.link { background: none; border: 0; color: var(--muted); padding: 0.25rem
 }
 @media print {
   :root, :root[data-theme] { --ink: #000; --muted: #333; --surface: #fff; --bg: #fff; --blue-soft: #eee; --line: #ccc; --heading-link: #000; }
-  .sidebar, .topbar, .toolbar, nav.chips, .page > h1, .columns > .card:first-child, .history > .history-index { display: none; }
+  .sidebar, .topbar, .toolbar, nav.chips, .page:not(.stock) > h1, .columns > .card:first-child, .history > .history-index { display: none; }
   .app, .app.collapsed, .columns, .compare { display: block; }
   .card { border: 0; box-shadow: none; padding: 0; }
 }

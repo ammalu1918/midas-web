@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change stock-web-app. Update Purpose after archive.
+Who may use the app: Google sign-in limited to an allow list, and the protections on every API call.
 
 ## Requirements
 

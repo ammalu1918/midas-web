@@ -118,12 +118,17 @@ export function useJob(startJob: () => Promise<Job>, pollMs: number = DEFAULT_PO
     [fail, key, pollMs],
   )
 
-  // Picks up a job left running, once per mount; `follow` is read from the mounting render.
+  // The latest `follow`, without restarting the pick-up below each time it changes.
+  const follower = useRef(follow)
+  useEffect(() => {
+    follower.current = follow
+  }, [follow])
+
+  // Picks up a job left running when the page was last closed.
   useEffect(() => {
     const pending = key ? readPending(key) : null
-    if (pending) follow(pending.since).poll(pending.id)
+    if (pending) follower.current(pending.since).poll(pending.id)
     return cancel
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, cancel])
 
   const start = useCallback(async () => {

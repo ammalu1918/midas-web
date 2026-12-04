@@ -63,6 +63,7 @@ class Job:
     shortlist: int | None = None
     team: bool | None = None
     orders: list[dict[str, Any]] | None = None
+    record: dict[str, Any] | None = None
     saved: bool = False
     # When status checks started failing; cleared by the next one that works.
     failing_since: datetime | None = None
@@ -82,6 +83,18 @@ def normalise_symbol(raw: str) -> str:
     if len(stripped) > MAX_TICKER_LENGTH or not TICKER_PATTERN.fullmatch(stripped):
         raise ValueError("invalid ticker")
     return stripped.upper()
+
+
+def _matching(job: Job, record: dict[str, Any] | None) -> dict[str, Any] | None:
+    """A weekly record must describe the run that was asked for, or it would mislead."""
+    if record is None or job.kind != "weekly" or job.as_of is None:
+        return record
+    asked = (job.as_of.isoformat(), job.shortlist, job.team)
+    got = (record["as_of"], record["shortlist"], record["team"])
+    if got != asked:
+        log.warning("Report-data record is for %s, not %s: not kept", got, asked)
+        return None
+    return record
 
 
 def _monday(now: datetime) -> date:
@@ -162,6 +175,7 @@ class JobService:
             status="completed",
             markdown=report.markdown,
             orders=report.orders,
+            record=report.record,
             as_of=report.as_of,
             shortlist=report.shortlist,
             team=report.team,
@@ -239,6 +253,7 @@ class JobService:
             orders=job.orders,
             shortlist=job.shortlist,
             team=job.team,
+            record=job.record,
         )
         try:
             self.store.save(report)
@@ -336,6 +351,7 @@ class JobService:
         if job.status == "completed":
             job.markdown = task.markdown
             job.orders = task.orders
+            job.record = _matching(job, task.record)
             self._save(job)
         elif job.status == "rejected":
             job.message = _NOT_COVERED

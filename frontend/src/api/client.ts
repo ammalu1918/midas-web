@@ -43,6 +43,67 @@ export interface SavedReport extends SavedSummary {
   markdown: string
 }
 
+export type Action = 'Buy' | 'Hold' | 'Sell'
+export type NewsStatus = 'used' | 'none' | 'not_used' | 'unknown'
+
+export interface CitedFigure {
+  source_id: string
+  metric: string
+  value: number | null
+  period_date: string | null
+  available_at: string
+}
+
+export interface NameResult {
+  ticker: string
+  status: 'researched' | 'skipped'
+  skip_reason: string | null
+  action: Action | null
+  score: number | null
+  reason: string | null
+  bull_case: string | null
+  bear_case: string | null
+  citations: CitedFigure[]
+  data: { news: { status: NewsStatus } }
+}
+
+export interface ScoreChange {
+  ticker: string
+  from: Action | 'Skipped' | 'No call'
+  to: Action | 'Skipped' | 'No call'
+  score_from: number | null
+  score_to: number | null
+}
+
+export type Changes =
+  | { status: 'no_earlier_week' }
+  | { status: 'earlier_week_not_ranked'; as_of: string }
+  | { status: 'compared'; as_of: string; new: string[]; dropped: string[]; actions: ScoreChange[]; moves: ScoreChange[] }
+
+export type Decisions =
+  | { available: false }
+  | { available: true; as_of: string; names: NameResult[]; changes: Changes | null }
+
+export interface StockEntry {
+  report_id: string
+  kind: JobKind
+  as_of: string
+  completed_at: string
+  shortlist: number | null
+  team: boolean
+  status: 'researched' | 'skipped'
+  skip_reason: string | null
+  action: Action | null
+  score: number | null
+  news: NewsStatus
+}
+
+export interface StockHistory {
+  symbol: string
+  entries: StockEntry[]
+  latest: { as_of: string; report_id: string; name: NameResult } | null
+}
+
 export interface Watched {
   symbol: string
   latest: { id: string; completed_at: string } | null
@@ -127,6 +188,10 @@ export const listReports = () => apiGet<{ reports: SavedSummary[] }>('/api/repor
 export const getReport = (id: string) => apiGet<SavedReport>(`/api/reports/${encodeURIComponent(id)}`)
 export const deleteReport = (id: string) =>
   request<void>(`/api/reports/${encodeURIComponent(id)}`, 'DELETE')
+
+export const getDecisions = (reportId: string) =>
+  apiGet<Decisions>(`/api/reports/${encodeURIComponent(reportId)}/decisions`)
+export const getStock = (symbol: string) => apiGet<StockHistory>(`/api/stocks/${encodeURIComponent(symbol)}`)
 
 export const getWatchlist = () => apiGet<Watchlist>('/api/watchlist')
 export const addToWatchlist = (symbol: string) => apiPost<Watchlist>('/api/watchlist', { symbol })

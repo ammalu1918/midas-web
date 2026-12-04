@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { ApiError, getJob } from '../api/client'
 import type { Job } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
@@ -6,7 +6,7 @@ import { useAuth } from '../auth/AuthContext'
 export type JobState =
   | { phase: 'idle' }
   | { phase: 'running'; status: 'queued' | 'running'; since: number }
-  | { phase: 'completed'; markdown: string }
+  | { phase: 'completed'; id: string; markdown: string }
   | { phase: 'rejected'; message: string }
   | { phase: 'failed'; message: string }
 
@@ -19,6 +19,12 @@ export interface Pending {
   since: number
   meta: unknown
 }
+
+/**
+ * The latest finished job of each page, so that going back to a page shows its report again.
+ * Held in memory by the signed-in shell: it ends with sign-out or a reload.
+ */
+export const FinishedJobs = createContext<Map<string, Pending> | null>(null)
 
 export function readPending(key: string): Pending | null {
   try {
@@ -38,6 +44,12 @@ function writePending(key: string, pending: Pending | null) {
   }
 }
 
+/** What a page's running or last finished job was started with. */
+export function useRememberedMeta(key: string): () => unknown {
+  const finished = useContext(FinishedJobs)
+  return () => (key ? (readPending(key) ?? finished?.get(key))?.meta : null)
+}
+
 function toState(job: Job, since: number): JobState {
   switch (job.status) {
     case 'queued':
@@ -45,7 +57,7 @@ function toState(job: Job, since: number): JobState {
     case 'running':
       return { phase: 'running', status: 'running', since }
     case 'completed':
-      return { phase: 'completed', markdown: job.report?.markdown ?? '' }
+      return { phase: 'completed', id: job.id, markdown: job.report?.markdown ?? '' }
     case 'rejected':
       return { phase: 'rejected', message: job.message ?? GENERIC_FAILURE }
     default:
@@ -64,6 +76,7 @@ export interface Resume {
 export function useJob(startJob: () => Promise<Job>, pollMs: number = DEFAULT_POLL_MS, resume?: Resume) {
   const { handleApiError } = useAuth()
   const key = resume?.key
+  const finished = useContext(FinishedJobs)
   const [state, setState] = useState<JobState>(() => {
     const pending = key ? readPending(key) : null
     return pending ? { phase: 'running', status: 'running', since: pending.since } : { phase: 'idle' }
@@ -108,14 +121,33 @@ export function useJob(startJob: () => Promise<Job>, pollMs: number = DEFAULT_PO
         const next = toState(job, since)
         setState(next)
         if (next.phase === 'running') timer.current = setTimeout(() => poll(job.id), pollMs)
-        else if (key) writePending(key, null)
+        else if (key) {
+          const pending = readPending(key)
+          if (next.phase === 'completed' && pending?.id === job.id) finished?.set(key, pending)
+          writePending(key, null)
+        }
       }
       const poll = (jobId: string) => {
         getJob(jobId).then(apply, onError)
       }
-      return { apply, poll, onError }
+      /** Shows a finished report again; anything else leaves the page as new. */
+      const restore = (jobId: string) => {
+        getJob(jobId).then(
+          (job) => {
+            if (!alive()) return
+            if (job.status === 'completed' && job.report) apply(job)
+            else if (key) finished?.delete(key)
+          },
+          (err: unknown) => {
+            if (!alive()) return
+            handleApiError(err)
+            if (key) finished?.delete(key)
+          },
+        )
+      }
+      return { apply, poll, restore, onError }
     },
-    [fail, key, pollMs],
+    [fail, finished, handleApiError, key, pollMs],
   )
 
   // The latest `follow`, without restarting the pick-up below each time it changes.
@@ -124,19 +156,24 @@ export function useJob(startJob: () => Promise<Job>, pollMs: number = DEFAULT_PO
     follower.current = follow
   }, [follow])
 
-  // Picks up a job left running when the page was last closed.
+  // Picks up the job from when the page was last left.
   useEffect(() => {
     const pending = key ? readPending(key) : null
+    const last = key && !pending ? finished?.get(key) : undefined
     if (pending) follower.current(pending.since).poll(pending.id)
+    else if (last) follower.current(last.since).restore(last.id)
     return cancel
-  }, [key, cancel])
+  }, [key, finished, cancel])
 
   const start = useCallback(async () => {
     cancel()
     const since = Date.now()
     const { apply, onError } = follow(since)
     const meta = resume?.meta()
-    if (key) writePending(key, null)
+    if (key) {
+      writePending(key, null)
+      finished?.delete(key)
+    }
     setState({ phase: 'running', status: 'queued', since })
     try {
       const job = await startJob()
@@ -146,7 +183,7 @@ export function useJob(startJob: () => Promise<Job>, pollMs: number = DEFAULT_PO
     } catch (err) {
       onError(err)
     }
-  }, [cancel, follow, key, resume, startJob])
+  }, [cancel, finished, follow, key, resume, startJob])
 
   return { state, start }
 }

@@ -1,0 +1,155 @@
+"""Ranked results, changes since last week and the per-stock view, all from saved records."""
+
+from typing import Any
+
+from fastapi import APIRouter, Depends, Request
+
+from midas_web.api import api_error, require_user
+from midas_web.record import TICKER
+from midas_web.reports import report_store
+from midas_web.store import ReportStore, SavedReport
+
+Name = dict[str, Any]
+
+
+def ranked(names: list[Name]) -> list[Name]:
+    """Highest score first; researched names without a score next; skipped names last."""
+
+    def order(name: Name) -> tuple[bool, bool, float, str]:
+        score = name["score"]
+        return (name["status"] == "skipped", score is None, -(score or 0.0), name["ticker"])
+
+    return sorted(names, key=order)
+
+
+def _by_ticker(names: list[Name]) -> dict[str, Name]:
+    return {str(n["ticker"]): n for n in names}
+
+
+def _call(name: Name) -> str:
+    """What the report said about a name, including that it said nothing."""
+    if name["status"] == "skipped":
+        return "Skipped"
+    return str(name["action"] or "No call")
+
+
+def changes(older: list[Name], newer: list[Name]) -> dict[str, Any]:
+    before, after = _by_ticker(older), _by_ticker(newer)
+    actions: list[dict[str, Any]] = []
+    moves: list[dict[str, Any]] = []
+    for ticker in sorted(before.keys() & after.keys()):
+        was, now = before[ticker], after[ticker]
+        entry = {
+            "ticker": ticker,
+            "from": _call(was),
+            "to": _call(now),
+            "score_from": was["score"],
+            "score_to": now["score"],
+        }
+        if _call(was) != _call(now):
+            actions.append(entry)
+        elif (
+            was["score"] is not None
+            and now["score"] is not None
+            # Scores are shown to two places: a move that cannot be seen is not listed.
+            and f"{was['score']:.2f}" != f"{now['score']:.2f}"
+        ):
+            moves.append(entry)
+    moves.sort(key=lambda m: -abs(m["score_to"] - m["score_from"]))
+    return {
+        "new": sorted(after.keys() - before.keys()),
+        "dropped": sorted(before.keys() - after.keys()),
+        "actions": actions,
+        "moves": moves,
+    }
+
+
+def comparison(store: ReportStore, report: SavedReport) -> dict[str, Any] | None:
+    """None for ticker reports, which are not part of a weekly series."""
+    if report.kind != "weekly" or report.record is None:
+        return None
+    if report.as_of is None or report.shortlist is None or report.team is None:
+        return None
+    previous = store.previous_weekly(report.as_of, report.shortlist, report.team)
+    if previous is None:
+        return {"status": "no_earlier_week"}
+    if previous.record is None:
+        return {"status": "earlier_week_not_ranked", **_reference(previous)}
+    return {
+        "status": "compared",
+        **_reference(previous),
+        **changes(previous.record["names"], report.record["names"]),
+    }
+
+
+def _reference(report: SavedReport) -> dict[str, Any]:
+    return {"report_id": report.id, "as_of": report.as_of.isoformat() if report.as_of else None}
+
+
+def history(reports: list[SavedReport], symbol: str) -> dict[str, Any]:
+    """One symbol across the given reports, newest first. Callers pass only visible reports."""
+    found: list[tuple[SavedReport, dict[str, Any], Name]] = []
+    for report in reports:
+        record = report.record
+        if record is None:
+            continue
+        name = next((n for n in record["names"] if n["ticker"].upper() == symbol), None)
+        if name is not None:
+            found.append((report, record, name))
+    found.sort(key=lambda f: (f[1]["as_of"], f[0].completed_at), reverse=True)
+    entries = [
+        {
+            "report_id": report.id,
+            "kind": report.kind,
+            "as_of": record["as_of"],
+            "completed_at": report.completed_at.isoformat(),
+            "shortlist": report.shortlist,
+            "team": record["team"],
+            "status": name["status"],
+            "skip_reason": name["skip_reason"],
+            "action": name["action"],
+            "score": name["score"],
+            "news": name["data"]["news"]["status"],
+        }
+        for report, record, name in found
+    ]
+    latest = next(
+        (
+            {"as_of": record["as_of"], "report_id": report.id, "name": name}
+            for report, record, name in found
+            if name["status"] == "researched"
+        ),
+        None,
+    )
+    return {"symbol": symbol, "entries": entries, "latest": latest}
+
+
+def build_router() -> APIRouter:
+    router = APIRouter(prefix="/api")
+
+    # Plain functions: FastAPI runs them in a worker thread, off the event loop.
+    @router.get("/reports/{report_id}/decisions")
+    def decisions(
+        report_id: str, request: Request, user: str = Depends(require_user)
+    ) -> dict[str, Any]:
+        store = report_store(request)
+        report = store.get_visible(report_id, user)
+        if report is None:
+            raise api_error(404, "NOT_FOUND", "Report not found.")
+        if report.record is None:
+            return {"available": False}
+        return {
+            "available": True,
+            "as_of": report.record["as_of"],
+            "names": ranked(report.record["names"]),
+            "changes": comparison(store, report),
+        }
+
+    @router.get("/stocks/{symbol}")
+    def stock(symbol: str, request: Request, user: str = Depends(require_user)) -> dict[str, Any]:
+        # Anything a record may name, which is wider than what can be asked to be analysed.
+        if not TICKER.fullmatch(symbol):
+            raise api_error(422, "VALIDATION_ERROR", "Invalid ticker symbol.")
+        return history(report_store(request).list_visible(user), symbol.upper())
+
+    return router

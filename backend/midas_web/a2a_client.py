@@ -13,11 +13,14 @@ from typing import Any
 
 import httpx
 
+from midas_web.record import parse_record
+
 STATES = frozenset(
     {"submitted", "working", "completed", "rejected", "failed", "canceled"}
 )
 ARTIFACTS = frozenset({"weekly-report", "ticker-report"})
 ORDERS_ARTIFACT = "paper-orders"
+RECORD_ARTIFACT = "report-data"
 _ORDER_TICKER = re.compile(r"[A-Za-z0-9.\-]{1,12}")
 TIMEOUT_SECONDS = 15.0
 _GENERIC = "The report agent is unavailable."
@@ -37,6 +40,8 @@ class AgentTask:
     message: str | None
     # Simulated orders of a completed run; None when absent or unusable.
     orders: list[dict[str, Any]] | None = None
+    # Every name the run considered, as data; None when absent or unusable.
+    record: dict[str, Any] | None = None
 
 
 def _text_of(parts: Any) -> str | None:
@@ -94,12 +99,14 @@ class A2AClient:
             message = _text_of(status_message.get("parts"))
         markdown = None
         orders = None
+        record = None
         if state == "completed":
             markdown = _markdown(result.get("artifacts"))
             if markdown is None:
                 raise AgentUnavailable
             orders = _orders(result.get("artifacts"))
-        return AgentTask(state, markdown, message, orders)
+            record = _record(result.get("artifacts"))
+        return AgentTask(state, markdown, message, orders, record)
 
     async def _send(self, data: dict[str, Any]) -> dict[str, Any]:
         message = {
@@ -161,6 +168,17 @@ def _orders(artifacts: Any) -> list[dict[str, Any]] | None:
             if isinstance(orders, list) and all(_is_order(o) for o in orders):
                 return orders
         return None
+    return None
+
+
+def _record(artifacts: Any) -> dict[str, Any] | None:
+    for artifact in artifacts:
+        if isinstance(artifact, dict) and artifact.get("name") == RECORD_ARTIFACT:
+            parts = artifact.get("parts")
+            for part in parts if isinstance(parts, list) else []:
+                if isinstance(part, dict) and "data" in part:
+                    return parse_record(part["data"])
+            return None
     return None
 
 

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { deleteReport, getReport, listReports } from '../api/client'
 import type { SavedReport, SavedSummary } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
+import Decisions from '../components/Decisions'
 import Report from '../components/Report'
 
 const title = (r: SavedSummary) =>
@@ -53,9 +55,12 @@ export default function History() {
   const deleted = useRef(new Set<string>())
   const heading = useRef<HTMLHeadingElement>(null)
 
-  const open = (ids: string[]) => {
+  // What is open is kept in the address, so that coming back from a stock page shows it again.
+  const [params, setParams] = useSearchParams()
+  const remember = (ids: string[]) => setParams(ids.length ? { open: ids.join(',') } : {}, { replace: true })
+
+  const load = useCallback((ids: string[]) => {
     const request = ++opening.current
-    setError(null)
     Promise.all(ids.map(getReport)).then(
       (found) => {
         if (request !== opening.current) return
@@ -65,7 +70,18 @@ export default function History() {
         if (request === opening.current) fail(err)
       },
     )
+  }, [fail])
+
+  const open = (ids: string[]) => {
+    setError(null)
+    remember(ids)
+    load(ids)
   }
+
+  const [arrivedWith] = useState(() => params.get('open')?.split(',').slice(0, 2) ?? [])
+  useEffect(() => {
+    if (arrivedWith.length) load(arrivedWith)
+  }, [arrivedWith, load])
 
   // The report appears below the list: take the reader to it.
   useEffect(() => {
@@ -79,6 +95,7 @@ export default function History() {
       deleted.current.add(report.id)
       setReports((all) => all?.filter((r) => r.id !== report.id) ?? null)
       setShown((all) => all.filter((r) => r.id !== report.id))
+      if (shown.some((r) => r.id === report.id)) remember(shown.map((r) => r.id).filter((id) => id !== report.id))
     }, fail)
   }
 
@@ -153,6 +170,7 @@ export default function History() {
         first && (
           <div className="card">
             <h2 ref={heading} tabIndex={-1}>{title(first)}</h2>
+            <Decisions key={first.id} reportId={first.id} />
             <Report key={first.id} markdown={first.markdown} name={`${first.symbol ?? 'weekly'}-${first.as_of ?? first.id}`} />
           </div>
         )

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
+import { FinishedJobs } from '../hooks/useJob'
+import type { Pending } from '../hooks/useJob'
 import { usePreference } from '../preferences'
 
 type Theme = 'system' | 'light' | 'dark'
@@ -12,6 +14,7 @@ export default function Shell() {
   const { state, signOut } = useAuth()
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
+  const [finished] = useState(() => new Map<string, Pending>())
   const [theme, setTheme] = usePreference<Theme>('midas.theme', 'system', isTheme)
   const [collapsed, setCollapsed] = usePreference('midas.sidebar.collapsed', false, isBoolean)
 
@@ -95,7 +98,9 @@ export default function Shell() {
           </div>
         </header>
         <main>
-          <Outlet />
+          <FinishedJobs.Provider value={finished}>
+            <Outlet />
+          </FinishedJobs.Provider>
         </main>
       </div>
     </div>

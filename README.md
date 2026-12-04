@@ -71,6 +71,9 @@ The end-to-end smoke test alone: `uv run --project backend pytest backend/tests/
 
 ## Known limitations
 
+- Ranked results, weekly changes and stock pages come from the agent's `report-data` record. Reports
+  saved without one (older reports, or a record that failed validation) show as text only. Scores
+  are the agent's own; only cited metric values are checked against its data.
 - Weekly reports can be run with 1-20 names (default 10) and optionally the agent team, which costs
   more model tokens. This app needs a midas agent that
   accepts `record_orders` and keeps team and single-analyst runs, and each run's paper orders, apart.

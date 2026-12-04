@@ -96,7 +96,14 @@ def test_a_good_record_is_kept_and_unknown_fields_are_dropped() -> None:
         record(name("AAA", reason="x" * 20_001)),
         record(name("AAA", data={"news": {"status": "plenty"}})),
         record(*[name("AAA")] * (MAX_NAMES + 1)),
-        record(*[name(f"T{i}", reason="x" * 20_000, bull_case="x" * 20_000) for i in range(30)]),
+        # every field within its own limit, but too large together
+        record(
+            *[
+                name(f"T{i}", **dict.fromkeys(
+                    ("reason", "bull_case", "bear_case", "skip_reason"), "x" * 20_000))
+                for i in range(MAX_NAMES)
+            ]
+        ),
     ],
 )
 def test_a_bad_record_is_unusable(bad: Any) -> None:
@@ -316,3 +323,51 @@ def test_stock_history_newest_first_with_latest_researched_cases(tmp_path: Path)
     assert body["latest"]["name"]["citations"][0]["metric"] == "revenue"
     assert "owner" not in str(body) and USER not in str(body)
     assert client.get("/api/stocks/not a ticker").status_code == 422
+
+
+def headline(title: str = "Acme CEO resigns", **extra: Any) -> Any:
+    values = {
+        "title": title,
+        "publisher": "Benzinga",
+        "url": "https://example.com/a",
+        "available_at": "2026-11-29",
+        "claims": ["ceo_departure"],
+    }
+    return {**values, **extra}
+
+
+def with_headlines(ticker: str, *headlines: Any, **extra: Any) -> Any:
+    news = {"status": "none", "count": 0, "latest": None, "unconfirmed": list(headlines), **extra}
+    return name(ticker, data={"news": news})
+
+
+def test_unconfirmed_headlines_are_kept() -> None:
+    news = parsed(with_headlines("AAA", headline(), unconfirmed_omitted=3))["names"][0]["data"]
+    assert news["news"]["unconfirmed"] == [headline()]
+    assert news["news"]["unconfirmed_omitted"] == 3
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["javascript:alert(1)", "data:text/html,x", "//evil.test", "https://", "https://a b", "x"],
+)
+def test_only_web_links_are_kept(url: str) -> None:
+    kept = parsed(with_headlines("AAA", headline(url=url)))["names"][0]["data"]["news"]
+    assert kept["unconfirmed"][0]["url"] == ""
+    assert kept["unconfirmed"][0]["title"] == "Acme CEO resigns"
+
+
+def test_a_large_run_listing_many_headlines_is_still_accepted() -> None:
+    many = [headline("t" * 500, url="https://example.com/" + "u" * 800) for _ in range(100)]
+    assert parse_record(record(*[with_headlines(f"T{i}", *many) for i in range(20)])) is not None
+
+
+def test_stock_history_counts_headlines_and_reads_older_records(tmp_path: Path) -> None:
+    client, verifier, store = app(tmp_path / "r.db")
+    older = parsed(name("AAA"), as_of="2026-11-23")
+    del older["names"][0]["data"]["news"]["unconfirmed"]
+    store.save(week("old", LAST, older))
+    store.save(week("new", THIS, parsed(with_headlines("AAA", headline()))))
+    sign_in(client, verifier)
+    assert [e["unconfirmed"] for e in client.get("/api/stocks/AAA").json()["entries"]] == [1, 0]
+    assert client.get("/api/reports/old/decisions").json()["available"] is True

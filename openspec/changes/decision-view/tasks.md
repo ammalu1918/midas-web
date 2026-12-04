@@ -5,4 +5,4 @@
 - [x] 1.3 Ranked list, badges and changes in the frontend (`frontend/src/**`, tests). Proves: Missing news, Older report.
 - [x] 1.4 Stock page and API (`backend/midas_web/decisions.py`, `frontend/src/**`, tests). Proves: Stock history, Another user's ticker report.
 ## 2. After news corroboration
-- [ ] 2.1 Show unconfirmed headlines (`backend/midas_web/**`, `frontend/src/**`, tests). Proves: Unconfirmed news.
+- [x] 2.1 Show unconfirmed headlines (`backend/midas_web/**`, `frontend/src/**`, tests). Proves: Unconfirmed news.

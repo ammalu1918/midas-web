@@ -9,15 +9,25 @@ import logging
 import re
 from datetime import date
 from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+)
 
 log = logging.getLogger(__name__)
 
 TICKER = re.compile(r"[A-Za-z0-9.\-]{1,12}")
 MAX_NAMES = 50
 MAX_CITATIONS = 100
-MAX_RECORD_CHARS = 1_000_000
+MAX_HEADLINES = 200
+# Room for the most names a weekly run can have, each listing many unconfirmed headlines.
+MAX_RECORD_CHARS = 4_000_000
 
 
 Short = Annotated[str, Field(max_length=500)]
@@ -32,10 +42,33 @@ class _Strict(BaseModel):
     model_config = ConfigDict(strict=True, allow_inf_nan=False, extra="ignore")
 
 
+def _web_link(url: str) -> str:
+    """The link if it is a plain http or https one, else nothing: the headline is still shown."""
+    if any(c.isspace() or not c.isprintable() for c in url):
+        return ""
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return ""
+    return url if parts.scheme in ("http", "https") and parts.netloc else ""
+
+
+class Headline(_Strict):
+    """One the agent withheld from its models: a serious claim without a second publisher."""
+
+    title: Annotated[str, Field(max_length=2000)]
+    publisher: Short = ""
+    url: Annotated[str, Field(max_length=4000), AfterValidator(_web_link)] = ""
+    available_at: date
+    claims: list[Short] = Field(default_factory=list, max_length=20)
+
+
 class News(_Strict):
     status: Literal["used", "none", "not_used", "unknown"]
     count: int = Field(default=0, ge=0, le=100_000)
     latest: date | None = None
+    unconfirmed: list[Headline] = Field(default_factory=list, max_length=MAX_HEADLINES)
+    unconfirmed_omitted: int = Field(default=0, ge=0, le=1_000_000)
 
 
 class Data(_Strict):

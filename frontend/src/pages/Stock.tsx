@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { getStock } from '../api/client'
 import type { NameResult, StockEntry, StockHistory } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
-import { Badges, score } from '../components/results'
+import { Badges, hasUnconfirmed, score, UNCONFIRMED_NOTE, UnconfirmedHeadlines } from '../components/results'
 
 const source = (e: StockEntry) =>
   e.kind === 'weekly' ? `Weekly top ${e.shortlist ?? 10}${e.team ? ' (agent team)' : ''}` : 'Your ticker report'
@@ -21,7 +21,7 @@ function Latest({ asOf, name }: { asOf: string; name: NameResult }) {
       <p>
         {name.action ?? 'No call'}, score {score(name.score)}
       </p>
-      <Badges skipped={false} news={name.data.news.status} />
+      <Badges skipped={false} news={name.data.news.status} unconfirmed={hasUnconfirmed(name)} />
       {[
         ['Reason', name.reason],
         ['Bull case', name.bull_case],
@@ -34,6 +34,13 @@ function Latest({ asOf, name }: { asOf: string; name: NameResult }) {
               <p className="prose">{text}</p>
             </div>
           ),
+      )}
+      {hasUnconfirmed(name) && (
+        <>
+          <h3>Unconfirmed headlines</h3>
+          <p className="muted">{UNCONFIRMED_NOTE}</p>
+          <UnconfirmedHeadlines news={name.data.news} />
+        </>
       )}
       <h3>Cited figures</h3>
       {name.citations.length === 0 ? (
@@ -127,7 +134,7 @@ export default function Stock({ symbol }: { symbol: string }) {
                       {source(e)}
                       {e.skip_reason && <div>{e.skip_reason}</div>}
                       <div>
-                        <Badges skipped={e.status === 'skipped'} news={e.news} />
+                        <Badges skipped={e.status === 'skipped'} news={e.news} unconfirmed={e.unconfirmed > 0} />
                       </div>
                     </td>
                     <td>{e.action ?? 'No call'}</td>

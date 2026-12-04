@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { getDecisions } from '../api/client'
 import type { Changes, Decisions as Result, ScoreChange } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
-import { Badges, score } from './results'
+import { Badges, hasUnconfirmed, score, UNCONFIRMED_NOTE, UnconfirmedHeadlines } from './results'
 
 const Stock = ({ ticker }: { ticker: string }) => <Link to={`/stocks/${encodeURIComponent(ticker)}`}>{ticker}</Link>
 
@@ -103,7 +103,7 @@ export default function Decisions({ reportId }: { reportId: string }) {
                 <td className="reason">
                   {(n.status === 'skipped' ? n.skip_reason : n.reason) ?? ''}
                   <div>
-                    <Badges skipped={n.status === 'skipped'} news={n.data.news.status} />
+                    <Badges skipped={n.status === 'skipped'} news={n.data.news.status} unconfirmed={hasUnconfirmed(n)} />
                   </div>
                 </td>
               </tr>
@@ -111,6 +111,20 @@ export default function Decisions({ reportId }: { reportId: string }) {
           </tbody>
         </table>
       </div>
+      {result.names.some(hasUnconfirmed) && (
+        <>
+          <h3>Unconfirmed headlines</h3>
+          <p className="muted">{UNCONFIRMED_NOTE}</p>
+          {result.names.filter(hasUnconfirmed).map((n) => (
+            <details key={n.ticker}>
+              <summary>
+                {n.ticker}: {n.data.news.unconfirmed?.length} unconfirmed
+              </summary>
+              <UnconfirmedHeadlines news={n.data.news} />
+            </details>
+          ))}
+        </>
+      )}
       {result.changes && (
         <>
           <h3>

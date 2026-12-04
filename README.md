@@ -71,6 +71,8 @@ The end-to-end smoke test alone: `uv run --project backend pytest backend/tests/
 
 ## Known limitations
 
+- Headlines the agent withheld as unconfirmed are shown with their publisher and link. They are
+  claims a second publisher had not made, and may be wrong.
 - Ranked results, weekly changes and stock pages come from the agent's `report-data` record. Reports
   saved without one (older reports, or a record that failed validation) show as text only. Scores
   are the agent's own; only cited metric values are checked against its data.

@@ -52,6 +52,7 @@ CREATE TABLE price_series (
     closes     TEXT NOT NULL
 );
 """,
+    "ALTER TABLE reports ADD COLUMN record TEXT;",
 )
 SCHEMA_VERSION = len(_MIGRATIONS)
 _VISIBLE = "(kind = 'weekly' OR owner = ?)"
@@ -76,6 +77,8 @@ class SavedReport:
     # Weekly settings; None for ticker reports.
     shortlist: int | None = None
     team: bool | None = None
+    # The validated report-data record; None for reports without a usable one.
+    record: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -125,8 +128,8 @@ class ReportStore:
         with self._db() as db:
             db.execute(
                 "INSERT OR IGNORE INTO reports (id, kind, owner, symbol, as_of, created_at,"
-                " completed_at, markdown, orders, shortlist, team)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " completed_at, markdown, orders, shortlist, team, record)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     report.id,
                     report.kind,
@@ -139,6 +142,7 @@ class ReportStore:
                     None if report.orders is None else json.dumps(report.orders),
                     report.shortlist,
                     report.team,
+                    None if report.record is None else json.dumps(report.record),
                 ),
             )
 
@@ -164,6 +168,16 @@ class ReportStore:
             row = db.execute(
                 "SELECT * FROM reports WHERE kind = 'weekly' AND as_of = ? AND shortlist = ?"
                 " AND team = ? ORDER BY completed_at, id LIMIT 1",
+                (week.isoformat(), shortlist, team),
+            ).fetchone()
+        return None if row is None else _report(row)
+
+    def previous_weekly(self, week: date, shortlist: int, team: bool) -> SavedReport | None:
+        """The first saved report of the latest week before this one with the same settings."""
+        with self._db() as db:
+            row = db.execute(
+                "SELECT * FROM reports WHERE kind = 'weekly' AND as_of < ? AND shortlist = ?"
+                " AND team = ? ORDER BY as_of DESC, completed_at, id LIMIT 1",
                 (week.isoformat(), shortlist, team),
             ).fetchone()
         return None if row is None else _report(row)
@@ -251,4 +265,5 @@ def _report(row: sqlite3.Row) -> SavedReport:
         orders=None if row["orders"] is None else json.loads(row["orders"]),
         shortlist=row["shortlist"],
         team=None if row["team"] is None else bool(row["team"]),
+        record=None if row["record"] is None else json.loads(row["record"]),
     )

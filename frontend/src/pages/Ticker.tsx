@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError, startTickerReport } from '../api/client'
+import Decisions from '../components/Decisions'
 import Progress from '../components/Progress'
 import Report from '../components/Report'
 import { useAuth } from '../auth/AuthContext'
@@ -139,7 +140,10 @@ export default function Ticker({
         </div>
         <div className="card">
           {state.phase === 'completed' ? (
-            <Report markdown={state.markdown} name={`${requested}-report`} />
+            <>
+              <Decisions key={state.id} reportId={state.id} />
+              <Report markdown={state.markdown} name={`${requested}-report`} />
+            </>
           ) : (
             <p className="muted empty">Your report will appear here.</p>
           )}

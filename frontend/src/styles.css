@@ -150,6 +150,15 @@ button.chip { padding: 0.25rem 0.75rem; font-size: 0.85rem; border-radius: 999px
 .record summary { cursor: pointer; font-size: 0.85rem; color: var(--muted); }
 button.link { background: none; border: 0; color: var(--muted); padding: 0.25rem; font-size: 0.85rem; text-decoration: underline; }
 
+.decisions { margin-bottom: 1.5rem; padding-bottom: 1.5rem; border-bottom: 1px solid var(--line); }
+.ranked, .figures { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.ranked th, .ranked td, .figures th, .figures td { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.ranked a, .changes a, .history-list a:not(.button) { color: var(--heading-link); font-weight: 600; }
+.ranked td.reason { min-width: 14rem; overflow-wrap: anywhere; }
+.badge { display: inline-block; margin: 0.25rem 0.35rem 0 0; padding: 0.1rem 0.55rem; border-radius: 999px; background: var(--blue-soft); color: var(--heading-link); font-size: 0.78rem; font-weight: 600; white-space: nowrap; }
+.prose { overflow-wrap: anywhere; white-space: pre-line; }
+.stock > .card { margin-bottom: 1.5rem; }
+
 .table-scroll { overflow-x: auto; margin: 1rem 0; }
 .report table { width: 100%; border-collapse: collapse; font-size: 0.92rem; overflow-wrap: normal; }
 .report th, .report td { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }

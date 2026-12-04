@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { deleteReport, getReport, listReports } from '../api/client'
 import type { SavedReport, SavedSummary } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
+import Decisions from '../components/Decisions'
 import Report from '../components/Report'
 
 const title = (r: SavedSummary) =>
@@ -153,6 +154,7 @@ export default function History() {
         first && (
           <div className="card">
             <h2 ref={heading} tabIndex={-1}>{title(first)}</h2>
+            <Decisions key={first.id} reportId={first.id} />
             <Report key={first.id} markdown={first.markdown} name={`${first.symbol ?? 'weekly'}-${first.as_of ?? first.id}`} />
           </div>
         )

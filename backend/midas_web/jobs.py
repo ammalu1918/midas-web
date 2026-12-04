@@ -63,6 +63,7 @@ class Job:
     shortlist: int | None = None
     team: bool | None = None
     orders: list[dict[str, Any]] | None = None
+    record: dict[str, Any] | None = None
     saved: bool = False
     # When status checks started failing; cleared by the next one that works.
     failing_since: datetime | None = None
@@ -162,6 +163,7 @@ class JobService:
             status="completed",
             markdown=report.markdown,
             orders=report.orders,
+            record=report.record,
             as_of=report.as_of,
             shortlist=report.shortlist,
             team=report.team,
@@ -239,6 +241,7 @@ class JobService:
             orders=job.orders,
             shortlist=job.shortlist,
             team=job.team,
+            record=job.record,
         )
         try:
             self.store.save(report)
@@ -336,6 +339,7 @@ class JobService:
         if job.status == "completed":
             job.markdown = task.markdown
             job.orders = task.orders
+            job.record = task.record
             self._save(job)
         elif job.status == "rejected":
             job.message = _NOT_COVERED

@@ -103,7 +103,7 @@ export default function Watchlist() {
               {list.symbols.map(({ symbol, latest }) => (
                 <li key={symbol}>
                   <span className="title">
-                    {symbol}
+                    <Link to={`/stocks/${encodeURIComponent(symbol)}`}>{symbol}</Link>
                     <small>
                       {latest ? `Latest report ${new Date(latest.completed_at).toLocaleString()}` : 'No report yet'}
                     </small>

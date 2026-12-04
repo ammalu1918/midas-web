@@ -6,7 +6,7 @@ import { useAuth } from '../auth/AuthContext'
 export type JobState =
   | { phase: 'idle' }
   | { phase: 'running'; status: 'queued' | 'running'; since: number }
-  | { phase: 'completed'; markdown: string }
+  | { phase: 'completed'; id: string; markdown: string }
   | { phase: 'rejected'; message: string }
   | { phase: 'failed'; message: string }
 
@@ -45,7 +45,7 @@ function toState(job: Job, since: number): JobState {
     case 'running':
       return { phase: 'running', status: 'running', since }
     case 'completed':
-      return { phase: 'completed', markdown: job.report?.markdown ?? '' }
+      return { phase: 'completed', id: job.id, markdown: job.report?.markdown ?? '' }
     case 'rejected':
       return { phase: 'rejected', message: job.message ?? GENERIC_FAILURE }
     default:

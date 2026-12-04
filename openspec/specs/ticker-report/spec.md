@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change stock-web-app. Update Purpose after archive.
+Requesting and reading the agent's analysis of a single ticker.
 
 ## Requirements
 

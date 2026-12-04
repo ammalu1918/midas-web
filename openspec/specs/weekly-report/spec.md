@@ -2,14 +2,15 @@
 
 ## Purpose
 
-TBD - created by archiving change stock-web-app. Update Purpose after archive.
+Requesting, reusing and reading the weekly top-picks report produced by the midas agent.
 
 ## Requirements
 
 ### Requirement: Weekly top-10 report
-The system SHALL, on request, obtain the top 10 stocks for the current week by sending the A2A agent a
-`top-picks` request with `as_of` = Monday of the current ISO week (UTC) and `shortlist` = 10, and SHALL
-return the markdown report.
+The system SHALL, on request, obtain the top stocks for the current week by sending the A2A agent a
+`top-picks` request with `as_of` = Monday of the current ISO week (UTC) and the chosen settings
+(`shortlist` = 10 and no agent team by default; see report-settings), and SHALL return the markdown
+report.
 
 #### Scenario: Request starts a job
 - **WHEN** a signed-in user calls `POST /api/reports/weekly` and no report exists for this week
@@ -20,11 +21,13 @@ return the markdown report.
 - **THEN** `GET /api/jobs/{id}` returns `status: "completed"` and `report.markdown` equal to the `weekly-report` artifact text
 
 #### Scenario: Cached per week
-- **WHEN** a report for the same week already completed, or a job for it is running
+- **WHEN** a report for the same week and settings already completed (saved before a restart or not), or
+  a job for it is running
 - **THEN** `POST /api/reports/weekly` returns the existing job and makes no new A2A `message/send`
 
 #### Scenario: Agent unavailable or failed
-- **WHEN** the A2A server is unreachable, returns 401, or the task ends `failed`
+- **WHEN** a request cannot be submitted (A2A server unreachable or 401), status checks keep failing
+  for five minutes, or the task ends `failed`
 - **THEN** the job reports `status: "failed"` with a generic message and no token or internal detail
 
 ### Requirement: Weekly report page

@@ -42,8 +42,8 @@ function setup(path: string, answer: object = decisions) {
       HttpResponse.json({
         symbol: 'TOP',
         entries: [
-          { report_id: 'w', kind: 'weekly', as_of: '2026-11-30', completed_at: report.completed_at, shortlist: 10, team: false, status: 'researched', skip_reason: null, action: 'Buy', score: 0.8, news: 'used' },
-          { report_id: 'v', kind: 'ticker', as_of: '2026-11-23', completed_at: report.completed_at, shortlist: null, team: false, status: 'researched', skip_reason: null, action: 'Hold', score: 0.2, news: 'not_used' },
+          { report_id: 'w', kind: 'weekly', as_of: '2026-11-30', completed_at: report.completed_at, shortlist: 10, team: false, status: 'researched', skip_reason: null, action: 'Buy', score: 0.8, news: 'used', unconfirmed: 0 },
+          { report_id: 'v', kind: 'ticker', as_of: '2026-11-23', completed_at: report.completed_at, shortlist: null, team: false, status: 'researched', skip_reason: null, action: 'Hold', score: 0.2, news: 'not_used', unconfirmed: 0 },
         ],
         latest: { as_of: '2026-11-30', report_id: 'w', name: name('TOP') },
       }),
@@ -153,6 +153,41 @@ describe('decision view', () => {
     )
     setup('/stocks/TINY')
     expect(await screen.findByText('0.000042')).toBeInTheDocument()
+  })
+
+  it('shows unconfirmed headlines with their publisher, link and label', async () => {
+    const headline = (title: string, url: string) => ({ title, url, publisher: 'Benzinga', available_at: '2026-11-29', claims: ['ceo_departure'] })
+    const flagged = name('AAA', {
+      data: { news: { status: 'used', unconfirmed: [headline('CEO resigns', 'https://example.com/a'), headline('CEO ousted', 'javascript:alert(1)')], unconfirmed_omitted: 4 } },
+    })
+    setup('/history', { ...decisions, names: [flagged, name('BBB')] })
+    await open()
+    const ranked = await screen.findByRole('region', { name: 'Ranked results' })
+    const rows = within(ranked).getAllByRole('row').slice(1)
+    expect(within(rows[0]).getByText('Unconfirmed news')).toBeInTheDocument()
+    expect(within(rows[1]).queryByText('Unconfirmed news')).not.toBeInTheDocument()
+    await userEvent.click(within(ranked).getByText('AAA: 2 unconfirmed'))
+    const link = within(ranked).getByRole('link', { name: 'CEO resigns' })
+    expect(link).toHaveAttribute('href', 'https://example.com/a')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(within(ranked).queryByRole('link', { name: 'CEO ousted' })).not.toBeInTheDocument()
+    expect(within(ranked).getAllByText(/Unconfirmed, not used. Benzinga, 2026-11-29. Claim: ceo departure/)).toHaveLength(2)
+    expect(within(ranked).getByText('4 older unconfirmed headlines are not listed.')).toBeInTheDocument()
+  })
+
+  it('shows a stock page unconfirmed headlines', async () => {
+    const flagged = name('RUMOR', {
+      data: { news: { status: 'none', unconfirmed: [{ title: 'Founder dies', url: '', publisher: '', available_at: '2026-11-29', claims: ['death'] }] } },
+    })
+    server.use(
+      http.get('/api/stocks/RUMOR', () =>
+        HttpResponse.json({ symbol: 'RUMOR', entries: [], latest: { as_of: '2026-11-30', report_id: 'w', name: flagged } }),
+      ),
+    )
+    setup('/stocks/RUMOR')
+    expect(await screen.findByText('Founder dies')).toBeInTheDocument()
+    expect(screen.getByText(/Unconfirmed, not used. Unknown publisher/)).toBeInTheDocument()
+    expect(screen.getByText('Unconfirmed news')).toBeInTheDocument()
   })
 
   it('opens a stock page with its history, cases and cited figures', async () => {

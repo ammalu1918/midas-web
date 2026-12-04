@@ -54,6 +54,14 @@ export interface CitedFigure {
   available_at: string
 }
 
+export interface Headline {
+  title: string
+  publisher: string
+  url: string
+  available_at: string
+  claims: string[]
+}
+
 export interface NameResult {
   ticker: string
   status: 'researched' | 'skipped'
@@ -64,7 +72,8 @@ export interface NameResult {
   bull_case: string | null
   bear_case: string | null
   citations: CitedFigure[]
-  data: { news: { status: NewsStatus } }
+  /** `unconfirmed` is absent in reports saved before headlines were listed. */
+  data: { news: { status: NewsStatus; unconfirmed?: Headline[]; unconfirmed_omitted?: number } }
 }
 
 export interface ScoreChange {
@@ -96,6 +105,7 @@ export interface StockEntry {
   action: Action | null
   score: number | null
   news: NewsStatus
+  unconfirmed: number
 }
 
 export interface StockHistory {

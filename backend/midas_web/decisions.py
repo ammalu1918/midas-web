@@ -110,6 +110,8 @@ def history(reports: list[SavedReport], symbol: str) -> dict[str, Any]:
             "action": name["action"],
             "score": name["score"],
             "news": name["data"]["news"]["status"],
+            # Records saved before headlines were listed have no such field.
+            "unconfirmed": len(name["data"]["news"].get("unconfirmed", [])),
         }
         for report, record, name in found
     ]

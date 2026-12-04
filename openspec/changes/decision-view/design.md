@@ -14,7 +14,9 @@
   not-advice wording, and sharing it more widely should be checked first.
 
 ## Rollback
-Revert the merge; the added column can stay.
+Revert the merge. The added column can stay, but the older code refuses a newer schema version, so
+also run `sqlite3 <database> 'PRAGMA user_version = 4'` before starting it, and drop the column before
+upgrading again.
 
 ## Delivery order
 midas `structured-results`, then this, then midas `news-corroboration` (task 2.1 waits for it).

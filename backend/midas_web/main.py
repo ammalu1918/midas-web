@@ -1,7 +1,8 @@
 """FastAPI application factory."""
 
+import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -13,7 +14,11 @@ from midas_web.api import register_error_handlers
 from midas_web.auth import GoogleOidcVerifier, OidcVerifier, build_router
 from midas_web.config import Settings
 from midas_web.jobs import JobService
+from midas_web.performance import build_router as build_performance_router
+from midas_web.prices import PriceService
 from midas_web.reports import build_router as build_reports_router
+from midas_web.store import ReportStore
+from midas_web.watchlist import build_router as build_watchlist_router
 
 DEFAULT_STATIC_DIR = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 _API_PREFIXES = ("api", "auth")
@@ -24,30 +29,42 @@ def create_app(
     verifier: OidcVerifier | None = None,
     job_service: JobService | None = None,
     static_dir: Path | None = None,
+    prices: PriceService | None = None,
 ) -> FastAPI:
     agent: A2AClient | None = None
     if job_service is None:
         agent = A2AClient(settings.a2a_url, settings.a2a_token)
-        job_service = JobService(agent)
+        job_service = JobService(agent, store=ReportStore(settings.db_path))
     owned: GoogleOidcVerifier | None = None
     if verifier is None:
         owned = GoogleOidcVerifier(settings)
         verifier = owned
     active: OidcVerifier = verifier
+    jobs: JobService = job_service
+    owned_prices: PriceService | None = None
+    if prices is None and settings.polygon_api_key and jobs.store is not None:
+        prices = owned_prices = PriceService(settings.polygon_api_key, jobs.store)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        poller = asyncio.create_task(jobs.run_poller())
         try:
             yield
         finally:
+            poller.cancel()
+            with suppress(asyncio.CancelledError):
+                await poller
             if agent is not None:
                 await agent.aclose()
             if owned is not None:
                 await owned.aclose()
+            if owned_prices is not None:
+                await owned_prices.aclose()
 
     app = FastAPI(title="midas-web", lifespan=lifespan)
     app.state.settings = settings
     app.state.job_service = job_service
+    app.state.prices = prices
     register_error_handlers(app)
     app.add_middleware(
         SessionMiddleware,
@@ -59,6 +76,8 @@ def create_app(
     )
     app.include_router(build_router(settings, active))
     app.include_router(build_reports_router())
+    app.include_router(build_watchlist_router())
+    app.include_router(build_performance_router())
 
     @app.get("/api/health")
     async def health() -> dict[str, str]:
@@ -88,4 +107,6 @@ def _mount_spa(app: FastAPI, root: Path) -> None:
 
 def create_app_from_env() -> FastAPI:
     """Factory for `uvicorn --factory midas_web.main:create_app_from_env`."""
-    return create_app(Settings.from_env())
+    app = create_app(Settings.from_env())
+    app.state.job_service.store.open()  # an unusable database stops startup
+    return app

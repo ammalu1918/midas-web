@@ -43,7 +43,7 @@ async def test_submit_top_picks_request_shape() -> None:
     msg = body["params"]["message"]
     assert msg["kind"] == "message" and msg["role"] == "user" and msg["messageId"]
     assert msg["parts"] == [
-        {"kind": "data", "data": {"as_of": "2026-11-30", "shortlist": 10}}
+        {"kind": "data", "data": {"as_of": "2026-11-30", "shortlist": 10, "team": False}}
     ]
     assert "skill" not in json.dumps(body)
     assert req.headers["authorization"] == f"Bearer {TOKEN}"

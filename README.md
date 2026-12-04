@@ -7,8 +7,10 @@ report the agent produces.
 ## Architecture
 
 - Browser (React SPA) talks only to the FastAPI backend, using a signed HttpOnly session cookie.
-- FastAPI handles Google OIDC sign-in, the email allowlist, CSRF checks and an in-memory job store.
-- The backend calls the midas A2A server (JSON-RPC over HTTP) and polls it when a job is read.
+- FastAPI handles Google OIDC sign-in, the email allowlist and CSRF checks. Running jobs are held in
+  memory; completed reports, watchlists and cached prices are stored in SQLite.
+- The backend calls the midas A2A server (JSON-RPC over HTTP) and polls it when a job is read and
+  every 15 seconds in the background. The track record also fetches daily closes from Polygon.
 - The A2A bearer token (`MIDAS_A2A_TOKEN`) stays server-side and never reaches the browser.
 - In production the backend also serves the built frontend from `frontend/dist`.
 
@@ -25,6 +27,8 @@ Set these in the environment (see `backend/.env.example`). They are validated at
 | `MIDAS_A2A_URL` | no | midas A2A server URL (default `http://127.0.0.1:9999/`) |
 | `MIDAS_A2A_TOKEN` | no | Bearer token sent to the A2A server; must match the agent's |
 | `MIDAS_WEB_BASE_URL` | yes | Public URL of this app, e.g. `https://midas.example.com`; `https` makes the cookie `Secure` |
+| `POLYGON_API_KEY` | no | Polygon key for the track record page, which is off without it; kept server-side |
+| `MIDAS_WEB_DB` | no | SQLite file for saved reports (default `backend/data/midas_web.db`); it holds emails and symbols, so protect it like `.env` |
 
 ## Create the Google OAuth client
 
@@ -67,8 +71,17 @@ The end-to-end smoke test alone: `uv run --project backend pytest backend/tests/
 
 ## Known limitations
 
-- Jobs live in memory and are lost when the backend restarts.
+- Weekly reports can be run with 1-20 names (default 10) and optionally the agent team, which costs
+  more model tokens. This app needs a midas agent that
+  accepts `record_orders` and keeps team and single-analyst runs, and each run's paper orders, apart.
+- Watchlists hold up to 20 symbols per user. Viewing one never starts a report.
+- The track record compares each week's first default report's buy picks with SPY, using
+  split-adjusted Polygon closes up to the previous day. It leaves out dividends, costs and stop-loss
+  exits, so it is not a trading result. Check your Polygon plan's limits and terms.
+- Completed reports are saved to SQLite. Jobs still running live in memory and are lost when the
+  backend restarts.
 - TLS is not handled here; terminate it in a reverse proxy in front (and use an `https` base URL).
-- Agent runs take minutes and cost tokens; the weekly report is cached per week and each user may
-  have one active ticker job.
+- Agent runs take minutes and cost tokens; the weekly report is cached per week and settings (also
+  across restarts, once saved), and each user may have one active weekly job and one active ticker
+  job. A job fails only after status checks have failed for 5 minutes.
 - The agent runs one task at a time, so queued jobs can wait for others to finish.

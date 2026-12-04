@@ -11,12 +11,12 @@ function Probe() {
   return <div data-testid="auth">{state.status}</div>
 }
 
-function renderPage() {
+function renderPage(pollMs = 10) {
   server.use(http.get('/api/me', () => HttpResponse.json({ email: 'a@example.com' })))
   return render(
     <AuthProvider>
       <Probe />
-      <Weekly pollMs={10} />
+      <Weekly pollMs={pollMs} />
     </AuthProvider>,
   )
 }
@@ -41,7 +41,7 @@ describe('Weekly page', () => {
           : job('completed', { report: { markdown: '# Top picks\n\n- AAA\n- BBB' } })
       }),
     )
-    renderPage()
+    renderPage(150) // long enough that the queued state cannot be missed
     const button = screen.getByRole('button', { name: "Get this week's top 10" })
     await userEvent.click(button)
     expect(await screen.findByText('Queued…')).toBeInTheDocument()

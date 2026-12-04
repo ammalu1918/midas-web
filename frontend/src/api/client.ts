@@ -25,6 +25,52 @@ export interface Job {
   report?: Report
 }
 
+export interface SavedSummary {
+  id: string
+  kind: JobKind
+  symbol: string | null
+  as_of: string | null
+  completed_at: string
+  /** Buy symbols; null when the agent sent no order data. */
+  picks: string[] | null
+  /** Weekly settings; null for ticker reports. */
+  shortlist: number | null
+  team: boolean | null
+  deletable: boolean
+}
+
+export interface SavedReport extends SavedSummary {
+  markdown: string
+}
+
+export interface Watched {
+  symbol: string
+  latest: { id: string; completed_at: string } | null
+}
+
+export interface Watchlist {
+  symbols: Watched[]
+  limit: number
+}
+
+export interface WeekResult {
+  as_of: string
+  report_id: string
+  status: 'complete' | 'incomplete' | 'pending' | 'no_picks'
+  start: string | null
+  end: string | null
+  pick_return: number | null
+  spy_return: number | null
+  difference: number | null
+  picks: { symbol: string; weight: number; entry_date: string; return: number | null }[]
+}
+
+export interface TrackRecord {
+  configured: boolean
+  weeks: WeekResult[]
+  problem: 'rate_limited' | 'unavailable' | null
+}
+
 export interface Me {
   email: string
 }
@@ -64,7 +110,27 @@ export const apiPost = <T>(path: string, body?: unknown) => request<T>(path, 'PO
 export const getMe = () => apiGet<Me>('/api/me')
 export const logout = () => apiPost<void>('/auth/logout')
 
-export const startWeeklyReport = () => apiPost<Job>('/api/reports/weekly')
+export interface WeeklySettings {
+  shortlist: number
+  team: boolean
+}
+export const DEFAULT_WEEKLY: WeeklySettings = { shortlist: 10, team: false }
+export const MAX_SHORTLIST = 20
+
+export const startWeeklyReport = (settings: WeeklySettings = DEFAULT_WEEKLY) =>
+  apiPost<Job>('/api/reports/weekly', settings)
 export const startTickerReport = (ticker: string) =>
   apiPost<Job>('/api/reports/ticker', { ticker })
 export const getJob = (id: string) => apiGet<Job>(`/api/jobs/${encodeURIComponent(id)}`)
+
+export const listReports = () => apiGet<{ reports: SavedSummary[] }>('/api/reports')
+export const getReport = (id: string) => apiGet<SavedReport>(`/api/reports/${encodeURIComponent(id)}`)
+export const deleteReport = (id: string) =>
+  request<void>(`/api/reports/${encodeURIComponent(id)}`, 'DELETE')
+
+export const getWatchlist = () => apiGet<Watchlist>('/api/watchlist')
+export const addToWatchlist = (symbol: string) => apiPost<Watchlist>('/api/watchlist', { symbol })
+export const removeFromWatchlist = (symbol: string) =>
+  request<void>(`/api/watchlist/${encodeURIComponent(symbol)}`, 'DELETE')
+
+export const getTrackRecord = () => apiGet<TrackRecord>('/api/track-record')

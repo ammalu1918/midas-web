@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from midas_web.a2a_client import AgentTask, AgentUnavailable
-from midas_web.jobs import JobNotFound, JobService, TooManyJobs
+from midas_web.jobs import OUTAGE_LIMIT, JobNotFound, JobService, TooManyJobs
 
 ALICE = "alice@example.com"
 BOB = "bob@example.com"
@@ -13,6 +13,7 @@ class FakeClient:
     def __init__(self) -> None:
         self.weekly: list[tuple[date, int]] = []
         self.tickers: list[str] = []
+        self.settings: list[tuple[int, bool, bool]] = []
         self.tasks: dict[str, AgentTask] = {}
         self.down = False
         self.get_calls = 0
@@ -25,8 +26,11 @@ class FakeClient:
         self.tasks[task_id] = AgentTask("submitted", None, None)
         return task_id
 
-    async def submit_top_picks(self, as_of: date, shortlist: int) -> str:
+    async def submit_top_picks(
+        self, as_of: date, shortlist: int, team: bool = False, record_orders: bool = True
+    ) -> str:
         self.weekly.append((as_of, shortlist))
+        self.settings.append((shortlist, team, record_orders))
         return await self._next("w", len(self.weekly))
 
     async def submit_ticker(self, symbol: str) -> str:
@@ -233,10 +237,14 @@ async def test_failed_ticker_submit_does_not_block_user() -> None:
     assert again.status == "queued"
 
 
-async def test_agent_down_on_refresh_yields_failed_job() -> None:
-    svc, client = make()
+async def test_agent_staying_down_on_refresh_yields_failed_job() -> None:
+    clock = [datetime(2026, 12, 2, 15, 0, tzinfo=UTC)]
+    client = FakeClient()
+    svc = JobService(client, clock=lambda: clock[0])
     job = await svc.start_ticker(ALICE, "AAPL")
     client.down = True
+    assert (await svc.get(job.id, ALICE)).status == "queued"
+    clock[0] += OUTAGE_LIMIT
     got = await svc.get(job.id, ALICE)
     assert got.status == "failed"
     assert got.message == "The report could not be produced."
@@ -254,11 +262,13 @@ class GatedClient(FakeClient):
         self.block_symbols: set[str] = set()
         self.block_weekly = False
 
-    async def submit_top_picks(self, as_of: date, shortlist: int) -> str:
+    async def submit_top_picks(
+        self, as_of: date, shortlist: int, team: bool = False, record_orders: bool = True
+    ) -> str:
         if self.block_weekly:
             self.submit_started.set()
             await self.submit_gate.wait()
-        return await super().submit_top_picks(as_of, shortlist)
+        return await super().submit_top_picks(as_of, shortlist, team, record_orders)
 
     async def submit_ticker(self, symbol: str) -> str:
         if symbol in self.block_symbols:

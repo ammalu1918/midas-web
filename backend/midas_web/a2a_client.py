@@ -5,6 +5,7 @@ surfaces as ``AgentUnavailable`` with a generic message (never the token, URL
 or response body).
 """
 
+import re
 import uuid
 from dataclasses import dataclass
 from datetime import date
@@ -16,6 +17,8 @@ STATES = frozenset(
     {"submitted", "working", "completed", "rejected", "failed", "canceled"}
 )
 ARTIFACTS = frozenset({"weekly-report", "ticker-report"})
+ORDERS_ARTIFACT = "paper-orders"
+_ORDER_TICKER = re.compile(r"[A-Za-z0-9.\-]{1,12}")
 TIMEOUT_SECONDS = 15.0
 _GENERIC = "The report agent is unavailable."
 
@@ -32,6 +35,8 @@ class AgentTask:
     state: str
     markdown: str | None
     message: str | None
+    # Simulated orders of a completed run; None when absent or unusable.
+    orders: list[dict[str, Any]] | None = None
 
 
 def _text_of(parts: Any) -> str | None:
@@ -43,7 +48,8 @@ def _text_of(parts: Any) -> str | None:
             and part.get("kind", "text") == "text"
             and isinstance(part.get("text"), str)
         ):
-            return str(part["text"])
+            # A lone surrogate is valid in JSON but cannot be stored or sent on.
+            return str(part["text"]).encode("utf-8", "replace").decode("utf-8")
     return None
 
 
@@ -64,8 +70,12 @@ class A2AClient:
         if self._owns_http:
             await self._http.aclose()
 
-    async def submit_top_picks(self, as_of: date, shortlist: int) -> str:
-        data = {"as_of": as_of.isoformat(), "shortlist": shortlist}
+    async def submit_top_picks(
+        self, as_of: date, shortlist: int, team: bool = False, record_orders: bool = True
+    ) -> str:
+        data: dict[str, Any] = {"as_of": as_of.isoformat(), "shortlist": shortlist, "team": team}
+        if not record_orders:  # omitted otherwise: agents without the field reject it
+            data["record_orders"] = False
         return _task_id(await self._send(data))
 
     async def submit_ticker(self, symbol: str) -> str:
@@ -83,11 +93,13 @@ class A2AClient:
         if isinstance(status_message, dict):
             message = _text_of(status_message.get("parts"))
         markdown = None
+        orders = None
         if state == "completed":
             markdown = _markdown(result.get("artifacts"))
             if markdown is None:
                 raise AgentUnavailable
-        return AgentTask(state, markdown, message)
+            orders = _orders(result.get("artifacts"))
+        return AgentTask(state, markdown, message, orders)
 
     async def _send(self, data: dict[str, Any]) -> dict[str, Any]:
         message = {
@@ -135,3 +147,32 @@ def _markdown(artifacts: Any) -> str | None:
         if isinstance(artifact, dict) and artifact.get("name") in ARTIFACTS:
             return _text_of(artifact.get("parts"))
     return None
+
+
+def _orders(artifacts: Any) -> list[dict[str, Any]] | None:
+    """The orders artifact, or None if any of it is malformed: a partial list would mislead."""
+    for artifact in artifacts:
+        if not isinstance(artifact, dict) or artifact.get("name") != ORDERS_ARTIFACT:
+            continue
+        parts = artifact.get("parts")
+        for part in parts if isinstance(parts, list) else []:
+            data = part.get("data") if isinstance(part, dict) else None
+            orders = data.get("orders") if isinstance(data, dict) else None
+            if isinstance(orders, list) and all(_is_order(o) for o in orders):
+                return orders
+        return None
+    return None
+
+
+def _is_order(order: Any) -> bool:
+    if not isinstance(order, dict) or order.get("side") not in ("buy", "sell"):
+        return False
+    ticker = order.get("ticker")
+    if not isinstance(ticker, str) or not _ORDER_TICKER.fullmatch(ticker):
+        return False
+    return "weight" not in order or is_weight(order["weight"])
+
+
+def is_weight(value: Any) -> bool:
+    """A portfolio weight: a number from 0 to 1. NaN and huge integers fail the comparison."""
+    return not isinstance(value, bool) and isinstance(value, int | float) and 0 <= value <= 1

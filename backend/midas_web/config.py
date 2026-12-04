@@ -3,6 +3,7 @@
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 
 REQUIRED = (
     "GOOGLE_CLIENT_ID",
@@ -12,6 +13,7 @@ REQUIRED = (
     "MIDAS_WEB_BASE_URL",
 )
 MIN_SESSION_SECRET_LENGTH = 32
+DEFAULT_DB_PATH = Path(__file__).resolve().parents[1] / "data" / "midas_web.db"
 
 
 class ConfigError(Exception):
@@ -27,6 +29,8 @@ class Settings:
     base_url: str
     a2a_url: str = "http://127.0.0.1:9999/"
     a2a_token: str | None = field(default=None, repr=False)
+    db_path: Path = DEFAULT_DB_PATH
+    polygon_api_key: str | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         if len(self.session_secret) < MIN_SESSION_SECRET_LENGTH:
@@ -60,4 +64,6 @@ class Settings:
             base_url=env["MIDAS_WEB_BASE_URL"],
             a2a_url=env.get("MIDAS_A2A_URL", "").strip() or cls.a2a_url,
             a2a_token=env.get("MIDAS_A2A_TOKEN", "").strip() or None,
+            db_path=Path(env.get("MIDAS_WEB_DB", "").strip() or DEFAULT_DB_PATH),
+            polygon_api_key=env.get("POLYGON_API_KEY", "").strip() or None,
         )

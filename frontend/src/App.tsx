@@ -1,10 +1,19 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthContext'
 import RequireAuth from './components/RequireAuth'
 import Shell from './components/Shell'
+import History from './pages/History'
 import Login from './pages/Login'
 import Ticker from './pages/Ticker'
+import TrackRecord from './pages/TrackRecord'
+import Watchlist from './pages/Watchlist'
 import Weekly from './pages/Weekly'
+
+function TickerRoute() {
+  const [params] = useSearchParams()
+  const { key } = useLocation()
+  return <Ticker initialSymbol={params.get('symbol') ?? ''} searchId={key} />
+}
 
 export default function App() {
   return (
@@ -15,7 +24,10 @@ export default function App() {
           <Route element={<Shell />}>
             <Route path="/" element={<Navigate to="/weekly" replace />} />
             <Route path="/weekly" element={<Weekly />} />
-            <Route path="/ticker" element={<Ticker />} />
+            <Route path="/ticker" element={<TickerRoute />} />
+            <Route path="/watchlist" element={<Watchlist />} />
+            <Route path="/history" element={<History />} />
+            <Route path="/track-record" element={<TrackRecord />} />
           </Route>
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

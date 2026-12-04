@@ -80,7 +80,7 @@ def test_weekly_request_starts_job_with_monday_and_shortlist_10() -> None:
     body = resp.json()
     assert body["kind"] == "weekly" and body["status"] == "queued" and body["id"]
     assert "report" not in body
-    assert agent.sends == [{"as_of": "2026-11-30", "shortlist": 10}]
+    assert agent.sends == [{"as_of": "2026-11-30", "shortlist": 10, "team": False}]
 
 
 def test_job_completes_with_weekly_artifact_markdown() -> None:

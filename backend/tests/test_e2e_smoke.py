@@ -2,6 +2,7 @@
 
 import json
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -10,6 +11,7 @@ from midas_web.a2a_client import A2AClient
 from midas_web.config import Settings
 from midas_web.jobs import JobService
 from midas_web.main import create_app
+from midas_web.store import ReportStore
 from test_auth import ENV, FakeVerifier, start
 
 HEADERS = {"X-Requested-With": "midas-web"}
@@ -52,12 +54,13 @@ class Agent:
 class Browser:
     """Test client that records everything the browser would see."""
 
-    def __init__(self) -> None:
+    def __init__(self, db: Path | None = None) -> None:
         self.agent = Agent()
         self.verifier = FakeVerifier()
         http = httpx.AsyncClient(transport=httpx.MockTransport(self.agent))
         a2a = A2AClient("http://agent.internal:9999/", TOKEN, http)
-        service = JobService(a2a, clock=lambda: NOW)
+        store = None if db is None else ReportStore(db)
+        service = JobService(a2a, clock=lambda: NOW, store=store)
         app = create_app(Settings.from_env(ENV), verifier=self.verifier, job_service=service)
         self.client = TestClient(app, follow_redirects=False)
         self.seen: list[httpx.Response] = []
@@ -112,6 +115,25 @@ def test_full_journey() -> None:
 
     assert b.agent.auth and set(b.agent.auth) == {f"Bearer {TOKEN}"}
     b.assert_token_never_seen()
+
+
+def test_saved_reports_survive_a_restart(tmp_path: Path) -> None:
+    b = Browser(tmp_path / "r.db")
+    b.sign_in("a@x.com")
+    b.poll(b.request("POST", "/api/reports/weekly", headers=HEADERS).json()["id"])
+    ticker = b.request("POST", "/api/reports/ticker", json={"ticker": "aapl"}, headers=HEADERS)
+    b.poll(ticker.json()["id"])
+
+    restarted = Browser(tmp_path / "r.db")
+    restarted.sign_in("a@x.com")
+    listed = restarted.request("GET", "/api/reports").json()["reports"]
+    assert sorted(r["kind"] for r in listed) == ["ticker", "weekly"]
+    kept = next(r for r in listed if r["kind"] == "weekly")
+    assert restarted.request("GET", f"/api/reports/{kept['id']}").json()["markdown"] == WEEKLY
+    again = restarted.request("POST", "/api/reports/weekly", headers=HEADERS).json()
+    assert again["id"] == kept["id"] and again["status"] == "completed"
+    assert restarted.agent.sends == []
+    restarted.assert_token_never_seen()
 
 
 def test_non_allowlisted_account_never_gets_a_session() -> None:

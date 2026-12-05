@@ -1,0 +1,3 @@
+- [x] 1.1 Ask for, check, save and look up reports by mode; keep mode and plan from the record
+- [x] 1.2 Strategy list, warning, plans and mode names in history and stock pages
+- [x] 1.3 Tests

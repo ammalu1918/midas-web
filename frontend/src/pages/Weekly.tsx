@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { ApiError, DEFAULT_WEEKLY, MAX_SHORTLIST, startWeeklyReport } from '../api/client'
-import type { WeeklySettings } from '../api/client'
+import type { Mode, WeeklySettings } from '../api/client'
 import Decisions from '../components/Decisions'
 import Progress from '../components/Progress'
 import Report from '../components/Report'
@@ -9,8 +9,17 @@ import { useJob, useRememberedMeta } from '../hooks/useJob'
 
 const isSettings = (v: unknown): v is WeeklySettings => {
   const s = v as Partial<WeeklySettings> | null
-  return typeof s?.shortlist === 'number' && typeof s.team === 'boolean'
+  return typeof s?.shortlist === 'number' && typeof s.team === 'boolean' && [undefined, 'balanced', 'momentum'].includes(s.mode)
 }
+
+const ABOUT: Record<Mode, string> = {
+  balanced: "Value, quality, momentum and low volatility pick the names; the agent's research decides each call.",
+  momentum: 'Recent performers, ranked and called by fixed rules from prices. No model, and not validated by a backtest.',
+}
+
+// Balanced is sent without a mode, as before there were any.
+const settingsFor = (shortlist: number, team: boolean, mode: Mode): WeeklySettings =>
+  mode === 'balanced' ? { shortlist, team } : { shortlist, team: false, mode }
 
 export default function Weekly({ pollMs }: { pollMs?: number }) {
   const { state: auth } = useAuth()
@@ -23,28 +32,30 @@ export default function Weekly({ pollMs }: { pollMs?: number }) {
   })
   const [shortlist, setShortlist] = useState(initial.shortlist)
   const [team, setTeam] = useState(initial.team)
+  const [mode, setMode] = useState<Mode>(initial.mode ?? 'balanced')
   // The settings of the report being run or shown, which the controls may since have left.
   const [requested, setRequested] = useState(initial)
   const latest = useRef(initial)
   const startJob = useCallback(async () => {
-    setRequested({ shortlist, team })
+    const settings = settingsFor(shortlist, team, mode)
+    setRequested(settings)
     try {
-      return await startWeeklyReport({ shortlist, team })
+      return await startWeeklyReport(settings)
     } catch (err) {
       if (err instanceof ApiError && err.code === 'TOO_MANY_JOBS') {
         throw new ApiError(err.code, 'You already have a weekly report running. Please wait for it to finish.', err.status)
       }
       throw err
     }
-  }, [shortlist, team])
+  }, [shortlist, team, mode])
   const resume = useMemo(() => (jobKey ? { key: jobKey, meta: () => latest.current } : undefined), [jobKey])
   const { state, start: startRun } = useJob(startJob, pollMs, resume)
   const start = () => {
-    latest.current = { shortlist, team }
+    latest.current = settingsFor(shortlist, team, mode)
     void startRun()
   }
   const running = state.phase === 'running'
-  const isDefault = shortlist === DEFAULT_WEEKLY.shortlist && team === DEFAULT_WEEKLY.team
+  const isDefault = mode === 'balanced' && shortlist === DEFAULT_WEEKLY.shortlist && team === DEFAULT_WEEKLY.team
 
   return (
     <section className="page">
@@ -52,9 +63,23 @@ export default function Weekly({ pollMs }: { pollMs?: number }) {
       <div className="columns">
         <div className="card">
           <h2>This week</h2>
-          <p className="muted">The screen's top names, grouped by the agent's call. Reports are shared and reused for the week.</p>
+          <p className="muted">The top names, grouped by the call made on them. Reports are shared and reused for the week.</p>
           <fieldset className="settings" disabled={running}>
             <legend>Settings</legend>
+            <label>
+              Strategy
+              <select value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
+                <option value="balanced">Balanced</option>
+                <option value="momentum">Momentum</option>
+                <option value="long_term_value" disabled>
+                  Long-term value (not available yet)
+                </option>
+                <option value="short_term_value" disabled>
+                  Short-term value (not available yet)
+                </option>
+              </select>
+            </label>
+            <p className="muted">{ABOUT[mode]}</p>
             <label>
               Shortlist size
               <select value={shortlist} onChange={(e) => setShortlist(Number(e.target.value))}>
@@ -65,11 +90,15 @@ export default function Weekly({ pollMs }: { pollMs?: number }) {
                 ))}
               </select>
             </label>
-            <label className="check">
-              <input type="checkbox" checked={team} onChange={(e) => setTeam(e.target.checked)} />
-              Agent team
-            </label>
-            <p className="muted">A team run takes longer and costs more model tokens.</p>
+            {mode === 'balanced' && (
+              <>
+                <label className="check">
+                  <input type="checkbox" checked={team} onChange={(e) => setTeam(e.target.checked)} />
+                  Agent team
+                </label>
+                <p className="muted">A team run takes longer and costs more model tokens.</p>
+              </>
+            )}
             {!isDefault && (
               <p className="muted">With these settings the week's paper orders are left unchanged.</p>
             )}
@@ -77,7 +106,7 @@ export default function Weekly({ pollMs }: { pollMs?: number }) {
           {state.phase !== 'completed' && <p className="callout">A new report can take a few minutes.</p>}
           {state.phase !== 'failed' && state.phase !== 'rejected' && (
             <button type="button" onClick={start} disabled={running}>
-              Get this week's top {shortlist}
+              Get this week's {mode === 'momentum' ? 'momentum ' : ''}top {shortlist}
             </button>
           )}
           {running && (
@@ -98,7 +127,7 @@ export default function Weekly({ pollMs }: { pollMs?: number }) {
               <Decisions key={state.id} reportId={state.id} />
               <Report
                 markdown={state.markdown}
-                name={`weekly-top-${requested.shortlist}${requested.team ? '-team' : ''}`}
+                name={`weekly-${requested.mode === 'momentum' ? 'momentum-' : ''}top-${requested.shortlist}${requested.team ? '-team' : ''}`}
               />
             </>
           ) : (

@@ -35,6 +35,7 @@ export interface SavedSummary {
   picks: string[] | null
   /** Weekly settings; null for ticker reports. */
   shortlist: number | null
+  mode?: Mode
   team: boolean | null
   deletable: boolean
 }
@@ -62,6 +63,13 @@ export interface Headline {
   claims: string[]
 }
 
+export interface Plan {
+  buy_date: string
+  review_date: string
+  stop: number
+  exit_reasons: string[]
+}
+
 export interface NameResult {
   ticker: string
   status: 'researched' | 'skipped'
@@ -72,6 +80,8 @@ export interface NameResult {
   weight?: number
   stop_loss?: number | null
   target?: number | null
+  /** A momentum Buy's rules-based plan. */
+  plan?: Plan | null
   /** These four are absent in reports saved before the agent sent them. */
   screen_rank?: number | null
   sector?: string | null
@@ -107,7 +117,7 @@ export interface Excluded {
 
 export type Decisions =
   | { available: false }
-  | { available: true; as_of: string; weekly: boolean; names: NameResult[]; excluded: Excluded[]; changes: Changes | null }
+  | { available: true; as_of: string; mode?: Mode; weekly: boolean; names: NameResult[]; excluded: Excluded[]; changes: Changes | null }
 
 export interface StockEntry {
   report_id: string
@@ -116,6 +126,7 @@ export interface StockEntry {
   completed_at: string
   shortlist: number | null
   team: boolean
+  mode?: Mode
   status: 'researched' | 'skipped'
   skip_reason: string | null
   action: Action | null
@@ -127,7 +138,7 @@ export interface StockEntry {
 export interface StockHistory {
   symbol: string
   entries: StockEntry[]
-  latest: { as_of: string; report_id: string; name: NameResult } | null
+  latest: { as_of: string; report_id: string; mode?: Mode; name: NameResult } | null
 }
 
 export interface Watched {
@@ -197,9 +208,13 @@ export const apiPost = <T>(path: string, body?: unknown) => request<T>(path, 'PO
 export const getMe = () => apiGet<Me>('/api/me')
 export const logout = () => apiPost<void>('/auth/logout')
 
+export type Mode = 'balanced' | 'momentum'
+
 export interface WeeklySettings {
   shortlist: number
   team: boolean
+  /** Absent means balanced, as in settings remembered before there were modes. */
+  mode?: Mode
 }
 export const DEFAULT_WEEKLY: WeeklySettings = { shortlist: 10, team: false }
 export const MAX_SHORTLIST = 20

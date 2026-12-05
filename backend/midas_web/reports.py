@@ -1,9 +1,9 @@
 """Report endpoints: start weekly/ticker jobs, read job status, browse saved reports."""
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, Field, StrictBool, StrictInt
+from pydantic import BaseModel, Field, StrictBool, StrictInt, model_validator
 
 from midas_web.api import api_error, require_user, require_user_csrf
 from midas_web.jobs import (
@@ -20,6 +20,13 @@ from midas_web.store import ReportStore, SavedReport
 class WeeklyRequest(BaseModel):
     shortlist: StrictInt = Field(default=DEFAULT_SHORTLIST, ge=1, le=MAX_SHORTLIST)
     team: StrictBool = False
+    mode: Literal["balanced", "momentum"] = "balanced"
+
+    @model_validator(mode="after")
+    def _momentum_has_no_team(self) -> "WeeklyRequest":
+        if self.mode == "momentum" and self.team:
+            raise ValueError("momentum is rules-based: it has no agent team")
+        return self
 
 
 class TickerRequest(BaseModel):
@@ -43,7 +50,8 @@ def _service(request: Request) -> JobService:
 def saved_json(report: SavedReport, user: str) -> dict[str, Any]:
     """Never includes the owner: weekly reports are shared between users."""
     picks = None
-    if report.orders is not None:
+    # Momentum records no orders, so an empty list would wrongly read as "nothing to buy".
+    if report.orders is not None and report.mode == "balanced":
         picks = sorted({str(o["ticker"]) for o in report.orders if o["side"] == "buy"})
     return {
         "id": report.id,
@@ -54,6 +62,7 @@ def saved_json(report: SavedReport, user: str) -> dict[str, Any]:
         "picks": picks,
         "shortlist": report.shortlist,
         "team": report.team,
+        "mode": report.mode,
         "deletable": report.kind == "ticker" and report.owner == user,
     }
 
@@ -83,7 +92,9 @@ def build_router() -> APIRouter:
     ) -> dict[str, Any]:
         settings = body or WeeklyRequest()
         try:
-            job = await _service(request).start_weekly(user, settings.shortlist, settings.team)
+            job = await _service(request).start_weekly(
+                user, settings.shortlist, settings.team, settings.mode
+            )
         except TooManyJobs:
             raise api_error(
                 429, "TOO_MANY_JOBS", "You already have a weekly report running."

@@ -14,13 +14,14 @@ export function Badges({
   lowEvidence,
 }: {
   skipped: boolean
-  news: NewsStatus
+  /** Left out where the report reads no news at all, as momentum does. */
+  news?: NewsStatus
   unconfirmed?: boolean
   lowEvidence?: string | null
 }) {
   const labels = [
     skipped ? 'Skipped' : null,
-    NEWS_BADGE[news],
+    news ? NEWS_BADGE[news] : null,
     unconfirmed ? 'Unconfirmed news' : null,
     lowEvidence ? `Low evidence: ${lowEvidence}` : null,
   ].filter((l): l is string => l !== null)
@@ -34,6 +35,11 @@ export function Badges({
     </>
   )
 }
+
+export const reportName = (mode: string | undefined, shortlist: number | null, team: boolean | null) =>
+  `Weekly ${mode === 'momentum' ? 'momentum ' : ''}top ${shortlist ?? 10}${team ? ' (agent team)' : ''}`
+
+export const NOT_VALIDATED = 'Not validated: momentum has no passing backtest. Do not rely on these calls.'
 
 export const score = (value: number | null) => (value === null ? '–' : value.toFixed(2))
 

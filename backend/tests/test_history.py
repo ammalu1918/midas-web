@@ -72,7 +72,8 @@ def test_store_refuses_a_newer_schema(tmp_path: Path) -> None:
     with pytest.raises(StoreError, match="newer"):
         make_store(tmp_path / "r.db").open()
     with psycopg.connect(database_url(tmp_path / "r.db")) as db:
-        assert db.execute("SELECT count(*) FROM schema_version").fetchone() == (2,)
+        count = db.execute("SELECT count(*) FROM schema_version").fetchone()
+        assert count == (SCHEMA_VERSION + 1,)
 
 
 async def test_completed_job_is_saved_without_a_browser(tmp_path: Path) -> None:
@@ -299,6 +300,7 @@ def test_list_is_newest_first_and_limited_to_what_the_user_may_see(tmp_path: Pat
         "picks": ["AAA"],
         "shortlist": None,
         "team": None,
+        "mode": "balanced",
         "deletable": False,
     }
     assert reports[0]["deletable"] and reports[0]["picks"] is None

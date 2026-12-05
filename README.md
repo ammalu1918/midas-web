@@ -38,8 +38,12 @@ PostgreSQL runs locally in Docker, listening on this machine only:
 docker compose --env-file backend/.env up -d --wait db
 ```
 
-The tables are created when the app starts. The database holds emails and symbols; back it up with
-`docker compose exec db pg_dump -U midas midas_web > backup.sql` and protect the copy like `.env`.
+The tables are created when the app starts. The database holds emails and symbols, so protect a
+backup like `.env`. This writes one where Git ignores it, readable only by you:
+
+```sh
+(umask 077; docker compose exec -T db pg_dump -U midas midas_web > backend/data/backup.sql)
+```
 
 ### Who may sign in
 

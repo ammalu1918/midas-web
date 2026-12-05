@@ -10,7 +10,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any, Protocol
 
 from midas_web.a2a_client import AgentTask, AgentUnavailable
-from midas_web.store import ReportStore, SavedReport
+from midas_web.store import ReportStore, SavedReport, StoreUnavailable
 
 log = logging.getLogger(__name__)
 
@@ -65,6 +65,7 @@ class Job:
     orders: list[dict[str, Any]] | None = None
     record: dict[str, Any] | None = None
     saved: bool = False
+    saving: bool = False  # a save is under way
     # When status checks started failing; cleared by the next one that works.
     failing_since: datetime | None = None
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
@@ -140,12 +141,15 @@ class JobService:
                     return cached
                 if self._weekly.get(key) is cached:
                     del self._weekly[key]
-            elif (kept := self._restore_weekly(key)) is not None:
-                return kept
-            elif ("weekly", user) in self._open:
-                await self._check_free("weekly", user)
             else:
-                break
+                report = await self._look_up_weekly(key)
+                if key in self._weekly:  # another request got there while we looked
+                    continue
+                if report is not None:
+                    return self._restore_weekly(key, report)
+                if ("weekly", user) not in self._open:
+                    break
+                await self._check_free("weekly", user)
         job = self._new("weekly", user)
         job.as_of, job.shortlist, job.team = week, shortlist, team
         self._weekly[key] = job
@@ -157,17 +161,23 @@ class JobService:
             del self._weekly[key]
         return job
 
-    def _restore_weekly(self, key: tuple[date, int, bool]) -> Job | None:
-        """A report saved before a restart or eviction, so it is not paid for twice."""
+    async def _look_up_weekly(self, key: tuple[date, int, bool]) -> SavedReport | None:
+        """The report saved for this week and these settings, if any.
+
+        An unavailable database stops the request: starting a run then could pay a second time
+        for a report that is saved."""
         if self.store is None:
             return None
         try:
-            report = self.store.find_weekly(*key)
-        except Exception:  # an unreadable store must not stop new reports
+            return await asyncio.to_thread(self.store.find_weekly, *key)
+        except StoreUnavailable:
+            raise
+        except Exception:  # a report that cannot be read must not stop new ones
             log.exception("Could not look for a saved weekly report")
             return None
-        if report is None:
-            return None
+
+    def _restore_weekly(self, key: tuple[date, int, bool], report: SavedReport) -> Job:
+        """A report saved before a restart or eviction, so it is not paid for twice."""
         self._evict()
         job = Job(
             kind="weekly",
@@ -224,7 +234,8 @@ class JobService:
             if isinstance(result, BaseException):
                 log.error("Background poll failed", exc_info=result)
         for job in list(self._jobs.values()):
-            self._save(job)
+            if not await self._save(job):
+                break  # the database is away: try them all again next round
 
     async def run_poller(self, interval: float = POLL_SECONDS) -> None:
         while True:
@@ -237,9 +248,10 @@ class JobService:
     def _unsaved(self, job: Job) -> bool:
         return self.store is not None and job.status == "completed" and not job.saved
 
-    def _save(self, job: Job) -> None:
-        if not self._unsaved(job) or job.markdown is None:
-            return
+    async def _save(self, job: Job) -> bool:
+        """Save the job if it needs it, off the event loop. False if the database is unavailable."""
+        if not self._unsaved(job) or job.markdown is None or job.saving:
+            return True
         assert self.store is not None
         report = SavedReport(
             id=job.id,
@@ -255,13 +267,20 @@ class JobService:
             team=job.team,
             record=job.record,
         )
+        job.saving = True
         try:
-            self.store.save(report)
+            await asyncio.to_thread(self.store.save, report)
+        except StoreUnavailable:
+            log.error("Database unavailable: report %s is not saved yet", job.id)
+            return False
         except Exception:  # one unsaveable report must not hold up the others
             # The report is still served from memory; the poller tries again.
             log.exception("Could not save report %s", job.id)
         else:
             job.saved = True
+        finally:
+            job.saving = False
+        return True
 
     def _new(self, kind: str, owner: str) -> Job:
         self._evict()
@@ -352,7 +371,7 @@ class JobService:
             job.markdown = task.markdown
             job.orders = task.orders
             job.record = _matching(job, task.record)
-            self._save(job)
+            await self._save(job)
         elif job.status == "rejected":
             job.message = _NOT_COVERED
         elif job.status == "failed":

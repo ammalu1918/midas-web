@@ -25,6 +25,7 @@ from midas_web.store import (
     StoreError,
     insert_price_series,
     insert_report,
+    is_email,
     normalise_email,
 )
 
@@ -56,6 +57,24 @@ def _report(row: dict[str, Any], version: int) -> SavedReport:
     )
 
 
+def _insert_watched(db: psycopg.Connection[Any], row: dict[str, Any]) -> None:
+    db.execute(
+        "INSERT INTO watchlist (owner, symbol, added_at) VALUES (%s, %s, %s)",
+        (row["owner"], row["symbol"], datetime.fromisoformat(row["added_at"])),
+    )
+
+
+def _series(row: dict[str, Any]) -> PriceSeries:
+    closes = json.loads(row["closes"])
+    return PriceSeries(
+        symbol=row["symbol"],
+        start=date.fromisoformat(row["start"]),
+        end=date.fromisoformat(row["end"]),
+        fetched_at=datetime.fromisoformat(row["fetched_at"]),
+        closes={date.fromisoformat(d): c for d, c in closes.items()},
+    )
+
+
 def _read(source: Path) -> tuple[int, dict[str, list[dict[str, Any]]]]:
     if not source.is_file():
         raise ImportRefused(f"no such file: {source}")
@@ -77,6 +96,10 @@ def _read(source: Path) -> tuple[int, dict[str, list[dict[str, Any]]]]:
 
 def copy(source: Path, url: str, emails: Sequence[str]) -> dict[str, int]:
     """Copy everything, or raise and leave PostgreSQL as it was."""
+    allowed = list(dict.fromkeys(normalise_email(e) for e in emails if e.strip()))
+    bad = sum(not is_email(e) for e in allowed)
+    if bad:
+        raise ImportRefused(f"{bad} entries in MIDAS_WEB_ALLOWED_EMAILS are not email addresses")
     version, tables = _read(source)
     store = ReportStore(url)
     store.open()  # creates the tables
@@ -86,24 +109,21 @@ def copy(source: Path, url: str, emails: Sequence[str]) -> dict[str, int]:
         for table in _TABLES:
             if db.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone() is not None:
                 raise ImportRefused(f"the target already holds data ({table})")
-        for row in tables["reports"]:
-            insert_report(db, _report(row, version))
-        for row in tables["watchlist"]:
-            db.execute(
-                "INSERT INTO watchlist (owner, symbol, added_at) VALUES (%s, %s, %s)",
-                (row["owner"], row["symbol"], datetime.fromisoformat(row["added_at"])),
-            )
-        for row in tables["price_series"]:
-            closes = json.loads(row["closes"])
-            insert_price_series(db, PriceSeries(
-                symbol=row["symbol"],
-                start=date.fromisoformat(row["start"]),
-                end=date.fromisoformat(row["end"]),
-                fetched_at=datetime.fromisoformat(row["fetched_at"]),
-                closes={date.fromisoformat(d): c for d, c in closes.items()},
-            ))
+        for table, write in (
+            ("reports", lambda row: insert_report(db, _report(row, version))),
+            ("watchlist", lambda row: _insert_watched(db, row)),
+            ("price_series", lambda row: insert_price_series(db, _series(row))),
+        ):
+            for number, row in enumerate(tables[table], start=1):
+                try:
+                    write(row)
+                except (ValueError, KeyError, TypeError, AttributeError) as exc:
+                    # Which row, never what it holds.
+                    raise ImportRefused(
+                        f"{table} row {number} cannot be read ({type(exc).__name__})"
+                    ) from None
         added = 0
-        for email in dict.fromkeys(normalise_email(e) for e in emails if e.strip()):
+        for email in allowed:
             added += db.execute(
                 "INSERT INTO allowed_users (email) VALUES (%s) ON CONFLICT DO NOTHING", (email,)
             ).rowcount
@@ -130,6 +150,11 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
         return 1
     for name, n in counts.items():
         print(f"{name}: {n}")
+    if not any(e.strip() for e in emails):
+        print(
+            "warning: MIDAS_WEB_ALLOWED_EMAILS is empty, so no one was added to the allow list",
+            file=sys.stderr,
+        )
     return 0
 
 

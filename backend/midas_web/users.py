@@ -9,7 +9,7 @@ import os
 import sys
 from collections.abc import Mapping, Sequence
 
-from midas_web.store import ReportStore, StoreError, normalise_email
+from midas_web.store import ReportStore, StoreError, is_email, normalise_email
 
 
 def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None) -> int:
@@ -32,11 +32,10 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
                 print(email)
             return 0
         email = normalise_email(args.email)
-        name, at, domain = email.partition("@")
-        if not (name and at and domain) or any(c.isspace() or c in ",\x00" for c in email):
-            print("that is not an email address", file=sys.stderr)
-            return 2
         if args.command == "add":
+            if not is_email(email):
+                print("that is not an email address", file=sys.stderr)
+                return 2
             print("added" if store.allow(email) else "already allowed")
             return 0
         if store.disallow(email):

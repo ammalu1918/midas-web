@@ -63,6 +63,10 @@ WAIT_SECONDS = 3.0
 POOL_SIZE = 5
 # A server that stops answering is cut off after this long, so no request hangs on it.
 QUERY_SECONDS = 10.0
+# Much shorter for the question asked before a pooled connection is handed out.
+CHECK_SECONDS = 2.0
+# Longest pause the pool lets build up between attempts to reconnect after an outage.
+RECONNECT_SECONDS = 10.0
 
 
 class StoreError(Exception):
@@ -74,7 +78,7 @@ class StoreUnavailable(StoreError):
 
 
 @contextmanager
-def _deadline(db: psycopg.Connection[Any]) -> Iterator[None]:
+def _deadline(db: psycopg.Connection[Any], seconds: float | None = None) -> Iterator[None]:
     """Cut the connection if the work inside takes too long. libpq has no limit of its own on
     waiting for an answer, and a frozen server or dead network would otherwise hold the caller."""
     descriptor = os.dup(db.fileno())
@@ -83,7 +87,7 @@ def _deadline(db: psycopg.Connection[Any]) -> Iterator[None]:
         with socket.socket(fileno=os.dup(descriptor)) as line:
             line.shutdown(socket.SHUT_RDWR)
 
-    timer = threading.Timer(QUERY_SECONDS, sever)
+    timer = threading.Timer(QUERY_SECONDS if seconds is None else seconds, sever)
     timer.daemon = True
     timer.start()
     try:
@@ -94,14 +98,16 @@ def _deadline(db: psycopg.Connection[Any]) -> Iterator[None]:
         os.close(descriptor)
 
 
-def _answers(db: psycopg.Connection[Any]) -> None:
-    """Pool check: a connection that no longer answers is replaced."""
-    with _deadline(db):
-        ConnectionPool.check_connection(db)
-
-
 def normalise_email(email: str) -> str:
     return email.strip().lower()
+
+
+def is_email(email: str) -> bool:
+    """Whether a normalised string can be an address on the allow list."""
+    name, at, domain = email.partition("@")
+    return bool(name and at and domain) and "@" not in domain and not any(
+        c.isspace() or c in ",<>\x00" for c in email
+    )
 
 
 @dataclass(frozen=True)
@@ -155,7 +161,8 @@ class ReportStore:
                 connection_class=psycopg.Connection[DictRow],
                 kwargs={"row_factory": dict_row, "connect_timeout": CONNECT_SECONDS},
                 configure=_use_utc,
-                check=_answers,
+                check=self._check,
+                reconnect_timeout=RECONNECT_SECONDS,
                 min_size=1,
                 max_size=POOL_SIZE,
                 timeout=WAIT_SECONDS,
@@ -163,6 +170,17 @@ class ReportStore:
             )
             pool.open()
             self._pool = pool
+
+    def _check(self, db: psycopg.Connection[DictRow]) -> None:
+        """Asked before a pooled connection is handed out. One that no longer answers usually
+        means the server restarted, so the others are replaced too."""
+        try:
+            with _deadline(db, CHECK_SECONDS):
+                ConnectionPool.check_connection(db)
+        except Exception:
+            if self._pool is not None:
+                self._pool.drain()
+            raise
 
     def _migrate(self) -> None:
         try:
@@ -349,8 +367,9 @@ class ReportStore:
 
 
 def _use_utc(db: psycopg.Connection[DictRow]) -> None:
-    db.execute("SET TIME ZONE 'UTC'")
-    db.commit()
+    with _deadline(db, CHECK_SECONDS):
+        db.execute("SET TIME ZONE 'UTC'")
+        db.commit()
 
 
 def insert_report(db: psycopg.Connection[Any], report: SavedReport) -> None:

@@ -1,5 +1,6 @@
 """The allow list, its command, an unreachable database and the one-time import."""
 
+import asyncio
 import hashlib
 import sqlite3
 import threading
@@ -8,15 +9,17 @@ from datetime import date
 from pathlib import Path
 
 import midas_web.store
+import psycopg
 import pytest
-from conftest import Databases, database_url, make_store
+from conftest import SERVER, Databases, database_url, make_store
 from fastapi.testclient import TestClient
 from legacy_sqlite import SCRIPTS
 from midas_web import import_sqlite, users
+from midas_web.a2a_client import AgentTask
 from midas_web.config import Settings
 from midas_web.jobs import JobService
 from midas_web.main import create_app, create_app_from_env
-from midas_web.store import ReportStore, StoreError, StoreUnavailable
+from midas_web.store import ReportStore, SavedReport, StoreError, StoreUnavailable
 from test_auth import ENV, FakeVerifier, start
 from test_history import NOW, saved
 from test_jobs import FakeClient
@@ -206,3 +209,132 @@ def test_a_database_that_stops_answering_does_not_hold_the_caller(
         db.execute("SELECT pg_sleep(30)")
     assert time.monotonic() - began < 5
     assert store.is_allowed("a@x.com")  # the pool recovers
+
+
+GONE_LATER = "postgresql://midas:topsecret@127.0.0.1:1/midas"
+
+
+class Away(ReportStore):
+    """A real unreachable database, behind the working one until ``away`` is set."""
+
+    def __init__(self, url: str) -> None:
+        super().__init__(url)
+        self.gone = ReportStore(GONE_LATER)
+        self.away = False
+        self.attempts: list[str] = []
+
+    def save(self, report: SavedReport) -> None:
+        self.attempts.append(report.id)
+        if self.away:
+            self.gone.save(report)
+        super().save(report)
+
+    def find_weekly(self, week: date, shortlist: int, team: bool) -> SavedReport | None:
+        if self.away:
+            return self.gone.find_weekly(week, shortlist, team)
+        return super().find_weekly(week, shortlist, team)
+
+
+async def test_saving_during_an_outage_leaves_the_event_loop_free() -> None:
+    class Slow(ReportStore):
+        def save(self, report: SavedReport) -> None:
+            time.sleep(0.5)
+            raise StoreUnavailable("away")
+
+    client = FakeClient()
+    svc = JobService(client, clock=lambda: NOW, store=Slow(database_url()))
+    await svc.start_weekly("a@x.com")
+    client.tasks["w-1"] = AgentTask("completed", "# W", None)
+    ticks = 0
+
+    async def tick() -> None:
+        nonlocal ticks
+        while True:
+            ticks += 1
+            await asyncio.sleep(0.02)
+
+    beating = asyncio.create_task(tick())
+    await svc.poll_unfinished()
+    beating.cancel()
+    assert ticks > 15
+
+
+async def test_a_save_round_stops_at_the_first_sign_the_database_is_away() -> None:
+    store = Away(database_url())
+    client = FakeClient()
+    svc = JobService(client, clock=lambda: NOW, store=store)
+    first = await svc.start_ticker("a@x.com", "msft")
+    second = await svc.start_ticker("b@x.com", "aapl")
+    store.away = True
+    client.tasks["t-1"] = AgentTask("completed", "# one", None)
+    client.tasks["t-2"] = AgentTask("completed", "# two", None)
+    await svc.get(first.id, "a@x.com")
+    await svc.get(second.id, "b@x.com")
+    store.attempts.clear()
+    await svc.poll_unfinished()
+    assert len(store.attempts) == 1
+    store.away = False
+    await svc.poll_unfinished()
+    assert first.saved and second.saved
+
+
+async def test_no_run_is_started_when_the_saved_report_cannot_be_looked_up() -> None:
+    store = Away(database_url())
+    client = FakeClient()
+    svc = JobService(client, clock=lambda: NOW, store=store)
+    store.away = True
+    with pytest.raises(StoreUnavailable):
+        await svc.start_weekly("a@x.com")
+    assert client.weekly == []
+
+
+async def test_two_requests_at_once_start_one_weekly_run() -> None:
+    client = FakeClient()
+    svc = JobService(client, clock=lambda: NOW, store=make_store("default"))
+    one, two = await asyncio.gather(svc.start_weekly("a@x.com"), svc.start_weekly("b@x.com"))
+    assert one is two and len(client.weekly) == 1
+
+
+def test_connections_lost_to_a_server_restart_are_replaced_at_once() -> None:
+    store = make_store("default")
+    store.open()
+    held = [store._pool.getconn() for _ in range(4)] if store._pool else []
+    pids = [c.info.backend_pid for c in held]
+    for c in held:
+        assert store._pool is not None
+        store._pool.putconn(c)
+    with psycopg.connect(SERVER) as admin:
+        for pid in pids:
+            admin.execute("SELECT pg_terminate_backend(%s)", (pid,))
+    began = time.monotonic()
+    assert store.is_allowed("a@x.com")
+    assert time.monotonic() - began < 3
+
+
+def test_the_import_names_a_bad_row_without_showing_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = old_database(tmp_path / "old.db")
+    with sqlite3.connect(source) as db:
+        db.execute("UPDATE watchlist SET added_at = 'private-value'")
+    env = {"MIDAS_WEB_DATABASE_URL": database_url()}
+    assert import_sqlite.main([str(source)], env) == 1
+    err = capsys.readouterr().err
+    assert "watchlist row 1" in err and "private-value" not in err
+    assert make_store("default").get_visible("w1", "a@x.com") is None
+
+
+def test_the_import_refuses_bad_addresses_and_warns_about_none(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = old_database(tmp_path / "old.db")
+    env = {"MIDAS_WEB_DATABASE_URL": database_url()}
+    bad = {**env, "MIDAS_WEB_ALLOWED_EMAILS": "Name <c@x.com>"}
+    assert import_sqlite.main([str(source)], bad) == 1
+    assert import_sqlite.main([str(source)], env) == 0
+    assert "no one was added" in capsys.readouterr().err
+
+
+def test_any_stored_entry_can_be_removed() -> None:
+    make_store("default").allow("odd entry")
+    assert command("remove", "odd entry") == 0

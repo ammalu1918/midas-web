@@ -21,6 +21,15 @@ TICKER_PATTERN = re.compile(r"^(?=.{1,8}$)[A-Za-z]+(\.[A-Za-z]+)?$", re.ASCII)
 FINAL = frozenset({"completed", "rejected", "failed", "canceled"})
 _STATE_MAP = {"submitted": "queued", "working": "running"}
 _NOT_COVERED = "That ticker is not covered."
+# The agent's reason codes in our own words: its text is never shown.
+_REFUSALS = {
+    "unknown_ticker": "That ticker was not found. Check the symbol.",
+    "not_traded": "No recent price was found for that ticker.",
+    "other_share_class": "That company is covered under another of its share classes.",
+    "fetch_failed": "The company's data could not be fetched. Try again shortly.",
+    "stale_data": "The stored data is not current enough. Refresh the data and try again.",
+    "busy": "The data is being updated. Try again when that finishes.",
+}
 _FAILED = "The report could not be produced."
 # Memory bound: final jobs are evicted after this TTL and beyond this many jobs.
 DEFAULT_TTL = timedelta(hours=24)
@@ -373,6 +382,6 @@ class JobService:
             job.record = _matching(job, task.record)
             await self._save(job)
         elif job.status == "rejected":
-            job.message = _NOT_COVERED
+            job.message = _REFUSALS.get(task.reason or "", _NOT_COVERED)
         elif job.status == "failed":
             job.message = _FAILED

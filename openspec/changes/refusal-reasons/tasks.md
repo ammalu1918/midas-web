@@ -1,0 +1,1 @@
+- [x] 1.1 Read the reason code and map it to a message, with tests

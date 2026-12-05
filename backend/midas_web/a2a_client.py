@@ -42,6 +42,16 @@ class AgentTask:
     orders: list[dict[str, Any]] | None = None
     # Every name the run considered, as data; None when absent or unusable.
     record: dict[str, Any] | None = None
+    # Why a task was refused, as the agent's code; None when it gave none.
+    reason: str | None = None
+
+
+def _reason_of(parts: Any) -> str | None:
+    for part in parts if isinstance(parts, list) else []:
+        data = part.get("data") if isinstance(part, dict) else None
+        if isinstance(data, dict) and isinstance(data.get("reason"), str):
+            return str(data["reason"])
+    return None
 
 
 def _text_of(parts: Any) -> str | None:
@@ -94,9 +104,11 @@ class A2AClient:
             raise AgentUnavailable
         state = str(status["state"])
         message = None
+        reason = None
         status_message = status.get("message")
         if isinstance(status_message, dict):
             message = _text_of(status_message.get("parts"))
+            reason = _reason_of(status_message.get("parts"))
         markdown = None
         orders = None
         record = None
@@ -106,7 +118,7 @@ class A2AClient:
                 raise AgentUnavailable
             orders = _orders(result.get("artifacts"))
             record = _record(result.get("artifacts"))
-        return AgentTask(state, markdown, message, orders, record)
+        return AgentTask(state, markdown, message, orders, record, reason)
 
     async def _send(self, data: dict[str, Any]) -> dict[str, Any]:
         message = {

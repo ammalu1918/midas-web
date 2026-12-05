@@ -7,14 +7,17 @@ from typing import Any
 
 import httpx
 import pytest
+from conftest import database_url, make_store
 from fastapi.testclient import TestClient
+from legacy_sqlite import SCRIPTS
 from midas_web.a2a_client import A2AClient, AgentTask
 from midas_web.config import Settings
 from midas_web.decisions import changes, ranked
+from midas_web.import_sqlite import copy
 from midas_web.jobs import JobService
 from midas_web.main import create_app
 from midas_web.record import MAX_NAMES, parse_record
-from midas_web.store import _MIGRATIONS, SCHEMA_VERSION, ReportStore
+from midas_web.store import ReportStore
 from test_auth import ENV, FakeVerifier
 from test_history import NOW, saved
 from test_jobs import ALICE, BOB, FakeClient
@@ -138,20 +141,20 @@ async def test_a_malformed_record_leaves_the_report_usable() -> None:
 
 async def test_record_is_saved_and_survives_a_restart(tmp_path: Path) -> None:
     client = FakeClient()
-    svc = JobService(client, clock=lambda: NOW, store=ReportStore(tmp_path / "r.db"))
+    svc = JobService(client, clock=lambda: NOW, store=make_store(tmp_path / "r.db"))
     job = await svc.start_weekly(ALICE)
     client.tasks["w-1"] = AgentTask("completed", "# W", None, record=parsed(name("AAA")))
     await svc.poll_unfinished()
-    stored = ReportStore(tmp_path / "r.db").get_visible(job.id, BOB)
+    stored = make_store(tmp_path / "r.db").get_visible(job.id, BOB)
     assert stored is not None and stored.record == parsed(name("AAA"))
-    again = JobService(client, clock=lambda: NOW, store=ReportStore(tmp_path / "r.db"))
+    again = JobService(client, clock=lambda: NOW, store=make_store(tmp_path / "r.db"))
     assert (await again.start_weekly(BOB)).record == stored.record
 
 
 def test_an_older_database_gains_the_column(tmp_path: Path) -> None:
     path = tmp_path / "r.db"
     with sqlite3.connect(path) as db:
-        for script in _MIGRATIONS[:4]:
+        for script in SCRIPTS[:4]:
             db.executescript(script)
         db.execute(
             "INSERT INTO reports (id, kind, owner, as_of, created_at, completed_at, markdown,"
@@ -159,10 +162,9 @@ def test_an_older_database_gains_the_column(tmp_path: Path) -> None:
             (ALICE, NOW.isoformat(), NOW.isoformat()),
         )
         db.execute("PRAGMA user_version = 4")
-    found = ReportStore(path).get_visible("old", ALICE)
+    copy(path, database_url(), [])
+    found = make_store("default").get_visible("old", ALICE)
     assert found is not None and found.record is None and found.markdown == "# old"
-    with sqlite3.connect(path) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
 
 
 def test_ranked_by_score_with_skipped_last() -> None:
@@ -210,7 +212,7 @@ def test_a_ticker_listed_twice_makes_the_record_unusable(
 )
 async def test_a_weekly_record_for_another_run_is_not_kept(tmp_path: Path, other: Any) -> None:
     client = FakeClient()
-    svc = JobService(client, clock=lambda: NOW, store=ReportStore(tmp_path / "r.db"))
+    svc = JobService(client, clock=lambda: NOW, store=make_store(tmp_path / "r.db"))
     job = await svc.start_weekly(ALICE)
     client.tasks["w-1"] = AgentTask("completed", "# W", None, parsed(name("AAA"), **other))
     await svc.poll_unfinished()
@@ -236,7 +238,7 @@ def test_every_ranked_ticker_has_a_stock_page(tmp_path: Path, symbol: str) -> No
 
 
 def app(path: Path) -> tuple[TestClient, FakeVerifier, ReportStore]:
-    store = ReportStore(path)
+    store = make_store(path)
     service = JobService(FakeClient(), clock=lambda: NOW, store=store)
     verifier = FakeVerifier()
     built = create_app(Settings.from_env(ENV), verifier=verifier, job_service=service)

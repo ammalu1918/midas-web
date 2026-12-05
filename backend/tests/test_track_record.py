@@ -7,12 +7,12 @@ from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
+from conftest import make_store
 from fastapi.testclient import TestClient
 from midas_web.config import Settings
 from midas_web.jobs import JobService
 from midas_web.main import create_app
 from midas_web.prices import RATE_LIMIT_PAUSE, REFUSED_PAUSE, PriceService
-from midas_web.store import ReportStore
 from test_auth import ENV, FakeVerifier
 from test_history import saved
 from test_jobs import FakeClient
@@ -60,7 +60,7 @@ class App:
     def __init__(self, tmp_path: Path, key: bool = True) -> None:
         self.now = NOW
         self.polygon = Polygon()
-        self.store = ReportStore(tmp_path / "r.db")
+        self.store = make_store(tmp_path / "r.db")
         http = httpx.AsyncClient(transport=httpx.MockTransport(self.polygon))
         prices = PriceService(KEY, self.store, http, clock=lambda: self.now) if key else None
         verifier = FakeVerifier()

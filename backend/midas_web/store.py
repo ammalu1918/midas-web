@@ -1,65 +1,107 @@
-"""SQLite storage for saved reports, watchlists and cached prices (ADR 0002).
-
-The file holds users' emails and symbols, so it is created readable by its owner only.
-"""
+"""PostgreSQL storage for the allow list, saved reports, watchlists and cached prices (ADR 0003)."""
 
 import json
+import logging
 import os
-import sqlite3
+import socket
+import threading
 from collections.abc import Iterator
-from contextlib import closing, contextmanager
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
-from pathlib import Path
 from typing import Any
+
+import psycopg
+from psycopg.rows import DictRow, dict_row
+from psycopg_pool import ConnectionPool, PoolTimeout
+
+log = logging.getLogger(__name__)
 
 # One script per schema version, applied in order. Never edit a released one: append.
 _MIGRATIONS = (
     """
+CREATE TABLE allowed_users (
+    email    text PRIMARY KEY CHECK (email = lower(email)),
+    added_at timestamptz NOT NULL DEFAULT now()
+);
 CREATE TABLE reports (
-    id           TEXT PRIMARY KEY,
-    kind         TEXT NOT NULL CHECK (kind IN ('weekly', 'ticker')),
-    owner        TEXT NOT NULL,
-    symbol       TEXT,
-    as_of        TEXT,
-    created_at   TEXT NOT NULL,
-    completed_at TEXT NOT NULL,
-    markdown     TEXT NOT NULL,
-    orders       TEXT
+    id           text PRIMARY KEY,
+    kind         text NOT NULL CHECK (kind IN ('weekly', 'ticker')),
+    owner        text NOT NULL,
+    symbol       text,
+    as_of        date,
+    created_at   timestamptz NOT NULL,
+    completed_at timestamptz NOT NULL,
+    markdown     text NOT NULL,
+    orders       text,
+    shortlist    integer,
+    team         boolean,
+    record       text
 );
 CREATE INDEX reports_completed ON reports (completed_at DESC);
-""",
-    """
 CREATE TABLE watchlist (
-    owner    TEXT NOT NULL,
-    symbol   TEXT NOT NULL,
-    added_at TEXT NOT NULL,
+    owner    text NOT NULL,
+    symbol   text NOT NULL,
+    added_at timestamptz NOT NULL,
     PRIMARY KEY (owner, symbol)
 );
-""",
-    # Weekly reports saved before settings existed were all default runs.
-    """
-ALTER TABLE reports ADD COLUMN shortlist INTEGER;
-ALTER TABLE reports ADD COLUMN team INTEGER;
-UPDATE reports SET shortlist = 10, team = 0 WHERE kind = 'weekly';
-""",
-    """
 CREATE TABLE price_series (
-    symbol     TEXT PRIMARY KEY,
-    start      TEXT NOT NULL,
-    end        TEXT NOT NULL,
-    fetched_at TEXT NOT NULL,
-    closes     TEXT NOT NULL
+    symbol     text PRIMARY KEY,
+    start_date date NOT NULL,
+    end_date   date NOT NULL,
+    fetched_at timestamptz NOT NULL,
+    closes     text NOT NULL
 );
 """,
-    "ALTER TABLE reports ADD COLUMN record TEXT;",
 )
 SCHEMA_VERSION = len(_MIGRATIONS)
-_VISIBLE = "(kind = 'weekly' OR owner = ?)"
+_VISIBLE = "(kind = 'weekly' OR owner = %s)"
+_SCHEMA_LOCK = 7_260_001  # advisory lock held while the schema is checked or changed
+CONNECT_SECONDS = 5
+# How long a request waits for a connection before the database counts as unavailable.
+WAIT_SECONDS = 3.0
+POOL_SIZE = 5
+# A server that stops answering is cut off after this long, so no request hangs on it.
+QUERY_SECONDS = 10.0
 
 
 class StoreError(Exception):
     """The database cannot be used."""
+
+
+class StoreUnavailable(StoreError):
+    """The database cannot be reached just now."""
+
+
+@contextmanager
+def _deadline(db: psycopg.Connection[Any]) -> Iterator[None]:
+    """Cut the connection if the work inside takes too long. libpq has no limit of its own on
+    waiting for an answer, and a frozen server or dead network would otherwise hold the caller."""
+    descriptor = os.dup(db.fileno())
+
+    def sever() -> None:
+        with socket.socket(fileno=os.dup(descriptor)) as line:
+            line.shutdown(socket.SHUT_RDWR)
+
+    timer = threading.Timer(QUERY_SECONDS, sever)
+    timer.daemon = True
+    timer.start()
+    try:
+        yield
+    finally:
+        timer.cancel()
+        timer.join()  # it must not use the descriptor after this closes it
+        os.close(descriptor)
+
+
+def _answers(db: psycopg.Connection[Any]) -> None:
+    """Pool check: a connection that no longer answers is replaced."""
+    with _deadline(db):
+        ConnectionPool.check_connection(db)
+
+
+def normalise_email(email: str) -> str:
+    return email.strip().lower()
 
 
 @dataclass(frozen=True)
@@ -93,58 +135,111 @@ class PriceSeries:
 
 
 class ReportStore:
-    """One short-lived connection per operation, so any thread may call it."""
+    """Connections come from a small pool, so any thread may call it.
 
-    def __init__(self, path: Path) -> None:
-        self.path = path
-        self._ready = False
+    Errors raised here never carry the connection string, which holds the password."""
+
+    def __init__(self, url: str) -> None:
+        self._url = url
+        self._pool: ConnectionPool[psycopg.Connection[DictRow]] | None = None
+        self._lock = threading.Lock()
 
     def open(self) -> None:
-        """Create or check the schema. Safe to call again."""
-        if self._ready:
-            return
-        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        os.close(os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600))
-        with closing(sqlite3.connect(self.path)) as db:
-            version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version > SCHEMA_VERSION:
-                raise StoreError(
-                    f"Database schema {version} is newer than this version supports"
-                )
-            for number, script in enumerate(_MIGRATIONS[version:], start=version + 1):
-                db.executescript(f"BEGIN;{script}PRAGMA user_version = {number};COMMIT;")
-        self._ready = True
+        """Create or check the schema and start the pool. Safe to call again."""
+        with self._lock:
+            if self._pool is not None:
+                return
+            self._migrate()
+            pool: ConnectionPool[psycopg.Connection[DictRow]] = ConnectionPool(
+                self._url,
+                connection_class=psycopg.Connection[DictRow],
+                kwargs={"row_factory": dict_row, "connect_timeout": CONNECT_SECONDS},
+                configure=_use_utc,
+                check=_answers,
+                min_size=1,
+                max_size=POOL_SIZE,
+                timeout=WAIT_SECONDS,
+                open=False,
+            )
+            pool.open()
+            self._pool = pool
+
+    def _migrate(self) -> None:
+        try:
+            with psycopg.connect(self._url, connect_timeout=CONNECT_SECONDS) as db, _deadline(db):
+                db.execute("SELECT pg_advisory_xact_lock(%s)", (_SCHEMA_LOCK,))
+                db.execute("CREATE TABLE IF NOT EXISTS schema_version (version integer PRIMARY KEY)")
+                row = db.execute("SELECT coalesce(max(version), 0) FROM schema_version").fetchone()
+                version = 0 if row is None else int(row[0])
+                if version > SCHEMA_VERSION:
+                    raise StoreError(
+                        f"Database schema {version} is newer than this version supports"
+                    )
+                for number, script in enumerate(_MIGRATIONS[version:], start=version + 1):
+                    db.execute(script)
+                    db.execute("INSERT INTO schema_version VALUES (%s)", (number,))
+                db.commit()
+        except psycopg.OperationalError:
+            raise StoreUnavailable(
+                "Cannot reach the database: check that PostgreSQL is running and that"
+                " MIDAS_WEB_DATABASE_URL is right"
+            ) from None
+        except psycopg.Error as exc:
+            raise StoreError(f"The database cannot be used ({type(exc).__name__})") from None
+
+    def close(self) -> None:
+        with self._lock:
+            if self._pool is not None:
+                self._pool.close()
+                self._pool = None
 
     @contextmanager
-    def _db(self) -> Iterator[sqlite3.Connection]:
+    def _db(self) -> Iterator[psycopg.Connection[DictRow]]:
+        """One transaction: committed on success, rolled back on error."""
         self.open()
-        with closing(sqlite3.connect(self.path)) as db:
-            db.row_factory = sqlite3.Row
-            with db:
+        assert self._pool is not None
+        try:
+            with self._pool.connection() as db, _deadline(db):
                 yield db
+                db.commit()  # inside the time limit
+        except (psycopg.OperationalError, PoolTimeout) as exc:
+            raise StoreUnavailable("The database is unavailable") from exc
+
+    def is_allowed(self, email: str) -> bool:
+        if "\x00" in email:
+            return False
+        with self._db() as db:
+            row = db.execute(
+                "SELECT 1 FROM allowed_users WHERE email = %s", (normalise_email(email),)
+            ).fetchone()
+        return row is not None
+
+    def allow(self, email: str) -> bool:
+        """Add a person. False if they were already allowed."""
+        with self._db() as db:
+            done = db.execute(
+                "INSERT INTO allowed_users (email) VALUES (%s) ON CONFLICT DO NOTHING",
+                (normalise_email(email),),
+            )
+            return done.rowcount == 1
+
+    def disallow(self, email: str) -> bool:
+        """Remove a person. False if they were not allowed."""
+        with self._db() as db:
+            done = db.execute(
+                "DELETE FROM allowed_users WHERE email = %s", (normalise_email(email),)
+            )
+            return done.rowcount == 1
+
+    def allowed(self) -> list[str]:
+        with self._db() as db:
+            rows = db.execute("SELECT email FROM allowed_users ORDER BY email").fetchall()
+        return [str(row["email"]) for row in rows]
 
     def save(self, report: SavedReport) -> None:
         """Insert once; saving the same id again changes nothing."""
         with self._db() as db:
-            db.execute(
-                "INSERT OR IGNORE INTO reports (id, kind, owner, symbol, as_of, created_at,"
-                " completed_at, markdown, orders, shortlist, team, record)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    report.id,
-                    report.kind,
-                    report.owner,
-                    report.symbol,
-                    report.as_of.isoformat() if report.as_of else None,
-                    report.created_at.isoformat(),
-                    report.completed_at.isoformat(),
-                    report.markdown,
-                    None if report.orders is None else json.dumps(report.orders),
-                    report.shortlist,
-                    report.team,
-                    None if report.record is None else json.dumps(report.record),
-                ),
-            )
+            insert_report(db, report)
 
     def list_visible(self, user: str) -> list[SavedReport]:
         """Weekly reports and the user's own ticker reports, newest first."""
@@ -156,9 +251,11 @@ class ReportStore:
         return [_report(row) for row in rows]
 
     def get_visible(self, report_id: str, user: str) -> SavedReport | None:
+        if "\x00" in report_id:  # PostgreSQL cannot compare it, and no id holds one
+            return None
         with self._db() as db:
             row = db.execute(
-                f"SELECT * FROM reports WHERE id = ? AND {_VISIBLE}", (report_id, user)
+                f"SELECT * FROM reports WHERE id = %s AND {_VISIBLE}", (report_id, user)
             ).fetchone()
         return None if row is None else _report(row)
 
@@ -166,9 +263,9 @@ class ReportStore:
         """The first saved weekly report for the week and settings."""
         with self._db() as db:
             row = db.execute(
-                "SELECT * FROM reports WHERE kind = 'weekly' AND as_of = ? AND shortlist = ?"
-                " AND team = ? ORDER BY completed_at, id LIMIT 1",
-                (week.isoformat(), shortlist, team),
+                "SELECT * FROM reports WHERE kind = 'weekly' AND as_of = %s AND shortlist = %s"
+                " AND team = %s ORDER BY completed_at, id LIMIT 1",
+                (week, shortlist, team),
             ).fetchone()
         return None if row is None else _report(row)
 
@@ -176,16 +273,18 @@ class ReportStore:
         """The first saved report of the latest week before this one with the same settings."""
         with self._db() as db:
             row = db.execute(
-                "SELECT * FROM reports WHERE kind = 'weekly' AND as_of < ? AND shortlist = ?"
-                " AND team = ? ORDER BY as_of DESC, completed_at, id LIMIT 1",
-                (week.isoformat(), shortlist, team),
+                "SELECT * FROM reports WHERE kind = 'weekly' AND as_of < %s AND shortlist = %s"
+                " AND team = %s ORDER BY as_of DESC, completed_at, id LIMIT 1",
+                (week, shortlist, team),
             ).fetchone()
         return None if row is None else _report(row)
 
     def delete_own_ticker(self, report_id: str, user: str) -> None:
+        if "\x00" in report_id:
+            return
         with self._db() as db:
             db.execute(
-                "DELETE FROM reports WHERE id = ? AND kind = 'ticker' AND owner = ?",
+                "DELETE FROM reports WHERE id = %s AND kind = 'ticker' AND owner = %s",
                 (report_id, user),
             )
 
@@ -193,77 +292,113 @@ class ReportStore:
         """The owner's symbols in the order added, each with their latest ticker report."""
         with self._db() as db:
             symbols = db.execute(
-                "SELECT symbol FROM watchlist WHERE owner = ? ORDER BY added_at, symbol", (owner,)
+                "SELECT symbol FROM watchlist WHERE owner = %s ORDER BY added_at, symbol", (owner,)
             ).fetchall()
             found = []
-            for (symbol,) in symbols:
+            for entry in symbols:
                 row = db.execute(
-                    "SELECT * FROM reports WHERE kind = 'ticker' AND owner = ? AND symbol = ?"
+                    "SELECT * FROM reports WHERE kind = 'ticker' AND owner = %s AND symbol = %s"
                     " ORDER BY completed_at DESC LIMIT 1",
-                    (owner, symbol),
+                    (owner, entry["symbol"]),
                 ).fetchone()
-                found.append((str(symbol), None if row is None else _report(row)))
+                found.append((str(entry["symbol"]), None if row is None else _report(row)))
         return found
 
     def watch(self, owner: str, symbol: str, added_at: datetime, limit: int) -> bool:
         """Add a symbol. False if the list is full and does not already hold it."""
         with self._db() as db:
-            # One statement, so concurrent requests cannot pass the limit together.
+            # One change to an owner's list at a time, or two could both pass the limit.
+            db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (owner,))
             db.execute(
-                "INSERT OR IGNORE INTO watchlist SELECT ?, ?, ?"
-                " WHERE (SELECT COUNT(*) FROM watchlist WHERE owner = ?) < ?",
-                (owner, symbol, added_at.isoformat(), owner, limit),
+                "INSERT INTO watchlist (owner, symbol, added_at)"
+                " SELECT %s::text, %s::text, %s::timestamptz"
+                " WHERE (SELECT count(*) FROM watchlist WHERE owner = %s) < %s"
+                " ON CONFLICT DO NOTHING",
+                (owner, symbol, added_at, owner, limit),
             )
             held = db.execute(
-                "SELECT 1 FROM watchlist WHERE owner = ? AND symbol = ?", (owner, symbol)
+                "SELECT 1 FROM watchlist WHERE owner = %s AND symbol = %s", (owner, symbol)
             ).fetchone()
         return held is not None
 
     def unwatch(self, owner: str, symbol: str) -> None:
+        if "\x00" in symbol:
+            return
         with self._db() as db:
-            db.execute("DELETE FROM watchlist WHERE owner = ? AND symbol = ?", (owner, symbol))
+            db.execute("DELETE FROM watchlist WHERE owner = %s AND symbol = %s", (owner, symbol))
 
     def price_series(self, symbol: str) -> PriceSeries | None:
+        if "\x00" in symbol:
+            return None
         with self._db() as db:
-            row = db.execute("SELECT * FROM price_series WHERE symbol = ?", (symbol,)).fetchone()
+            row = db.execute("SELECT * FROM price_series WHERE symbol = %s", (symbol,)).fetchone()
         if row is None:
             return None
         return PriceSeries(
             symbol=row["symbol"],
-            start=date.fromisoformat(row["start"]),
-            end=date.fromisoformat(row["end"]),
-            fetched_at=datetime.fromisoformat(row["fetched_at"]),
+            start=row["start_date"],
+            end=row["end_date"],
+            fetched_at=row["fetched_at"],
             closes={date.fromisoformat(d): c for d, c in json.loads(row["closes"]).items()},
         )
 
     def save_price_series(self, series: PriceSeries) -> None:
         """Replaces the symbol's whole series: closes from different fetches are never mixed."""
-        closes = {d.isoformat(): c for d, c in series.closes.items()}
         with self._db() as db:
-            db.execute(
-                "INSERT OR REPLACE INTO price_series VALUES (?, ?, ?, ?, ?)",
-                (
-                    series.symbol,
-                    series.start.isoformat(),
-                    series.end.isoformat(),
-                    series.fetched_at.isoformat(),
-                    json.dumps(closes),
-                ),
-            )
+            insert_price_series(db, series)
 
 
-def _report(row: sqlite3.Row) -> SavedReport:
+def _use_utc(db: psycopg.Connection[DictRow]) -> None:
+    db.execute("SET TIME ZONE 'UTC'")
+    db.commit()
+
+
+def insert_report(db: psycopg.Connection[Any], report: SavedReport) -> None:
+    db.execute(
+        "INSERT INTO reports (id, kind, owner, symbol, as_of, created_at, completed_at,"
+        " markdown, orders, shortlist, team, record)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+        " ON CONFLICT (id) DO NOTHING",
+        (
+            report.id,
+            report.kind,
+            report.owner,
+            report.symbol,
+            report.as_of,
+            report.created_at,
+            report.completed_at,
+            report.markdown.replace("\x00", ""),  # PostgreSQL text cannot hold NUL
+            None if report.orders is None else json.dumps(report.orders),
+            report.shortlist,
+            report.team,
+            None if report.record is None else json.dumps(report.record),
+        ),
+    )
+
+
+def insert_price_series(db: psycopg.Connection[Any], series: PriceSeries) -> None:
+    closes = {d.isoformat(): c for d, c in series.closes.items()}
+    db.execute(
+        "INSERT INTO price_series (symbol, start_date, end_date, fetched_at, closes)"
+        " VALUES (%s, %s, %s, %s, %s) ON CONFLICT (symbol) DO UPDATE SET"
+        " start_date = excluded.start_date, end_date = excluded.end_date,"
+        " fetched_at = excluded.fetched_at, closes = excluded.closes",
+        (series.symbol, series.start, series.end, series.fetched_at, json.dumps(closes)),
+    )
+
+
+def _report(row: DictRow) -> SavedReport:
     return SavedReport(
         id=row["id"],
         kind=row["kind"],
         owner=row["owner"],
         symbol=row["symbol"],
-        as_of=date.fromisoformat(row["as_of"]) if row["as_of"] else None,
-        created_at=datetime.fromisoformat(row["created_at"]),
-        completed_at=datetime.fromisoformat(row["completed_at"]),
+        as_of=row["as_of"],
+        created_at=row["created_at"],
+        completed_at=row["completed_at"],
         markdown=row["markdown"],
         orders=None if row["orders"] is None else json.loads(row["orders"]),
         shortlist=row["shortlist"],
-        team=None if row["team"] is None else bool(row["team"]),
+        team=row["team"],
         record=None if row["record"] is None else json.loads(row["record"]),
     )

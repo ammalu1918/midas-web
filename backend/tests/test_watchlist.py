@@ -4,11 +4,14 @@ import sqlite3
 from datetime import timedelta
 from pathlib import Path
 
+from conftest import database_url, make_store
 from fastapi.testclient import TestClient
+from legacy_sqlite import SCRIPTS
 from midas_web.config import Settings
+from midas_web.import_sqlite import copy
 from midas_web.jobs import JobService
 from midas_web.main import create_app
-from midas_web.store import _MIGRATIONS, SCHEMA_VERSION, ReportStore
+from midas_web.store import ReportStore
 from midas_web.watchlist import MAX_SYMBOLS
 from test_auth import ENV, FakeVerifier
 from test_history import NOW, saved
@@ -20,12 +23,11 @@ BOB = "b@x.com"
 
 
 def api(tmp_path: Path) -> tuple[TestClient, FakeVerifier, ReportStore, FakeClient]:
-    store = ReportStore(tmp_path / "r.db")
+    store = make_store(tmp_path / "r.db")
     agent = FakeClient()
     verifier = FakeVerifier()
-    env = {**ENV, "MIDAS_WEB_ALLOWED_EMAILS": f"{ALICE},{BOB}"}
     app = create_app(
-        Settings.from_env(env), verifier=verifier, job_service=JobService(agent, store=store)
+        Settings.from_env(ENV), verifier=verifier, job_service=JobService(agent, store=store)
     )
     return TestClient(app, follow_redirects=False), verifier, store, agent
 
@@ -98,14 +100,13 @@ def test_lists_are_private_and_show_only_own_latest_report(tmp_path: Path) -> No
 def test_database_from_the_first_version_is_upgraded_without_losing_reports(tmp_path: Path) -> None:
     path = tmp_path / "r.db"
     with sqlite3.connect(path) as db:  # exactly what version 1 created
-        db.executescript(_MIGRATIONS[0] + "PRAGMA user_version = 1;")
+        db.executescript(SCRIPTS[0] + "PRAGMA user_version = 1;")
         db.execute(
             "INSERT INTO reports VALUES ('w1', 'weekly', ?, NULL, '2026-11-30', ?, ?, '# w', NULL)",
             (ALICE, NOW.isoformat(), NOW.isoformat()),
         )
-    upgraded = ReportStore(path)
+    copy(path, database_url(), [])
+    upgraded = make_store("default")
     assert upgraded.watch(ALICE, "AAPL", NOW, MAX_SYMBOLS)
     old = upgraded.get_visible("w1", ALICE)
     assert old is not None and (old.shortlist, old.team) == (10, False)
-    with sqlite3.connect(path) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION

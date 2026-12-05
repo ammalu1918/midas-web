@@ -5,9 +5,9 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+from conftest import make_store
 from midas_web.a2a_client import AgentTask
 from midas_web.jobs import JobService, TooManyJobs
-from midas_web.store import ReportStore
 from test_jobs import ALICE, BOB, FakeClient, make
 from test_reports_api import HEADERS, signed_in
 
@@ -91,7 +91,7 @@ async def test_a_failed_submit_does_not_hold_the_limit() -> None:
 
 async def test_saved_report_keeps_its_settings(tmp_path: Path) -> None:
     client = FakeClient()
-    store = ReportStore(tmp_path / "r.db")
+    store = make_store(tmp_path / "r.db")
     svc = JobService(client, store=store)
     job = await svc.start_weekly(ALICE, 7, True)
     client.tasks["w-1"] = AgentTask("completed", "# R", None)

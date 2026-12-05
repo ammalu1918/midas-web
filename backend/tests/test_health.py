@@ -7,7 +7,7 @@ ENV = {
     "GOOGLE_CLIENT_ID": "cid",
     "GOOGLE_CLIENT_SECRET": "csecret",
     "MIDAS_WEB_SESSION_SECRET": "s" * 32,
-    "MIDAS_WEB_ALLOWED_EMAILS": "A@x.com, b@x.com",
+    "MIDAS_WEB_DATABASE_URL": "set per test by conftest",
     "MIDAS_WEB_BASE_URL": "http://localhost:8000",
 }
 
@@ -21,7 +21,8 @@ def test_health_is_open() -> None:
 
 def test_settings_defaults_and_normalisation() -> None:
     s = Settings.from_env(ENV)
-    assert s.allowed_emails == frozenset({"a@x.com", "b@x.com"})
+    assert s.database_url == ENV["MIDAS_WEB_DATABASE_URL"]
+    assert s.database_url not in repr(s)  # it holds the password
     assert s.a2a_url == "http://127.0.0.1:9999/"
     assert s.a2a_token is None
 
@@ -61,7 +62,7 @@ def test_direct_settings_with_short_secret_rejected() -> None:
             google_client_id="cid",
             google_client_secret="csecret",
             session_secret="s" * 31,
-            allowed_emails=frozenset({"a@x.com"}),
+            database_url="postgresql://localhost/x",
             base_url="http://localhost:8000",
         )
     assert "MIDAS_WEB_SESSION_SECRET" in str(exc.value)

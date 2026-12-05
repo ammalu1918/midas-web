@@ -6,9 +6,10 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from midas_web.config import Settings
+from midas_web.store import ReportStore, StoreUnavailable
 
 log = logging.getLogger(__name__)
 
@@ -38,10 +39,13 @@ def api_error(status: int, code: str, message: str) -> HTTPException:
 
 
 def require_user(request: Request) -> str:
-    """Return the signed-in (allow-listed) email or raise 401."""
-    settings: Settings = request.app.state.settings
+    """Return the signed-in (allow-listed) email or raise 401.
+
+    The list is read on every request, so removing a person takes effect at once. If it cannot be
+    read, nobody is authorised: the request fails with 503."""
+    users: ReportStore = request.app.state.users
     email = request.session.get(EMAIL_KEY)
-    if not isinstance(email, str) or email not in settings.allowed_emails:
+    if not isinstance(email, str) or not users.is_allowed(email):
         raise api_error(401, "UNAUTHENTICATED", "Sign in required.")
     return email
 
@@ -64,9 +68,11 @@ async def _http_exception(request: Request, exc: Exception) -> JSONResponse:
     if exc.status_code == 404 and request.url.path.startswith("/api/"):
         # Unknown /api/* paths must not reveal routing to unauthenticated callers.
         try:
-            require_user(request)
+            await run_in_threadpool(require_user, request)
         except HTTPException as denied:
             exc = denied
+        except StoreUnavailable as down:
+            return await _unavailable(request, down)
     detail = exc.detail
     if isinstance(detail, dict) and "code" in detail and "message" in detail:
         body = error_body(str(detail["code"]), str(detail["message"]), detail.get("details"))
@@ -74,6 +80,15 @@ async def _http_exception(request: Request, exc: Exception) -> JSONResponse:
         code = _DEFAULT_CODES.get(exc.status_code, "ERROR")
         body = error_body(code, str(detail))
     return JSONResponse(body, status_code=exc.status_code, headers=exc.headers)
+
+
+async def _unavailable(request: Request, exc: Exception) -> JSONResponse:
+    # The path only: no email, and nothing from the database error.
+    log.error("Database unavailable on %s %s", request.method, request.url.path)
+    return JSONResponse(
+        error_body("UNAVAILABLE", "The database is unavailable. Try again shortly."),
+        status_code=503,
+    )
 
 
 async def _validation_error(_: Request, exc: Exception) -> JSONResponse:
@@ -95,5 +110,6 @@ async def _unexpected(request: Request, exc: Exception) -> JSONResponse:
 
 def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(StarletteHTTPException, _http_exception)
+    app.add_exception_handler(StoreUnavailable, _unavailable)
     app.add_exception_handler(RequestValidationError, _validation_error)
     app.add_exception_handler(Exception, _unexpected)

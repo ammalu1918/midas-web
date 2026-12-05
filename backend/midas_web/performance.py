@@ -33,7 +33,11 @@ def first_default_reports(reports: Sequence[SavedReport]) -> list[SavedReport]:
     """Each week's earliest saved default-settings report, newest week first."""
     weeks: dict[date, SavedReport] = {}
     for report in sorted(reports, key=lambda r: (r.completed_at, r.id)):
-        default = report.shortlist == DEFAULT_SHORTLIST and report.team is False
+        default = (
+            report.shortlist == DEFAULT_SHORTLIST
+            and report.team is False
+            and report.mode == "balanced"
+        )
         if report.kind == "weekly" and default and report.as_of is not None:
             weeks.setdefault(report.as_of, report)
     return [weeks[week] for week in sorted(weeks, reverse=True)]

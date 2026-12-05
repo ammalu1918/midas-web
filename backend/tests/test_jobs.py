@@ -14,6 +14,7 @@ class FakeClient:
         self.weekly: list[tuple[date, int]] = []
         self.tickers: list[str] = []
         self.settings: list[tuple[int, bool, bool]] = []
+        self.modes: list[str] = []
         self.tasks: dict[str, AgentTask] = {}
         self.down = False
         self.get_calls = 0
@@ -27,10 +28,12 @@ class FakeClient:
         return task_id
 
     async def submit_top_picks(
-        self, as_of: date, shortlist: int, team: bool = False, record_orders: bool = True
+        self, as_of: date, shortlist: int, team: bool = False, record_orders: bool = True,
+        mode: str = "balanced",
     ) -> str:
         self.weekly.append((as_of, shortlist))
         self.settings.append((shortlist, team, record_orders))
+        self.modes.append(mode)
         return await self._next("w", len(self.weekly))
 
     async def submit_ticker(self, symbol: str) -> str:
@@ -263,12 +266,13 @@ class GatedClient(FakeClient):
         self.block_weekly = False
 
     async def submit_top_picks(
-        self, as_of: date, shortlist: int, team: bool = False, record_orders: bool = True
+        self, as_of: date, shortlist: int, team: bool = False, record_orders: bool = True,
+        mode: str = "balanced",
     ) -> str:
         if self.block_weekly:
             self.submit_started.set()
             await self.submit_gate.wait()
-        return await super().submit_top_picks(as_of, shortlist, team, record_orders)
+        return await super().submit_top_picks(as_of, shortlist, team, record_orders, mode)
 
     async def submit_ticker(self, symbol: str) -> str:
         if symbol in self.block_symbols:

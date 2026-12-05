@@ -75,7 +75,7 @@ def comparison(store: ReportStore, report: SavedReport) -> dict[str, Any] | None
         return None
     if report.as_of is None or report.shortlist is None or report.team is None:
         return None
-    previous = store.previous_weekly(report.as_of, report.shortlist, report.team)
+    previous = store.previous_weekly(report.as_of, report.shortlist, report.team, report.mode)
     if previous is None:
         return {"status": "no_earlier_week"}
     if previous.record is None:
@@ -110,6 +110,7 @@ def history(reports: list[SavedReport], symbol: str) -> dict[str, Any]:
             "completed_at": report.completed_at.isoformat(),
             "shortlist": report.shortlist,
             "team": record["team"],
+            "mode": report.mode,
             "status": name["status"],
             "skip_reason": name["skip_reason"],
             "action": name["action"],
@@ -122,7 +123,7 @@ def history(reports: list[SavedReport], symbol: str) -> dict[str, Any]:
     ]
     latest = next(
         (
-            {"as_of": record["as_of"], "report_id": report.id, "name": name}
+            {"as_of": record["as_of"], "report_id": report.id, "mode": report.mode, "name": name}
             for report, record, name in found
             if name["status"] == "researched"
         ),
@@ -153,6 +154,7 @@ def build_router() -> APIRouter:
             "as_of": report.record["as_of"],
             # A screened run has a shortlist size; a report on named tickers has none.
             "weekly": report.record["shortlist"] is not None,
+            "mode": report.mode,
             "names": ranked(report.record["names"]),
             "excluded": report.record.get("excluded", []),
             "changes": comparison(store, report),

@@ -16,6 +16,7 @@ log = logging.getLogger(__name__)
 
 DEFAULT_SHORTLIST = 10
 MAX_SHORTLIST = 20
+BALANCED, MOMENTUM = "balanced", "momentum"
 MAX_TICKER_LENGTH = 8
 TICKER_PATTERN = re.compile(r"^(?=.{1,8}$)[A-Za-z]+(\.[A-Za-z]+)?$", re.ASCII)
 FINAL = frozenset({"completed", "rejected", "failed", "canceled"})
@@ -50,7 +51,8 @@ class TooManyJobs(Exception):
 
 class AgentClient(Protocol):
     async def submit_top_picks(
-        self, as_of: date, shortlist: int, team: bool = False, record_orders: bool = True
+        self, as_of: date, shortlist: int, team: bool = False, record_orders: bool = True,
+        mode: str = BALANCED,
     ) -> str: ...
 
     async def submit_ticker(self, symbol: str) -> str: ...
@@ -71,6 +73,7 @@ class Job:
     # Weekly settings; None for ticker jobs.
     shortlist: int | None = None
     team: bool | None = None
+    mode: str = BALANCED
     orders: list[dict[str, Any]] | None = None
     record: dict[str, Any] | None = None
     saved: bool = False
@@ -99,8 +102,8 @@ def _matching(job: Job, record: dict[str, Any] | None) -> dict[str, Any] | None:
     """A weekly record must describe the run that was asked for, or it would mislead."""
     if record is None or job.kind != "weekly" or job.as_of is None:
         return record
-    asked = (job.as_of.isoformat(), job.shortlist, job.team)
-    got = (record["as_of"], record["shortlist"], record["team"])
+    asked = (job.as_of.isoformat(), job.shortlist, job.team, job.mode)
+    got = (record["as_of"], record["shortlist"], record["team"], record.get("mode", BALANCED))
     if got != asked:
         log.warning("Report-data record is for %s, not %s: not kept", got, asked)
         return None
@@ -130,18 +133,21 @@ class JobService:
         self._ttl = ttl
         self._max_jobs = max_jobs
         self._jobs: dict[str, Job] = {}
-        # Keyed by (week, shortlist, team).
-        self._weekly: dict[tuple[date, int, bool], Job] = {}
+        # Keyed by (week, shortlist, team, mode).
+        self._weekly: dict[tuple[date, int, bool, str], Job] = {}
         # The unfinished job each user started, per (kind, user).
         self._open: dict[tuple[str, str], Job] = {}
 
     async def start_weekly(
-        self, user: str, shortlist: int = DEFAULT_SHORTLIST, team: bool = False
+        self, user: str, shortlist: int = DEFAULT_SHORTLIST, team: bool = False,
+        mode: str = BALANCED,
     ) -> Job:
         if not 1 <= shortlist <= MAX_SHORTLIST:
             raise ValueError("invalid shortlist")
+        if mode not in (BALANCED, MOMENTUM) or (mode == MOMENTUM and team):
+            raise ValueError("invalid mode")
         week = _monday(self._clock())
-        key = (week, shortlist, team)
+        key = (week, shortlist, team, mode)
         while True:
             if (cached := self._weekly.get(key)) is not None:
                 await cached.ready.wait()
@@ -160,17 +166,19 @@ class JobService:
                     break
                 await self._check_free("weekly", user)
         job = self._new("weekly", user)
-        job.as_of, job.shortlist, job.team = week, shortlist, team
+        job.as_of, job.shortlist, job.team, job.mode = week, shortlist, team, mode
         self._weekly[key] = job
         self._open[("weekly", user)] = job
         # Only a default run may record the week's paper orders; others are what-ifs.
-        default = shortlist == DEFAULT_SHORTLIST and not team
-        await self._submit(job, self._client.submit_top_picks(week, shortlist, team, default))
+        default = shortlist == DEFAULT_SHORTLIST and not team and mode == BALANCED
+        await self._submit(
+            job, self._client.submit_top_picks(week, shortlist, team, default, mode)
+        )
         if job.status == "failed" and self._weekly.get(key) is job:
             del self._weekly[key]
         return job
 
-    async def _look_up_weekly(self, key: tuple[date, int, bool]) -> SavedReport | None:
+    async def _look_up_weekly(self, key: tuple[date, int, bool, str]) -> SavedReport | None:
         """The report saved for this week and these settings, if any.
 
         An unavailable database stops the request: starting a run then could pay a second time
@@ -185,7 +193,7 @@ class JobService:
             log.exception("Could not look for a saved weekly report")
             return None
 
-    def _restore_weekly(self, key: tuple[date, int, bool], report: SavedReport) -> Job:
+    def _restore_weekly(self, key: tuple[date, int, bool, str], report: SavedReport) -> Job:
         """A report saved before a restart or eviction, so it is not paid for twice."""
         self._evict()
         job = Job(
@@ -198,6 +206,7 @@ class JobService:
             as_of=report.as_of,
             shortlist=report.shortlist,
             team=report.team,
+            mode=report.mode,
             saved=True,
             id=report.id,
             created_at=report.created_at,
@@ -275,6 +284,7 @@ class JobService:
             shortlist=job.shortlist,
             team=job.team,
             record=job.record,
+            mode=job.mode,
         )
         job.saving = True
         try:

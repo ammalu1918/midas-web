@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import { getDecisions } from '../api/client'
 import type { Changes, Decisions as Result, ScoreChange } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
-import CallGroups, { PassedOver, Stock } from './CallGroups'
+import CallGroups, { PassedOver, Plans, Stock } from './CallGroups'
 import { PriceCard } from './PriceChart'
-import { hasUnconfirmed, score, UNCONFIRMED_NOTE, UnconfirmedHeadlines } from './results'
+import { hasUnconfirmed, NOT_VALIDATED, score, UNCONFIRMED_NOTE, UnconfirmedHeadlines } from './results'
 
 const names = (tickers: string[]) =>
   tickers.length === 0
@@ -81,7 +81,13 @@ export default function Decisions({ reportId }: { reportId: string }) {
     <section className="decisions" aria-label="Ranked results">
       <h2>Ranked results</h2>
       <p className="muted">As of {result.as_of}. Research only, not investment advice.</p>
-      <CallGroups names={result.names} weekly={result.weekly} />
+      {result.mode === 'momentum' && (
+        <p className="callout" role="note">
+          {NOT_VALIDATED}
+        </p>
+      )}
+      <CallGroups names={result.names} weekly={result.weekly} mode={result.mode ?? 'balanced'} />
+      <Plans names={result.names} />
       <PassedOver excluded={result.excluded} />
       <div className="price-grid">
         {result.names.map((n) => (

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import type { Excluded, NameResult } from '../api/client'
+import type { Excluded, Mode, NameResult } from '../api/client'
 import { Badges, hasUnconfirmed, score } from './results'
 
 const CLOSEST_HOLDS = 5
@@ -20,10 +20,19 @@ const STOP: Column[] = [
   ['Stop-loss', (n) => money(n.stop_loss)],
   ['Distance to stop', (n) => percent(n.stop_distance)],
 ]
-const BUY: Column[] = [...SCREEN, ...STOP, ['Target', (n) => money(n.target)], ['Weight', (n) => percent(n.weight)]]
-const HOLD: Column[] = [...SCREEN, ...STOP]
+const WEIGHT: Column = ['Weight', (n) => percent(n.weight)]
+const COLUMNS = {
+  balanced: { buy: [...SCREEN, ...STOP, ['Target', (n) => money(n.target)] as Column, WEIGHT], hold: [...SCREEN, ...STOP], rest: SCREEN },
+  momentum: (() => {
+    // Momentum ranks by its own score and sets no target.
+    const ranked = SCREEN.map(([heading, value]): Column => [heading === 'Screen rank' ? 'Momentum rank' : heading, value])
+    return { buy: [...ranked, ...STOP, WEIGHT], hold: [...ranked, ...STOP], rest: ranked }
+  })(),
+}
 
-function Table({ label, names, columns }: { label: string; names: NameResult[]; columns: Column[] }) {
+type TableProps = { label: string; names: NameResult[]; columns: Column[]; mode: Mode }
+
+function Table({ label, names, columns, mode }: TableProps) {
   return (
     <div className="table-scroll" role="group" aria-label={`${label} table`} tabIndex={0}>
       <table className="ranked" aria-label={label}>
@@ -52,7 +61,7 @@ function Table({ label, names, columns }: { label: string; names: NameResult[]; 
                 <div>
                   <Badges
                     skipped={n.status === 'skipped'}
-                    news={n.data.news.status}
+                    news={mode === 'momentum' ? undefined : n.data.news.status}
                     unconfirmed={hasUnconfirmed(n)}
                     lowEvidence={n.low_evidence}
                   />
@@ -66,19 +75,20 @@ function Table({ label, names, columns }: { label: string; names: NameResult[]; 
   )
 }
 
-function Group({ title, names, columns, note }: { title: string; names: NameResult[]; columns: Column[]; note?: string }) {
+function Group({ title, names, columns, mode, note }: Omit<TableProps, 'label'> & { title: string; note?: string }) {
   return (
     <>
       <h3>{title}</h3>
       {note && <p className="muted">{note}</p>}
-      {names.length > 0 ? <Table label={title} names={names} columns={columns} /> : <p className="muted">None.</p>}
+      {names.length > 0 ? <Table label={title} names={names} columns={columns} mode={mode} /> : <p className="muted">None.</p>}
     </>
   )
 }
 
 /** Names grouped by the call made on them, in the order given. A weekly report always says what its
  * Buys are, if only that there are none. */
-export default function CallGroups({ names, weekly }: { names: NameResult[]; weekly: boolean }) {
+export default function CallGroups({ names, weekly, mode }: { names: NameResult[]; weekly: boolean; mode: Mode }) {
+  const columns = COLUMNS[mode]
   const called = (action: NameResult['action']) => names.filter((n) => n.status === 'researched' && n.action === action)
   const buys = called('Buy')
   const holds = called('Hold')
@@ -92,7 +102,11 @@ export default function CallGroups({ names, weekly }: { names: NameResult[]; wee
       {(weekly || buys.length > 0) && (
         <>
           <h3>Buy</h3>
-          {buys.length > 0 ? <Table label="Buy" names={buys} columns={BUY} /> : <p>No Buy candidates this week.</p>}
+          {buys.length > 0 ? (
+            <Table label="Buy" names={buys} columns={columns.buy} mode={mode} />
+          ) : (
+            <p>No Buy candidates this week.</p>
+          )}
           {weekly && <p className="muted">Cash: {percent(cash)}</p>}
         </>
       )}
@@ -102,18 +116,58 @@ export default function CallGroups({ names, weekly }: { names: NameResult[]; wee
             title="Closest Holds"
             note="The highest-scoring Holds. None of them is a Buy."
             names={holds.slice(0, CLOSEST_HOLDS)}
-            columns={HOLD}
+            columns={columns.hold}
+            mode={mode}
           />
-          {holds.length > CLOSEST_HOLDS && <Group title="Other Holds" names={holds.slice(CLOSEST_HOLDS)} columns={HOLD} />}
+          {holds.length > CLOSEST_HOLDS && (
+            <Group title="Other Holds" names={holds.slice(CLOSEST_HOLDS)} columns={columns.hold} mode={mode} />
+          )}
         </>
       ) : (
-        (weekly || holds.length > 0) && <Group title="Hold" names={holds} columns={HOLD} />
+        (weekly || holds.length > 0) && <Group title="Hold" names={holds} columns={columns.hold} mode={mode} />
       )}
-      {(weekly || sells.length > 0) && <Group title="Sell" names={sells} columns={SCREEN} />}
-      {uncalled.length > 0 && <Group title="No call" names={uncalled} columns={SCREEN} />}
+      {(weekly || sells.length > 0) && <Group title="Sell" names={sells} columns={columns.rest} mode={mode} />}
+      {uncalled.length > 0 && <Group title="No call" names={uncalled} columns={columns.rest} mode={mode} />}
       {names.some((n) => n.stop_loss != null) && (
-        <p className="muted">Stop-loss and target are volatility-based guides, not forecasts or advice.</p>
+        <p className="muted">
+          {mode === 'momentum' ? 'The stop is a volatility-based guide' : 'Stop-loss and target are volatility-based guides'}, not
+          forecasts or advice.
+        </p>
       )}
+    </>
+  )
+}
+
+/** What to do with each momentum Buy, as the agent's rules state it. Nothing here watches it. */
+export function Plans({ names }: { names: NameResult[] }) {
+  const planned = names.flatMap((n) => (n.plan ? [{ ticker: n.ticker, plan: n.plan }] : []))
+  if (planned.length === 0) return null
+  return (
+    <>
+      <h3>Buy plans (plan, not a forecast)</h3>
+      <div className="table-scroll" role="group" aria-label="Buy plans table" tabIndex={0}>
+        <table className="ranked" aria-label="Buy plans">
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">Planned buy date</th>
+              <th scope="col">Review date</th>
+              <th scope="col">Leave when</th>
+            </tr>
+          </thead>
+          <tbody>
+            {planned.map(({ ticker, plan }) => (
+              <tr key={ticker}>
+                <th scope="row">{ticker}</th>
+                <td>{plan.buy_date}</td>
+                <td>{plan.review_date}</td>
+                <td className="reason">{plan.exit_reasons.join('; ')}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted">Nothing here watches these positions: checking the exits is up to you.</p>
     </>
   )
 }

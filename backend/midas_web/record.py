@@ -88,6 +88,15 @@ class Citation(_Strict):
     available_at: date
 
 
+class Plan(_Strict):
+    """The agent's rules-based plan for a momentum Buy."""
+
+    buy_date: date
+    review_date: date
+    stop: Price
+    exit_reasons: list[Short] = Field(max_length=10)
+
+
 class Name(_Strict):
     ticker: Ticker
     status: Literal["researched", "skipped"]
@@ -109,6 +118,7 @@ class Name(_Strict):
     sector: Short | None = None
     stop_distance: Number | None = None
     low_evidence: Short | None = None
+    plan: Plan | None = None
 
 
 class Excluded(_Strict):
@@ -127,6 +137,8 @@ class Record(_Strict):
     shortlist: int | None = Field(ge=1, le=100)
     names: list[Name] = Field(max_length=MAX_NAMES)
     excluded: list[Excluded] = Field(default_factory=list, max_length=MAX_EXCLUDED)
+    mode: Literal["balanced", "momentum"] = "balanced"
+    validated: bool | None = None  # False: the mode has no passing backtest
 
     @field_validator("names")
     @classmethod

@@ -4,25 +4,28 @@ import { getStock } from '../api/client'
 import type { NameResult, StockEntry, StockHistory } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { PriceCard } from '../components/PriceChart'
-import { Badges, hasUnconfirmed, score, UNCONFIRMED_NOTE, UnconfirmedHeadlines } from '../components/results'
+import { Badges, hasUnconfirmed, NOT_VALIDATED, reportName, score, UNCONFIRMED_NOTE, UnconfirmedHeadlines } from '../components/results'
 
 const source = (e: StockEntry) =>
-  e.kind === 'weekly' ? `Weekly top ${e.shortlist ?? 10}${e.team ? ' (agent team)' : ''}` : 'Your ticker report'
+  e.kind === 'weekly' ? reportName(e.mode, e.shortlist, e.team) : 'Your ticker report'
 
-function Latest({ asOf, name }: { asOf: string; name: NameResult }) {
+function Latest({ asOf, name, momentum }: { asOf: string; name: NameResult; momentum: boolean }) {
   return (
     <div className="card">
-      <h2>Latest research, as of {asOf}</h2>
+      <h2>
+        Latest {momentum ? 'momentum call' : 'research'}, as of {asOf}
+      </h2>
+      {momentum && <p className="callout">{NOT_VALIDATED}</p>}
       <p>
         {name.action ?? 'No call'}, score {score(name.score)}
       </p>
       {name.screen_rank != null && (
         <p className="muted">
-          Screen rank {name.screen_rank}
+          {momentum ? 'Momentum' : 'Screen'} rank {name.screen_rank}
           {name.sector && `, ${name.sector}`}
         </p>
       )}
-      <Badges skipped={false} news={name.data.news.status} unconfirmed={hasUnconfirmed(name)} lowEvidence={name.low_evidence} />
+      <Badges skipped={false} news={momentum ? undefined : name.data.news.status} unconfirmed={hasUnconfirmed(name)} lowEvidence={name.low_evidence} />
       {[
         ['Reason', name.reason],
         ['Bull case', name.bull_case],
@@ -102,7 +105,7 @@ export default function Stock({ symbol }: { symbol: string }) {
                       {source(e)}
                       {e.skip_reason && <div>{e.skip_reason}</div>}
                       <div>
-                        <Badges skipped={e.status === 'skipped'} news={e.news} unconfirmed={e.unconfirmed > 0} />
+                        <Badges skipped={e.status === 'skipped'} news={e.mode === 'momentum' ? undefined : e.news} unconfirmed={e.unconfirmed > 0} />
                       </div>
                     </td>
                     <td>{e.action ?? 'No call'}</td>
@@ -117,7 +120,7 @@ export default function Stock({ symbol }: { symbol: string }) {
           Analyze {shown}
         </Link>
       </div>
-      {history?.latest && <Latest asOf={history.latest.as_of} name={history.latest.name} />}
+      {history?.latest && <Latest asOf={history.latest.as_of} name={history.latest.name} momentum={history.latest.mode === 'momentum'} />}
     </section>
   )
 }

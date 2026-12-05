@@ -81,6 +81,21 @@ def test_a_good_record_is_kept_and_unknown_fields_are_dropped() -> None:
     assert result["names"][0]["citations"][0]["period_date"] == "2026-09-30"
 
 
+def test_screen_facts_and_names_passed_over_are_kept() -> None:
+    passed = {"ticker": "VLO", "sector": "Energy", "screen_rank": 3, "reason": "sector cap"}
+    facts = {"screen_rank": 1, "sector": "Energy", "stop_distance": 0.1, "low_evidence": "thin"}
+    result = parsed(name("AAA", **facts), excluded=[passed])
+    assert result["excluded"] == [passed]
+    assert {k: result["names"][0][k] for k in facts} == facts
+    older = parsed(name("AAA"))
+    assert older["excluded"] == [] and older["names"][0]["screen_rank"] is None
+
+
+def test_equal_scores_are_ordered_by_screen_rank() -> None:
+    names = [name("AAA", screen_rank=4), name("BBB", screen_rank=2), name("CCC")]
+    assert [n["ticker"] for n in ranked(names)] == ["BBB", "AAA", "CCC"]
+
+
 @pytest.mark.parametrize(
     "bad",
     [
@@ -95,6 +110,10 @@ def test_a_good_record_is_kept_and_unknown_fields_are_dropped() -> None:
         record(name("AAA", score="0.5")),
         record(name("AAA", score=10**400)),
         record(name("AAA", weight=2.0)),
+        record(name("AAA", screen_rank=0)),
+        record(name("AAA", low_evidence="x" * 501)),
+        record(name("AAA"), excluded=[{"ticker": "<b>", "sector": "E", "screen_rank": 1,
+                                        "reason": "sector cap"}]),
         record(name("AAA", price=-1.0)),
         record(name("AAA", reason="x" * 20_001)),
         record(name("AAA", data={"news": {"status": "plenty"}})),
@@ -272,6 +291,7 @@ def test_decisions_rank_and_compare(tmp_path: Path) -> None:
     sign_in(client, verifier)
     body = client.get("/api/reports/now/decisions").json()
     assert [n["ticker"] for n in body["names"]] == ["AAA", "CCC"]
+    assert body["weekly"] is True and body["excluded"] == []
     compared = body["changes"]
     assert (compared["status"], compared["report_id"]) == ("compared", "first")
     assert compared["actions"][0]["to"] == "Buy"

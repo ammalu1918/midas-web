@@ -52,7 +52,7 @@ export default function Weekly({ pollMs }: { pollMs?: number }) {
       <div className="columns">
         <div className="card">
           <h2>This week</h2>
-          <p className="muted">The agent's top picks. Reports are shared and reused for the week.</p>
+          <p className="muted">The screen's top names, grouped by the agent's call. Reports are shared and reused for the week.</p>
           <fieldset className="settings" disabled={running}>
             <legend>Settings</legend>
             <label>

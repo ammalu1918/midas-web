@@ -1,0 +1,3 @@
+- [x] 1.1 Keep the new record fields and send them with the ranked results
+- [x] 1.2 Ranked view grouped by call, with the new facts, badges and names passed over
+- [x] 1.3 Stock page shows screen rank, sector and low evidence; weekly page wording

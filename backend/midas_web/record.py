@@ -26,6 +26,8 @@ TICKER = re.compile(r"[A-Za-z0-9.\-]{1,12}")
 MAX_NAMES = 50
 MAX_CITATIONS = 100
 MAX_HEADLINES = 200
+# Screen names the sector cap passed over: at most the index.
+MAX_EXCLUDED = 600
 # Room for the most names a weekly run can have, each listing many unconfirmed headlines.
 MAX_RECORD_CHARS = 4_000_000
 
@@ -35,6 +37,7 @@ Long = Annotated[str, Field(max_length=20_000)]
 Ticker = Annotated[str, Field(pattern=f"^{TICKER.pattern}$")]
 Number = Annotated[float, Field(ge=-1e15, le=1e15)]
 Price = Annotated[float, Field(ge=0, le=1e12)]
+Rank = Annotated[int, Field(ge=1, le=100_000)]
 
 
 class _Strict(BaseModel):
@@ -101,6 +104,20 @@ class Name(_Strict):
     bear_case: Long | None = None
     citations: list[Citation] = Field(default_factory=list, max_length=MAX_CITATIONS)
     data: Data
+    # Absent from agents and reports older than these fields.
+    screen_rank: Rank | None = None
+    sector: Short | None = None
+    stop_distance: Number | None = None
+    low_evidence: Short | None = None
+
+
+class Excluded(_Strict):
+    """A screened name that was not researched."""
+
+    ticker: Ticker
+    sector: Short
+    screen_rank: Rank
+    reason: Short
 
 
 class Record(_Strict):
@@ -109,6 +126,7 @@ class Record(_Strict):
     team: bool
     shortlist: int | None = Field(ge=1, le=100)
     names: list[Name] = Field(max_length=MAX_NAMES)
+    excluded: list[Excluded] = Field(default_factory=list, max_length=MAX_EXCLUDED)
 
     @field_validator("names")
     @classmethod

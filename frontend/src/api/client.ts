@@ -69,6 +69,14 @@ export interface NameResult {
   action: Action | null
   score: number | null
   reason: string | null
+  weight?: number
+  stop_loss?: number | null
+  target?: number | null
+  /** These four are absent in reports saved before the agent sent them. */
+  screen_rank?: number | null
+  sector?: string | null
+  stop_distance?: number | null
+  low_evidence?: string | null
   bull_case: string | null
   bear_case: string | null
   citations: CitedFigure[]
@@ -89,9 +97,17 @@ export type Changes =
   | { status: 'earlier_week_not_ranked'; as_of: string }
   | { status: 'compared'; as_of: string; new: string[]; dropped: string[]; actions: ScoreChange[]; moves: ScoreChange[] }
 
+/** A screened name the agent did not research. */
+export interface Excluded {
+  ticker: string
+  sector: string
+  screen_rank: number
+  reason: string
+}
+
 export type Decisions =
   | { available: false }
-  | { available: true; as_of: string; names: NameResult[]; changes: Changes | null }
+  | { available: true; as_of: string; weekly: boolean; names: NameResult[]; excluded: Excluded[]; changes: Changes | null }
 
 export interface StockEntry {
   report_id: string

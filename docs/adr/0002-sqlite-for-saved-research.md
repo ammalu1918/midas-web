@@ -1,6 +1,6 @@
 # 0002: Saved research lives in a local SQLite file
 
-Status: accepted
+Status: superseded by 0003
 
 `midas_web` runs as a single process for a small allow-listed group. Reports, watchlists and cached prices
 are stored in one SQLite file owned by the backend, separate from the midas DuckDB store, which the agent

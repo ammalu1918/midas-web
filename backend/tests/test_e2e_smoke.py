@@ -6,12 +6,12 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from conftest import make_store
 from fastapi.testclient import TestClient
 from midas_web.a2a_client import A2AClient
 from midas_web.config import Settings
 from midas_web.jobs import JobService
 from midas_web.main import create_app
-from midas_web.store import ReportStore
 from test_auth import ENV, FakeVerifier, start
 
 HEADERS = {"X-Requested-With": "midas-web"}
@@ -59,7 +59,7 @@ class Browser:
         self.verifier = FakeVerifier()
         http = httpx.AsyncClient(transport=httpx.MockTransport(self.agent))
         a2a = A2AClient("http://agent.internal:9999/", TOKEN, http)
-        store = None if db is None else ReportStore(db)
+        store = None if db is None else make_store(db)
         service = JobService(a2a, clock=lambda: NOW, store=store)
         app = create_app(Settings.from_env(ENV), verifier=self.verifier, job_service=service)
         self.client = TestClient(app, follow_redirects=False)

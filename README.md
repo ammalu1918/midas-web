@@ -8,7 +8,7 @@ report the agent produces.
 
 - Browser (React SPA) talks only to the FastAPI backend, using a signed HttpOnly session cookie.
 - FastAPI handles Google OIDC sign-in, the email allowlist and CSRF checks. Running jobs are held in
-  memory; completed reports, watchlists and cached prices are stored in SQLite.
+  memory; the allow list, completed reports, watchlists and cached prices are stored in PostgreSQL.
 - The backend calls the midas A2A server (JSON-RPC over HTTP) and polls it when a job is read and
   every 15 seconds in the background. The track record also fetches daily closes from Polygon.
 - The A2A bearer token (`MIDAS_A2A_TOKEN`) stays server-side and never reaches the browser.
@@ -23,12 +23,54 @@ Set these in the environment (see `backend/.env.example`). They are validated at
 | `GOOGLE_CLIENT_ID` | yes | Google OAuth client id |
 | `GOOGLE_CLIENT_SECRET` | yes | Google OAuth client secret |
 | `MIDAS_WEB_SESSION_SECRET` | yes | Random string of at least 32 characters used to sign session cookies; generate with `openssl rand -hex 32` |
-| `MIDAS_WEB_ALLOWED_EMAILS` | yes | Comma-separated emails allowed to sign in (case-insensitive) |
+| `MIDAS_WEB_DATABASE_URL` | yes | PostgreSQL connection URL; it holds the password |
+| `MIDAS_WEB_DB_PASSWORD` | for Compose | Password of the local PostgreSQL in `docker-compose.yml` |
 | `MIDAS_A2A_URL` | no | midas A2A server URL (default `http://127.0.0.1:9999/`) |
 | `MIDAS_A2A_TOKEN` | no | Bearer token sent to the A2A server; must match the agent's |
 | `MIDAS_WEB_BASE_URL` | yes | Public URL of this app, e.g. `https://midas.example.com`; `https` makes the cookie `Secure` |
 | `POLYGON_API_KEY` | no | Polygon key for the track record page, which is off without it; kept server-side |
-| `MIDAS_WEB_DB` | no | SQLite file for saved reports (default `backend/data/midas_web.db`); it holds emails and symbols, so protect it like `.env` |
+
+## Database
+
+PostgreSQL runs locally in Docker, listening on this machine only:
+
+```sh
+docker compose --env-file backend/.env up -d --wait db
+```
+
+The tables are created when the app starts. The database holds emails and symbols, so protect a
+backup like `.env`. This writes one where Git ignores it, readable only by you:
+
+```sh
+(umask 077; docker compose exec -T db pg_dump -U midas midas_web > backend/data/backup.sql)
+```
+
+### Who may sign in
+
+The allow list is in the database. A change applies to the person's next request, with no restart.
+Run these with `MIDAS_WEB_DATABASE_URL` set, for example through `uv run --env-file`:
+
+```sh
+uv run --project backend --env-file backend/.env python -m midas_web.users add friend@example.com
+uv run --project backend --env-file backend/.env python -m midas_web.users list
+uv run --project backend --env-file backend/.env python -m midas_web.users remove friend@example.com
+```
+
+A new database has an empty list, so nobody can sign in until someone is added. If the database cannot
+be reached, nobody is authorised.
+
+### Moving from SQLite
+
+Once, with the app stopped and the new database still empty:
+
+```sh
+cp backend/data/midas_web.db backend/data/midas_web.db.before-postgres
+uv run --project backend --env-file backend/.env python -m midas_web.import_sqlite backend/data/midas_web.db
+```
+
+It copies reports, watchlists and cached prices, adds the emails in `MIDAS_WEB_ALLOWED_EMAILS`, and
+leaves the SQLite file as it was. After checking the counts, remove `MIDAS_WEB_ALLOWED_EMAILS` and
+`MIDAS_WEB_DB` from `backend/.env`; the app no longer reads them.
 
 ## Create the Google OAuth client
 
@@ -50,6 +92,8 @@ It listens on `127.0.0.1:9999`. Use the same token for `MIDAS_A2A_TOKEN` here.
 
 ## Development
 
+Start the database first (see above).
+
 ```sh
 uv run --project backend uvicorn --factory midas_web.main:create_app_from_env --port 8000
 npm --prefix frontend run dev      # Vite proxies /api and /auth to the backend
@@ -67,6 +111,8 @@ uvicorn serves the API and `frontend/dist`.
 ## Checks
 
 `make build lint test` (backend: ruff, mypy, pytest; frontend: lint, vitest).
+The backend tests need PostgreSQL: `make test` starts a throwaway one in Docker (`test-db`, port
+5433), or set `MIDAS_WEB_TEST_DATABASE_URL` to another server. They fail, never skip, without it.
 The end-to-end smoke test alone: `uv run --project backend pytest backend/tests/test_e2e_smoke.py`.
 
 ## Known limitations
@@ -83,7 +129,7 @@ The end-to-end smoke test alone: `uv run --project backend pytest backend/tests/
 - The track record compares each week's first default report's buy picks with SPY, using
   split-adjusted Polygon closes up to the previous day. It leaves out dividends, costs and stop-loss
   exits, so it is not a trading result. Check your Polygon plan's limits and terms.
-- Completed reports are saved to SQLite. Jobs still running live in memory and are lost when the
+- Completed reports are saved to PostgreSQL. Jobs still running live in memory and are lost when the
   backend restarts.
 - TLS is not handled here; terminate it in a reverse proxy in front (and use an `https` base URL).
 - Agent runs take minutes and cost tokens; the weekly report is cached per week and settings (also

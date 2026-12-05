@@ -10,7 +10,7 @@ ENV = {
     "GOOGLE_CLIENT_ID": "cid",
     "GOOGLE_CLIENT_SECRET": "csecret",
     "MIDAS_WEB_SESSION_SECRET": "s" * 32,
-    "MIDAS_WEB_ALLOWED_EMAILS": "a@x.com",
+    "MIDAS_WEB_DATABASE_URL": "set per test by conftest",
     "MIDAS_WEB_BASE_URL": "http://localhost:8000",
 }
 

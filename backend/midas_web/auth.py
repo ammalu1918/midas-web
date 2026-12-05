@@ -14,9 +14,11 @@ from authlib.jose import JsonWebKey, JsonWebToken
 from authlib.jose.errors import JoseError
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse, Response
+from starlette.concurrency import run_in_threadpool
 
 from midas_web.api import EMAIL_KEY, require_csrf, require_user
 from midas_web.config import Settings
+from midas_web.store import ReportStore
 
 log = logging.getLogger(__name__)
 
@@ -167,7 +169,8 @@ def build_router(settings: Settings, verifier: OidcVerifier) -> APIRouter:
         ):
             return back("login_failed")
         email = email.strip().lower()
-        if email not in settings.allowed_emails:
+        users: ReportStore = request.app.state.users
+        if not await run_in_threadpool(users.is_allowed, email):
             return back("not_allowed")
         request.session[EMAIL_KEY] = email
         return back()

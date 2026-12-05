@@ -87,7 +87,7 @@ class PriceService:
             now = self._clock()
             stopped = self._pause[1] if self._pause and now < self._pause[0] else None
             end = self.last_session_day()
-            stored = {symbol: self._store.price_series(symbol) for symbol in wanted}
+            stored = await asyncio.to_thread(self._cached, list(wanted))
             for symbol, series in stored.items():
                 if series is not None and series.start > wanted[symbol]:
                     stored[symbol] = None
@@ -117,13 +117,16 @@ class PriceService:
                         if series is None:
                             self._refused[symbol] = self._clock() + REFUSED_PAUSE
                         else:
-                            self._store.save_price_series(series)
+                            await asyncio.to_thread(self._store.save_price_series, series)
                             found[symbol] = Prices(series, fresh=True)
                             continue
                 if cached is not None:
                     found[symbol] = Prices(cached, fresh=False)
                 problem = stopped or problem or UNAVAILABLE
             return found, problem
+
+    def _cached(self, symbols: list[str]) -> dict[str, PriceSeries | None]:
+        return {symbol: self._store.price_series(symbol) for symbol in symbols}
 
     def _current(self, series: PriceSeries, end: date, benchmark: Prices | None) -> bool:
         if series.end < end or self._clock() - series.fetched_at >= MAX_AGE:

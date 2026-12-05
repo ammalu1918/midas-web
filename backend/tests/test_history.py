@@ -2,20 +2,26 @@
 
 import asyncio
 import json
-import sqlite3
-import stat
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import httpx
+import psycopg
 import pytest
+from conftest import database_url, make_store
 from fastapi.testclient import TestClient
 from midas_web.a2a_client import A2AClient, AgentTask, AgentUnavailable
-from midas_web.config import DEFAULT_DB_PATH, Settings
+from midas_web.config import Settings
 from midas_web.jobs import OUTAGE_LIMIT, JobService, TooManyJobs
 from midas_web.main import create_app
-from midas_web.store import SCHEMA_VERSION, ReportStore, SavedReport, StoreError
+from midas_web.store import (
+    SCHEMA_VERSION,
+    ReportStore,
+    SavedReport,
+    StoreError,
+    StoreUnavailable,
+)
 from test_auth import ENV, FakeVerifier
 from test_jobs import ALICE, BOB, FakeClient
 from test_reports_api import HEADERS, sign_in
@@ -42,30 +48,31 @@ def saved(report_id: str, kind: str = "weekly", owner: str = ALICE, **extra: Any
 
 def service(path: Path) -> tuple[JobService, FakeClient]:
     client = FakeClient()
-    return JobService(client, clock=lambda: NOW, store=ReportStore(path)), client
+    return JobService(client, clock=lambda: NOW, store=make_store(path)), client
 
 
-def test_db_path_setting(tmp_path: Path) -> None:
-    assert Settings.from_env(ENV).db_path == DEFAULT_DB_PATH
-    custom = Settings.from_env({**ENV, "MIDAS_WEB_DB": str(tmp_path / "x.db")})
-    assert custom.db_path == tmp_path / "x.db"
+def test_db_path_setting() -> None:
+    url = "postgresql://midas:secret@127.0.0.1:5432/midas_web"
+    settings = Settings.from_env({**ENV, "MIDAS_WEB_DATABASE_URL": url})
+    assert settings.database_url == url and "secret" not in repr(settings)
 
 
 def test_store_survives_reopening_and_is_private(tmp_path: Path) -> None:
-    path = tmp_path / "data" / "r.db"
-    ReportStore(path).save(saved("w1", orders=[BUY]))
-    assert ReportStore(path).get_visible("w1", BOB) == saved("w1", orders=[BUY])
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
-    with sqlite3.connect(path) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+    make_store(tmp_path / "r.db").save(saved("w1", orders=[BUY]))
+    assert make_store(tmp_path / "r.db").get_visible("w1", BOB) == saved("w1", orders=[BUY])
+    with psycopg.connect(database_url(tmp_path / "r.db")) as db:
+        row = db.execute("SELECT max(version) FROM schema_version").fetchone()
+    assert row == (SCHEMA_VERSION,)
 
 
 def test_store_refuses_a_newer_schema(tmp_path: Path) -> None:
-    path = tmp_path / "r.db"
-    with sqlite3.connect(path) as db:
-        db.execute("PRAGMA user_version = 99")
-    with pytest.raises(StoreError):
-        ReportStore(path).open()
+    make_store(tmp_path / "r.db").open()
+    with psycopg.connect(database_url(tmp_path / "r.db")) as db:
+        db.execute("INSERT INTO schema_version VALUES (99)")
+    with pytest.raises(StoreError, match="newer"):
+        make_store(tmp_path / "r.db").open()
+    with psycopg.connect(database_url(tmp_path / "r.db")) as db:
+        assert db.execute("SELECT count(*) FROM schema_version").fetchone() == (2,)
 
 
 async def test_completed_job_is_saved_without_a_browser(tmp_path: Path) -> None:
@@ -75,7 +82,7 @@ async def test_completed_job_is_saved_without_a_browser(tmp_path: Path) -> None:
     client.tasks["w-1"] = AgentTask("completed", "# W", None, [BUY, SELL])
     client.tasks["t-1"] = AgentTask("completed", "# T", None)
     await svc.poll_unfinished()
-    after_restart = ReportStore(tmp_path / "r.db")
+    after_restart = make_store(tmp_path / "r.db")
     stored = after_restart.get_visible(weekly.id, BOB)
     assert stored is not None
     assert (stored.markdown, stored.orders, stored.as_of) == ("# W", [BUY, SELL], date(2026, 11, 30))
@@ -89,7 +96,7 @@ async def test_unsuccessful_job_is_not_saved(tmp_path: Path) -> None:
     await svc.start_weekly(ALICE)
     client.tasks["w-1"] = AgentTask("failed", None, None)
     await svc.poll_unfinished()
-    assert ReportStore(tmp_path / "r.db").list_visible(ALICE) == []
+    assert make_store(tmp_path / "r.db").list_visible(ALICE) == []
 
 
 async def test_background_poll_rides_out_a_short_outage(tmp_path: Path) -> None:
@@ -107,7 +114,7 @@ async def test_background_poll_rides_out_a_short_outage(tmp_path: Path) -> None:
 async def test_a_lasting_outage_fails_the_job(tmp_path: Path) -> None:
     clock = [NOW]
     client = FakeClient()
-    svc = JobService(client, clock=lambda: clock[0], store=ReportStore(tmp_path / "r.db"))
+    svc = JobService(client, clock=lambda: clock[0], store=make_store(tmp_path / "r.db"))
     job = await svc.start_weekly(ALICE)
     client.down = True
     for _ in range(50):
@@ -155,7 +162,7 @@ async def test_an_unsaveable_report_does_not_hold_up_the_others(tmp_path: Path) 
             super().save(report)
 
     client = FakeClient()
-    svc = JobService(client, clock=lambda: NOW, store=Picky(tmp_path / "r.db"))
+    svc = JobService(client, clock=lambda: NOW, store=Picky(database_url(tmp_path / "r.db")))
     weekly = await svc.start_weekly(ALICE)
     ticker = await svc.start_ticker(ALICE, "msft")
     client.tasks["w-1"] = AgentTask("completed", "# W", None)
@@ -165,11 +172,17 @@ async def test_an_unsaveable_report_does_not_hold_up_the_others(tmp_path: Path) 
 
 
 async def test_failed_save_is_retried_and_the_job_kept(tmp_path: Path) -> None:
-    blocker = tmp_path / "blocker"
-    blocker.write_text("a file where the folder should be")
+    down = [True]
+
+    class Away(ReportStore):
+        def save(self, report: SavedReport) -> None:
+            if down[0]:
+                raise StoreUnavailable("away")
+            super().save(report)
+
     clock = [NOW]
     client = FakeClient()
-    store = ReportStore(blocker / "r.db")
+    store = Away(database_url(tmp_path / "r.db"))
     svc = JobService(client, clock=lambda: clock[0], store=store)
     job = await svc.start_ticker(ALICE, "msft")
     client.tasks["t-1"] = AgentTask("completed", "# T", None)
@@ -177,7 +190,7 @@ async def test_failed_save_is_retried_and_the_job_kept(tmp_path: Path) -> None:
     assert not job.saved
     clock[0] = NOW + timedelta(days=3)
     await svc.start_ticker(BOB, "aapl")  # eviction runs here
-    blocker.unlink()
+    down[0] = False
     await svc.poll_unfinished()
     assert job.saved and store.get_visible(job.id, ALICE) is not None
 
@@ -190,7 +203,7 @@ async def test_poller_runs_until_cancelled_and_survives_errors(tmp_path: Path) -
                 raise RuntimeError("boom")
             return AgentTask("completed", "# W", None)
 
-    svc = JobService(Flaky(), clock=lambda: NOW, store=ReportStore(tmp_path / "r.db"))
+    svc = JobService(Flaky(), clock=lambda: NOW, store=make_store(tmp_path / "r.db"))
     job = await svc.start_weekly(ALICE)
     poller = asyncio.create_task(svc.run_poller(0.001))
     for _ in range(500):
@@ -253,11 +266,10 @@ async def test_client_reads_the_orders_artifact(data: Any, expected: Any) -> Non
 
 
 def api(tmp_path: Path) -> tuple[TestClient, FakeVerifier, ReportStore]:
-    store = ReportStore(tmp_path / "r.db")
+    store = make_store(tmp_path / "r.db")
     verifier = FakeVerifier()
-    env = {**ENV, "MIDAS_WEB_ALLOWED_EMAILS": "a@x.com,b@x.com"}
     app = create_app(
-        Settings.from_env(env), verifier=verifier, job_service=JobService(FakeClient(), store=store)
+        Settings.from_env(ENV), verifier=verifier, job_service=JobService(FakeClient(), store=store)
     )
     store.save(saved("w1", owner="a@x.com", orders=[BUY, SELL]))
     store.save(saved("t-a", "ticker", "a@x.com", completed_at=NOW + timedelta(hours=1)))
@@ -320,4 +332,4 @@ async def test_unstorable_characters_in_a_report_are_replaced(tmp_path: Path) ->
     transport = httpx.MockTransport(lambda r: httpx.Response(200, content=body))
     task = await A2AClient("http://agent/", None, httpx.AsyncClient(transport=transport)).get_task("t1")
     assert task.markdown == "a?b"
-    ReportStore(tmp_path / "r.db").save(saved("w", markdown=task.markdown))
+    make_store(tmp_path / "r.db").save(saved("w", markdown=task.markdown))

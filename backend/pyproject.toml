@@ -2,7 +2,15 @@
 name = "midas-web"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = ["fastapi", "uvicorn", "httpx", "authlib", "itsdangerous", "pydantic"]
+dependencies = [
+    "fastapi",
+    "uvicorn",
+    "httpx",
+    "authlib",
+    "itsdangerous",
+    "pydantic",
+    "psycopg[binary,pool]>=3.3.9",
+]
 
 [dependency-groups]
 dev = ["pytest", "pytest-asyncio", "ruff", "mypy", "types-authlib"]

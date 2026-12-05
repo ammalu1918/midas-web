@@ -10,6 +10,7 @@ from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request
+from starlette.concurrency import run_in_threadpool
 
 from midas_web.a2a_client import is_weight
 from midas_web.api import require_user
@@ -159,7 +160,8 @@ def build_router() -> APIRouter:
         service: PriceService | None = request.app.state.prices
         if service is None:
             return {"configured": False, "weeks": [], "problem": None}
-        reports = first_default_reports(report_store(request).list_visible(user))
+        saved = await run_in_threadpool(report_store(request).list_visible, user)
+        reports = first_default_reports(saved)
         picks = [buy_picks(r) for r in reports]
         prices, problem = await service.load(wanted_series(picks), BENCHMARK)
         last_day = service.last_session_day()

@@ -21,7 +21,7 @@ SETTINGS = Settings(
     google_client_id=CLIENT_ID,
     google_client_secret="secret",
     session_secret="s" * 32,
-    allowed_emails=frozenset({"a@example.com"}),
+    database_url="postgresql://localhost/unused",
     base_url="https://midas.example.com",
 )
 

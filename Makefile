@@ -17,6 +17,9 @@ ifneq ($(HAS_FRONTEND),)
 endif
 
 test:
+ifeq ($(MIDAS_WEB_TEST_DATABASE_URL),)
+	docker compose up -d --wait test-db
+endif
 	uv run --project backend pytest backend
 ifneq ($(HAS_FRONTEND),)
 	npm --prefix frontend test -- --run

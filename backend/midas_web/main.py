@@ -1,6 +1,7 @@
 """FastAPI application factory."""
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
@@ -21,6 +22,8 @@ from midas_web.reports import build_router as build_reports_router
 from midas_web.store import ReportStore
 from midas_web.watchlist import build_router as build_watchlist_router
 
+log = logging.getLogger(__name__)
+
 DEFAULT_STATIC_DIR = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 _API_PREFIXES = ("api", "auth")
 
@@ -35,13 +38,15 @@ def create_app(
     agent: A2AClient | None = None
     if job_service is None:
         agent = A2AClient(settings.a2a_url, settings.a2a_token)
-        job_service = JobService(agent, store=ReportStore(settings.db_path))
+        job_service = JobService(agent, store=ReportStore(settings.database_url))
     owned: GoogleOidcVerifier | None = None
     if verifier is None:
         owned = GoogleOidcVerifier(settings)
         verifier = owned
     active: OidcVerifier = verifier
     jobs: JobService = job_service
+    # The allow list lives in the same database as the saved reports.
+    users = jobs.store or ReportStore(settings.database_url)
     owned_prices: PriceService | None = None
     if prices is None and settings.polygon_api_key and jobs.store is not None:
         prices = owned_prices = PriceService(settings.polygon_api_key, jobs.store)
@@ -61,9 +66,11 @@ def create_app(
                 await owned.aclose()
             if owned_prices is not None:
                 await owned_prices.aclose()
+            users.close()
 
     app = FastAPI(title="midas-web", lifespan=lifespan)
     app.state.settings = settings
+    app.state.users = users
     app.state.job_service = job_service
     app.state.prices = prices
     register_error_handlers(app)
@@ -110,5 +117,7 @@ def _mount_spa(app: FastAPI, root: Path) -> None:
 def create_app_from_env() -> FastAPI:
     """Factory for `uvicorn --factory midas_web.main:create_app_from_env`."""
     app = create_app(Settings.from_env())
-    app.state.job_service.store.open()  # an unusable database stops startup
+    users: ReportStore = app.state.users
+    if not users.allowed():  # also stops startup if the database cannot be used
+        log.warning("The allow list is empty: nobody can sign in (python -m midas_web.users add)")
     return app

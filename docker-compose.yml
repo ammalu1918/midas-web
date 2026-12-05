@@ -1,0 +1,41 @@
+# Local PostgreSQL. Both servers listen on this machine only.
+name: midas-web
+
+services:
+  db:
+    image: postgres:18.1-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: midas
+      POSTGRES_DB: midas_web
+      # Set in backend/.env and pass it with: docker compose --env-file backend/.env up -d db
+      # The server refuses to initialise without a password.
+      POSTGRES_PASSWORD: ${MIDAS_WEB_DB_PASSWORD:-}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "midas", "-d", "midas_web"]
+      interval: 2s
+      retries: 30
+
+  # Throwaway server for the tests: nothing is kept, and its password protects nothing.
+  test-db:
+    image: postgres:18.1-alpine
+    profiles: ["test"]
+    environment:
+      POSTGRES_USER: midas
+      POSTGRES_DB: midas_test
+      POSTGRES_PASSWORD: midas-test
+    ports:
+      - "127.0.0.1:5433:5432"
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "midas", "-d", "midas_test"]
+      interval: 2s
+      retries: 30
+
+volumes:
+  pgdata:

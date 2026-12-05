@@ -82,6 +82,13 @@ async def test_completed_returns_markdown_from_artifact(name: str) -> None:
     assert await client.get_task("t1") == AgentTask("completed", "# Report", None)
 
 
+async def test_a_refusal_reason_code_is_read() -> None:
+    parts = [{"kind": "text", "text": "no"}, {"kind": "data", "data": {"reason": "busy"}}]
+    msg = {"role": "agent", "parts": parts}
+    client, _ = make(lambda r: rpc(task("rejected", message=msg)))
+    assert await client.get_task("t1") == AgentTask("rejected", None, "no", reason="busy")
+
+
 @pytest.mark.parametrize("state", ["rejected", "failed"])
 async def test_failure_states_carry_message(state: str) -> None:
     msg = {"role": "agent", "parts": [{"kind": "text", "text": "no data"}]}

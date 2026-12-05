@@ -201,6 +201,16 @@ export const deleteReport = (id: string) =>
 
 export const getDecisions = (reportId: string) =>
   apiGet<Decisions>(`/api/reports/${encodeURIComponent(reportId)}/decisions`)
+export interface StockPrices {
+  configured: boolean
+  symbol: string
+  closes: { date: string; close: number }[]
+  stale: boolean
+  problem: 'rate_limited' | 'unavailable' | null
+}
+
+export const getStockPrices = (symbol: string) =>
+  apiGet<StockPrices>(`/api/stocks/${encodeURIComponent(symbol)}/prices`)
 export const getStock = (symbol: string) => apiGet<StockHistory>(`/api/stocks/${encodeURIComponent(symbol)}`)
 
 export const getWatchlist = () => apiGet<Watchlist>('/api/watchlist')

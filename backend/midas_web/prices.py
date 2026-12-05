@@ -108,6 +108,9 @@ class PriceService:
                     continue
                 refused = symbol in self._refused and now < self._refused[symbol]
                 if stopped is None and not refused and _SYMBOL.fullmatch(symbol):
+                    # Never fetch less than is cached: a short chart must not cut a long series.
+                    if cached is not None:
+                        start = min(start, cached.start)
                     try:
                         series = await self._fetch(symbol, start, end)
                     except _Stop as stop:

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { addToWatchlist, getReport, getWatchlist, removeFromWatchlist } from '../api/client'
 import type { SavedReport, Watchlist as List } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
+import { PriceCard } from '../components/PriceChart'
 import Report from '../components/Report'
 import { INVALID_TICKER_MESSAGE, normaliseTicker } from '../tickers'
 
@@ -131,6 +132,7 @@ export default function Watchlist() {
       {shown && (
         <div className="card">
           <h2 ref={heading} tabIndex={-1}>{shown.symbol} analysis</h2>
+          {shown.symbol && <PriceCard key={`price-${shown.symbol}`} symbol={shown.symbol} />}
           <Report key={shown.id} markdown={shown.markdown} name={`${shown.symbol}-report`} />
         </div>
       )}

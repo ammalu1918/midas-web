@@ -3,16 +3,11 @@ import { Link } from 'react-router-dom'
 import { getStock } from '../api/client'
 import type { NameResult, StockEntry, StockHistory } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
+import { PriceCard } from '../components/PriceChart'
 import { Badges, hasUnconfirmed, score, UNCONFIRMED_NOTE, UnconfirmedHeadlines } from '../components/results'
 
 const source = (e: StockEntry) =>
   e.kind === 'weekly' ? `Weekly top ${e.shortlist ?? 10}${e.team ? ' (agent team)' : ''}` : 'Your ticker report'
-
-/** Small values keep their significant digits: a cited 0.000042 must not read as 0. */
-const figure = (value: number | null) =>
-  value === null
-    ? '–'
-    : value.toLocaleString(undefined, Math.abs(value) < 1 ? { maximumSignificantDigits: 4 } : { maximumFractionDigits: 4 })
 
 function Latest({ asOf, name }: { asOf: string; name: NameResult }) {
   return (
@@ -40,40 +35,6 @@ function Latest({ asOf, name }: { asOf: string; name: NameResult }) {
           <h3>Unconfirmed headlines</h3>
           <p className="muted">{UNCONFIRMED_NOTE}</p>
           <UnconfirmedHeadlines news={name.data.news} />
-        </>
-      )}
-      <h3>Cited figures</h3>
-      {name.citations.length === 0 ? (
-        <p className="muted">No figures were cited.</p>
-      ) : (
-        <>
-          <div className="table-scroll" role="group" aria-label="Cited figures table" tabIndex={0}>
-            <table className="figures">
-              <thead>
-                <tr>
-                  <th scope="col">Metric</th>
-                  <th scope="col">Value</th>
-                  <th scope="col">Period</th>
-                  <th scope="col">Available</th>
-                  <th scope="col">Source</th>
-                </tr>
-              </thead>
-              <tbody>
-                {name.citations.map((c, i) => (
-                  <tr key={`${i}-${c.metric}`}>
-                    <th scope="row">{c.metric}</th>
-                    <td>{figure(c.value)}</td>
-                    <td>{c.period_date ?? '–'}</td>
-                    <td>{c.available_at}</td>
-                    <td>{c.source_id}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="muted">
-            The agent checks each metric and value against its data. Dates, sources and news claims are not checked.
-          </p>
         </>
       )}
     </div>
@@ -108,6 +69,7 @@ export default function Stock({ symbol }: { symbol: string }) {
     <section className="page stock">
       <h1>{shown}</h1>
       {error && <p role="alert">{error}</p>}
+      {history && <PriceCard key={history.symbol} symbol={history.symbol} asOf={history.latest?.as_of} />}
       <div className="card" hidden={error !== null}>
         <h2>History</h2>
         <p className="muted">Research only, not investment advice.</p>

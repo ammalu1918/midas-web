@@ -1,10 +1,12 @@
 """Ranked results, changes since last week and the per-stock view, all from saved records."""
 
+from datetime import timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request
 
 from midas_web.api import api_error, require_user
+from midas_web.prices import PriceService
 from midas_web.record import TICKER
 from midas_web.reports import report_store
 from midas_web.store import ReportStore, SavedReport
@@ -126,6 +128,9 @@ def history(reports: list[SavedReport], symbol: str) -> dict[str, Any]:
     return {"symbol": symbol, "entries": entries, "latest": latest}
 
 
+CHART_SPAN = timedelta(days=365)
+
+
 def build_router() -> APIRouter:
     router = APIRouter(prefix="/api")
 
@@ -153,5 +158,27 @@ def build_router() -> APIRouter:
         if not TICKER.fullmatch(symbol):
             raise api_error(422, "VALIDATION_ERROR", "Invalid ticker symbol.")
         return history(report_store(request).list_visible(user), symbol.upper())
+
+    @router.get("/stocks/{symbol}/prices")
+    async def stock_prices(
+        symbol: str, request: Request, user: str = Depends(require_user)
+    ) -> dict[str, Any]:
+        if not TICKER.fullmatch(symbol):
+            raise api_error(422, "VALIDATION_ERROR", "Invalid ticker symbol.")
+        symbol = symbol.upper()
+        service: PriceService | None = request.app.state.prices
+        if service is None:
+            return {"configured": False, "symbol": symbol, "closes": [], "stale": False, "problem": None}
+        start = service.last_session_day() - CHART_SPAN
+        found, problem = await service.load({symbol: start}, symbol)
+        prices = found.get(symbol)
+        closes = {} if prices is None else prices.series.closes
+        return {
+            "configured": True,
+            "symbol": symbol,
+            "closes": [{"date": d.isoformat(), "close": closes[d]} for d in sorted(closes) if d >= start],
+            "stale": prices is not None and not prices.fresh,
+            "problem": problem,
+        }
 
     return router

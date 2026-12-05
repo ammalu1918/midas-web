@@ -142,17 +142,27 @@ describe('decision view', () => {
     expect(screen.queryByRole('link', { name: 'Analyze NOPE' })).not.toBeInTheDocument()
   })
 
-  it('keeps the digits of a small cited figure', async () => {
+  it('shows the latest close and a year of prices for each name', async () => {
     server.use(
-      http.get('/api/stocks/TINY', () =>
+      http.get('/api/stocks/:symbol/prices', ({ params }) =>
         HttpResponse.json({
-          symbol: 'TINY', entries: [],
-          latest: { as_of: '2026-11-30', report_id: 'w', name: name('TINY', { citations: [{ source_id: 's', metric: 'yield', value: 0.000042, period_date: null, available_at: '2026-10-30' }] }) },
+          configured: true, symbol: params.symbol, stale: false, problem: params.symbol === 'GONE' ? 'rate_limited' : null,
+          closes: params.symbol === 'GONE' ? [] : [{ date: '2025-12-05', close: 100 }, { date: '2026-11-30', close: 110 }, { date: '2026-12-04', close: 125 }],
         }),
       ),
     )
-    setup('/stocks/TINY')
-    expect(await screen.findByText('0.000042')).toBeInTheDocument()
+    setup('/history')
+    await open()
+    const card = await screen.findByRole('figure', { name: 'TOP price' })
+    expect(await within(card).findByText('$125.00', { selector: 'strong' })).toBeInTheDocument()
+    expect(within(card).getByText(/Last close 2026-12-04. \+25.0% since 2025-12-05/)).toBeInTheDocument()
+    expect(within(card).getByText('Dashed: report date')).toBeInTheDocument()
+    const plot = within(card).getByRole('img', { name: 'TOP closing price from 2025-12-05 to 2026-12-04' })
+    plot.focus()
+    await userEvent.keyboard('{ArrowLeft}')
+    expect(within(card).getByText('2026-11-30: $110.00')).toBeInTheDocument()
+    const gone = screen.getByRole('figure', { name: 'GONE price' })
+    expect(await within(gone).findByText('The price service is busy. Reload in a minute.')).toBeInTheDocument()
   })
 
   it('shows unconfirmed headlines with their publisher, link and label', async () => {
@@ -190,14 +200,15 @@ describe('decision view', () => {
     expect(screen.getByText('Unconfirmed news')).toBeInTheDocument()
   })
 
-  it('opens a stock page with its history, cases and cited figures', async () => {
+  it('opens a stock page with its history and cases, without cited figures', async () => {
     setup('/history')
     await open()
     await userEvent.click(within(await screen.findByRole('table')).getByRole('link', { name: 'TOP' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'TOP' })).toBeInTheDocument()
     expect(await screen.findByText('bull TOP')).toBeInTheDocument()
     expect(screen.getByText('bear TOP')).toBeInTheDocument()
-    expect(screen.getByRole('rowheader', { name: 'revenue' })).toBeInTheDocument()
+    expect(screen.queryByRole('rowheader', { name: 'revenue' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Cited figures')).not.toBeInTheDocument()
     const dates = screen.getAllByRole('rowheader', { name: /2026-/ }).map((c) => c.textContent)
     expect(dates).toEqual(['2026-11-30', '2026-11-23'])
     expect(screen.getByRole('link', { name: 'Analyze TOP' })).toHaveAttribute('href', '/ticker?symbol=TOP')

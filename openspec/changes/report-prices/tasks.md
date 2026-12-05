@@ -1,0 +1,3 @@
+- [x] 1.1 Prices endpoint with tests
+- [x] 1.2 Price cards and charts in reports, the stock page and the watchlist
+- [x] 1.3 Citations removed from report text and the stock page

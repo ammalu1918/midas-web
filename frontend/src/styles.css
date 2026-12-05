@@ -158,6 +158,28 @@ button.link { background: none; border: 0; color: var(--muted); padding: 0.25rem
 .ranked th, .ranked td { padding-inline: 0.4rem; }
 .badge { display: inline-block; margin: 0.25rem 0.35rem 0 0; padding: 0.1rem 0.55rem; border-radius: 999px; background: var(--blue-soft); color: var(--heading-link); font-size: 0.78rem; font-weight: 600; }
 .prose { overflow-wrap: anywhere; white-space: pre-line; }
+.price-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1rem; margin-top: 1rem; }
+.price-grid:empty { display: none; }
+.price-card { margin: 0; min-width: 0; padding: 0.85rem 1rem; border: 1px solid var(--line); border-radius: 0.6rem; background: var(--surface); break-inside: avoid; }
+.stock > .price-card { margin-bottom: 1.5rem; }
+.price-card figcaption { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 0.75rem; }
+.price-card figcaption a { color: var(--heading-link); font-weight: 600; }
+.price-card figcaption strong { font-size: 1.25rem; }
+.price-card small { flex-basis: 100%; color: var(--muted); }
+.price-card .readout, .price-card .axis { margin: 0.4rem 0; font-size: 0.78rem; color: var(--muted); }
+.price-card .axis { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0 0.5rem; }
+.price-card .axis span { white-space: nowrap; }
+.price-card .axis span:nth-child(2):not(:last-child) { order: 1; flex-basis: 100%; text-align: center; }
+.price-card .plot { position: relative; height: 6.5rem; touch-action: pan-y; cursor: crosshair; }
+.stock > .price-card .plot { height: 13rem; }
+.price-card svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.price-card svg path { fill: none; vector-effect: non-scaling-stroke; }
+.price-card .series { stroke: var(--heading-link); stroke-width: 2; stroke-linejoin: round; }
+.price-card .grid { stroke: var(--line); stroke-width: 1; }
+.price-card .report-date { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 3; }
+.price-card .cursor { stroke: var(--muted); stroke-width: 1; }
+.price-card .dot { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: var(--heading-link); box-shadow: 0 0 0 2px var(--surface); transform: translate(-50%, -50%); pointer-events: none; }
+.price-card summary { cursor: pointer; font-size: 0.8rem; color: var(--muted); }
 .changes dt { font-weight: 600; margin-top: 0.5rem; }
 .changes dd { margin: 0; }
 .changes ul { margin: 0; padding-left: 1.25rem; }

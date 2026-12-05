@@ -11,6 +11,21 @@ function sections(markdown: string): string[] {
     .map((title) => title.replace(/[*_`]/g, ''))
 }
 
+/** The text without each thesis's "Citations:" list. Code blocks are left as they are. */
+export function withoutCitations(markdown: string): string {
+  let fenced = false
+  let dropping = false
+  return markdown
+    .split('\n')
+    .filter((line) => {
+      if (line.startsWith('```')) fenced = !fenced
+      if (!fenced && /^- Citations:\s*$/.test(line)) dropping = true
+      else if (dropping && !/^\s+- /.test(line)) dropping = false
+      return !dropping
+    })
+    .join('\n')
+}
+
 function download(markdown: string, name: string) {
   const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown' }))
   const link = document.createElement('a')
@@ -21,7 +36,8 @@ function download(markdown: string, name: string) {
 }
 
 /** Renders markdown without raw HTML: embedded tags are dropped, never parsed. */
-export default function Report({ markdown, name = 'report' }: { markdown: string; name?: string }) {
+export default function Report({ markdown: saved, name = 'report' }: { markdown: string; name?: string }) {
+  const markdown = withoutCitations(saved)
   const body = useRef<HTMLElement>(null)
   const [copied, setCopied] = useState<'yes' | 'no' | null>(null)
   const titles = sections(markdown)

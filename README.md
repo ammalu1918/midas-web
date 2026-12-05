@@ -28,7 +28,7 @@ Set these in the environment (see `backend/.env.example`). They are validated at
 | `MIDAS_A2A_URL` | no | midas A2A server URL (default `http://127.0.0.1:9999/`) |
 | `MIDAS_A2A_TOKEN` | no | Bearer token sent to the A2A server; must match the agent's |
 | `MIDAS_WEB_BASE_URL` | yes | Public URL of this app, e.g. `https://midas.example.com`; `https` makes the cookie `Secure` |
-| `POLYGON_API_KEY` | no | Polygon key for the track record page, which is off without it; kept server-side |
+| `POLYGON_API_KEY` | no | Polygon key for the track record page and the price charts, which are off without it; kept server-side |
 
 ## Database
 

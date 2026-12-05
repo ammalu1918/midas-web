@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { getDecisions } from '../api/client'
 import type { Changes, Decisions as Result, ScoreChange } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
+import { PriceCard } from './PriceChart'
 import { Badges, hasUnconfirmed, score, UNCONFIRMED_NOTE, UnconfirmedHeadlines } from './results'
 
 const Stock = ({ ticker }: { ticker: string }) => <Link to={`/stocks/${encodeURIComponent(ticker)}`}>{ticker}</Link>
@@ -110,6 +111,11 @@ export default function Decisions({ reportId }: { reportId: string }) {
             ))}
           </tbody>
         </table>
+      </div>
+      <div className="price-grid">
+        {result.names.map((n) => (
+          <PriceCard key={n.ticker} symbol={n.ticker} asOf={result.as_of} />
+        ))}
       </div>
       {result.names.some(hasUnconfirmed) && (
         <>

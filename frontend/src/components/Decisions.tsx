@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { getDecisions } from '../api/client'
 import type { Changes, Decisions as Result, ScoreChange } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
+import CallGroups, { PassedOver, Stock } from './CallGroups'
 import { PriceCard } from './PriceChart'
-import { Badges, hasUnconfirmed, score, UNCONFIRMED_NOTE, UnconfirmedHeadlines } from './results'
-
-const Stock = ({ ticker }: { ticker: string }) => <Link to={`/stocks/${encodeURIComponent(ticker)}`}>{ticker}</Link>
+import { hasUnconfirmed, score, UNCONFIRMED_NOTE, UnconfirmedHeadlines } from './results'
 
 const names = (tickers: string[]) =>
   tickers.length === 0
@@ -83,35 +81,8 @@ export default function Decisions({ reportId }: { reportId: string }) {
     <section className="decisions" aria-label="Ranked results">
       <h2>Ranked results</h2>
       <p className="muted">As of {result.as_of}. Research only, not investment advice.</p>
-      <div className="table-scroll" role="group" aria-label="Ranked table" tabIndex={0}>
-        <table className="ranked">
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col">Action</th>
-              <th scope="col">Score</th>
-              <th scope="col">Reason</th>
-            </tr>
-          </thead>
-          <tbody>
-            {result.names.map((n) => (
-              <tr key={n.ticker}>
-                <th scope="row">
-                  <Stock ticker={n.ticker} />
-                </th>
-                <td>{n.action ?? 'No call'}</td>
-                <td>{score(n.score)}</td>
-                <td className="reason">
-                  {(n.status === 'skipped' ? n.skip_reason : n.reason) ?? ''}
-                  <div>
-                    <Badges skipped={n.status === 'skipped'} news={n.data.news.status} unconfirmed={hasUnconfirmed(n)} />
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <CallGroups names={result.names} weekly={result.weekly} />
+      <PassedOver excluded={result.excluded} />
       <div className="price-grid">
         {result.names.map((n) => (
           <PriceCard key={n.ticker} symbol={n.ticker} asOf={result.as_of} />

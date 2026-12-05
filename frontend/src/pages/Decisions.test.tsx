@@ -21,6 +21,8 @@ const report = {
 const decisions = {
   available: true,
   as_of: '2026-11-30',
+  weekly: true,
+  excluded: [],
   names: [
     name('TOP', { action: 'Buy', score: 0.8 }),
     name('QUIET', { data: { news: { status: 'none' } } }),
@@ -56,14 +58,17 @@ function setup(path: string, answer: object = decisions) {
   )
 }
 
+/** The name rows of every group, without the header rows. */
+const bodyRows = (region: HTMLElement) => within(region).getAllByRole('row').filter((r) => within(r).queryByRole('rowheader'))
+
 const open = async () => userEvent.click(await screen.findByRole('button', { name: /^Open Weekly top 10/ }))
 
 describe('decision view', () => {
-  it('ranks names, shows data gaps and lists changes', async () => {
+  it('groups names by call, shows data gaps and lists changes', async () => {
     setup('/history')
     await open()
     const ranked = await screen.findByRole('region', { name: 'Ranked results' })
-    const rows = within(ranked).getAllByRole('row').slice(1)
+    const rows = bodyRows(ranked)
     expect(rows.map((r) => within(r).getByRole('link').textContent)).toEqual(['TOP', 'QUIET', 'GONE'])
     expect(within(rows[0]).queryByText(/news/i)).not.toBeInTheDocument()
     expect(within(rows[1]).getByText('No news found')).toBeInTheDocument()
@@ -111,7 +116,7 @@ describe('decision view', () => {
     setup(path)
     if (path === '/ticker') await userEvent.type(await screen.findByLabelText('Ticker symbol'), 'TOP')
     await userEvent.click(await screen.findByRole('button', { name: button }))
-    await userEvent.click(within(await screen.findByRole('table')).getByRole('link', { name: 'TOP' }))
+    await userEvent.click(within(await screen.findByRole('table', { name: 'Buy' })).getByRole('link', { name: 'TOP' }))
     await screen.findByRole('heading', { level: 1, name: 'TOP' })
     await userEvent.click(screen.getByRole('link', { name: path === '/ticker' ? 'Ticker' : /Weekly top 10/ }))
     expect(await screen.findByText('Body text')).toBeInTheDocument()
@@ -128,7 +133,7 @@ describe('decision view', () => {
     server.use(http.post('/api/reports/weekly', () => HttpResponse.json(job)))
     setup('/weekly')
     await userEvent.click(await screen.findByRole('button', { name: /^Get this week/ }))
-    await userEvent.click(within(await screen.findByRole('table')).getByRole('link', { name: 'TOP' }))
+    await userEvent.click(within(await screen.findByRole('table', { name: 'Buy' })).getByRole('link', { name: 'TOP' }))
     server.use(http.get('/api/jobs/w', () => HttpResponse.json({}, { status: 404 })))
     await userEvent.click(screen.getByRole('link', { name: /Weekly top 10/ }))
     expect(await screen.findByText('Your report will appear here.')).toBeInTheDocument()
@@ -173,7 +178,7 @@ describe('decision view', () => {
     setup('/history', { ...decisions, names: [flagged, name('BBB')] })
     await open()
     const ranked = await screen.findByRole('region', { name: 'Ranked results' })
-    const rows = within(ranked).getAllByRole('row').slice(1)
+    const rows = bodyRows(ranked)
     expect(within(rows[0]).getByText('Unconfirmed news')).toBeInTheDocument()
     expect(within(rows[1]).queryByText('Unconfirmed news')).not.toBeInTheDocument()
     await userEvent.click(within(ranked).getByText('AAA: 2 unconfirmed'))
@@ -203,7 +208,7 @@ describe('decision view', () => {
   it('opens a stock page with its history and cases, without cited figures', async () => {
     setup('/history')
     await open()
-    await userEvent.click(within(await screen.findByRole('table')).getByRole('link', { name: 'TOP' }))
+    await userEvent.click(within(await screen.findByRole('table', { name: 'Buy' })).getByRole('link', { name: 'TOP' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'TOP' })).toBeInTheDocument()
     expect(await screen.findByText('bull TOP')).toBeInTheDocument()
     expect(screen.getByText('bear TOP')).toBeInTheDocument()
@@ -212,5 +217,42 @@ describe('decision view', () => {
     const dates = screen.getAllByRole('rowheader', { name: /2026-/ }).map((c) => c.textContent)
     expect(dates).toEqual(['2026-11-30', '2026-11-23'])
     expect(screen.getByRole('link', { name: 'Analyze TOP' })).toHaveAttribute('href', '/ticker?symbol=TOP')
+  })
+
+  it('shows the screen facts of each call and the names the sector cap passed over', async () => {
+    const buy = name('BUY', { action: 'Buy', score: 0.4, weight: 0.2, screen_rank: 1, sector: 'Energy', stop_loss: 90, stop_distance: 0.1, target: 120 })
+    const sell = name('SELL', { action: 'Sell', score: -0.4, screen_rank: 6, sector: 'Utilities', low_evidence: '0 stored headlines in 30 days' })
+    setup('/history', { ...decisions, names: [buy, sell], excluded: [{ ticker: 'VLO', sector: 'Energy', screen_rank: 3, reason: 'sector cap' }] })
+    await open()
+    const ranked = await screen.findByRole('region', { name: 'Ranked results' })
+    const row = within(within(ranked).getByRole('table', { name: 'Buy' })).getAllByRole('row')[1]
+    expect(within(row).getAllByRole('cell').slice(0, 7).map((c) => c.textContent)).toEqual(['0.40', '1', 'Energy', '90.00', '10.0%', '120.00', '20.0%'])
+    expect(within(ranked).getByText('Cash: 80.0%')).toBeInTheDocument()
+    const sold = within(ranked).getByRole('table', { name: 'Sell' })
+    expect(within(sold).getByText('Low evidence: 0 stored headlines in 30 days')).toBeInTheDocument()
+    expect(within(sold).queryByRole('columnheader', { name: 'Target' })).not.toBeInTheDocument()
+    expect(within(ranked).getByRole('heading', { name: 'Hold' }).nextElementSibling).toHaveTextContent('None.')
+    expect(within(ranked).getByText('VLO (Energy, screen rank 3)')).toBeInTheDocument()
+  })
+
+  it('says a week has no Buy and sets the closest Holds apart', async () => {
+    const holds = ['A', 'B', 'C', 'D', 'E', 'F'].map((t) => name(t))
+    setup('/history', { ...decisions, names: holds })
+    await open()
+    const ranked = await screen.findByRole('region', { name: 'Ranked results' })
+    expect(within(ranked).getByText('No Buy candidates this week.')).toBeInTheDocument()
+    expect(within(ranked).getByText('Cash: 100.0%')).toBeInTheDocument()
+    expect(bodyRows(within(ranked).getByRole('table', { name: 'Closest Holds' }))).toHaveLength(5)
+    expect(bodyRows(within(ranked).getByRole('table', { name: 'Other Holds' }))).toHaveLength(1)
+    expect(within(ranked).queryByText(/sector cap/)).not.toBeInTheDocument()
+  })
+
+  it('shows a ticker report without weekly messages', async () => {
+    setup('/history', { ...decisions, weekly: false, changes: null, names: [name('ONE')] })
+    await open()
+    const ranked = await screen.findByRole('region', { name: 'Ranked results' })
+    expect(within(ranked).getByRole('table', { name: 'Hold' })).toBeInTheDocument()
+    expect(within(ranked).queryByText(/No Buy candidates|Cash:/)).not.toBeInTheDocument()
+    expect(within(ranked).queryByRole('heading', { name: 'Sell' })).not.toBeInTheDocument()
   })
 })

@@ -16,7 +16,13 @@ function Latest({ asOf, name }: { asOf: string; name: NameResult }) {
       <p>
         {name.action ?? 'No call'}, score {score(name.score)}
       </p>
-      <Badges skipped={false} news={name.data.news.status} unconfirmed={hasUnconfirmed(name)} />
+      {name.screen_rank != null && (
+        <p className="muted">
+          Screen rank {name.screen_rank}
+          {name.sector && `, ${name.sector}`}
+        </p>
+      )}
+      <Badges skipped={false} news={name.data.news.status} unconfirmed={hasUnconfirmed(name)} lowEvidence={name.low_evidence} />
       {[
         ['Reason', name.reason],
         ['Bull case', name.bull_case],

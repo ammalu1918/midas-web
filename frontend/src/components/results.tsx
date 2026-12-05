@@ -7,10 +7,23 @@ const NEWS_BADGE: Record<NewsStatus, string | null> = {
   unknown: 'News status unknown',
 }
 
-export function Badges({ skipped, news, unconfirmed = false }: { skipped: boolean; news: NewsStatus; unconfirmed?: boolean }) {
-  const labels = [skipped ? 'Skipped' : null, NEWS_BADGE[news], unconfirmed ? 'Unconfirmed news' : null].filter(
-    (l): l is string => l !== null,
-  )
+export function Badges({
+  skipped,
+  news,
+  unconfirmed = false,
+  lowEvidence,
+}: {
+  skipped: boolean
+  news: NewsStatus
+  unconfirmed?: boolean
+  lowEvidence?: string | null
+}) {
+  const labels = [
+    skipped ? 'Skipped' : null,
+    NEWS_BADGE[news],
+    unconfirmed ? 'Unconfirmed news' : null,
+    lowEvidence ? `Low evidence: ${lowEvidence}` : null,
+  ].filter((l): l is string => l !== null)
   return (
     <>
       {labels.map((label) => (

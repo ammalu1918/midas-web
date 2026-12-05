@@ -15,11 +15,14 @@ Name = dict[str, Any]
 
 
 def ranked(names: list[Name]) -> list[Name]:
-    """Highest score first; researched names without a score next; skipped names last."""
+    """Highest score first, then screen rank; researched names without a score next; skipped
+    names last."""
 
-    def order(name: Name) -> tuple[bool, bool, float, str]:
+    def order(name: Name) -> tuple[bool, bool, float, float, str]:
         score = name["score"]
-        return (name["status"] == "skipped", score is None, -(score or 0.0), name["ticker"])
+        # Records saved before screen ranks were kept have no such field.
+        rank = name.get("screen_rank") or float("inf")
+        return (name["status"] == "skipped", score is None, -(score or 0.0), rank, name["ticker"])
 
     return sorted(names, key=order)
 
@@ -148,7 +151,10 @@ def build_router() -> APIRouter:
         return {
             "available": True,
             "as_of": report.record["as_of"],
+            # A screened run has a shortlist size; a report on named tickers has none.
+            "weekly": report.record["shortlist"] is not None,
             "names": ranked(report.record["names"]),
+            "excluded": report.record.get("excluded", []),
             "changes": comparison(store, report),
         }
 

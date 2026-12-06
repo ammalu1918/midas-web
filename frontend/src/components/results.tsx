@@ -1,4 +1,4 @@
-import type { NameResult, NewsStatus } from '../api/client'
+import type { NameResult, NewsReason, NewsStatus } from '../api/client'
 
 const NEWS_BADGE: Record<NewsStatus, string | null> = {
   used: null,
@@ -7,21 +7,35 @@ const NEWS_BADGE: Record<NewsStatus, string | null> = {
   unknown: 'News status unknown',
 }
 
+const NEWS_REASON: Record<NewsReason, string> = {
+  disabled: 'disabled for this method',
+  no_items: 'no items',
+  fetch_failure: 'the news fetch failed',
+}
+
 export function Badges({
   skipped,
   news,
+  newsReason,
   unconfirmed = false,
   lowEvidence,
+  unstable = false,
+  nearThreshold = false,
 }: {
   skipped: boolean
   /** Left out where the report reads no news at all, as momentum does. */
   news?: NewsStatus
+  newsReason?: NewsReason | null
   unconfirmed?: boolean
   lowEvidence?: string | null
+  unstable?: boolean
+  nearThreshold?: boolean
 }) {
   const labels = [
     skipped ? 'Skipped' : null,
-    news ? NEWS_BADGE[news] : null,
+    unstable ? 'Unstable' : null,
+    nearThreshold ? 'Near threshold' : null,
+    news ? (newsReason && news !== 'used' ? `News not used: ${NEWS_REASON[newsReason]}` : NEWS_BADGE[news]) : null,
     unconfirmed ? 'Unconfirmed news' : null,
     lowEvidence ? `Low evidence: ${lowEvidence}` : null,
   ].filter((l): l is string => l !== null)
@@ -52,6 +66,12 @@ export const reportName = (mode: string | undefined, shortlist: number | null, t
 export const notValidated = (name: string) => `Not validated: ${name} has no passing backtest. Do not rely on these calls.`
 
 export const score = (value: number | null) => (value === null ? '–' : value.toFixed(2))
+
+/** The runs behind a score, e.g. "0.15, 0.25, 0.20 (spread 0.10)"; empty for older reports. */
+export const runScores = (name: NameResult) =>
+  name.scores && name.scores.length > 1
+    ? `${name.scores.map((s) => s.toFixed(2)).join(', ')} (spread ${(name.spread ?? 0).toFixed(2)})`
+    : ''
 
 export const hasUnconfirmed = (name: NameResult) => (name.data.news.unconfirmed?.length ?? 0) > 0
 

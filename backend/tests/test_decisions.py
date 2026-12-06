@@ -370,6 +370,29 @@ def test_unconfirmed_headlines_are_kept() -> None:
     assert news["news"]["unconfirmed_omitted"] == 3
 
 
+def test_repeated_run_fields_and_the_news_reason_are_kept() -> None:
+    news = {"status": "not_used", "count": 0, "latest": None, "reason": "disabled"}
+    kept = parsed(
+        name("AAA", scores=[0.15, 0.25, 0.2], spread=0.1, near_threshold=True, unstable=True,
+             data={"news": news})
+    )["names"][0]
+    assert (kept["scores"], kept["spread"]) == ([0.15, 0.25, 0.2], 0.1)
+    assert kept["near_threshold"] is True and kept["unstable"] is True
+    assert kept["data"]["news"]["reason"] == "disabled"
+
+
+def test_a_record_from_an_older_agent_has_no_runs_and_no_reason() -> None:
+    kept = parsed(name("AAA"))["names"][0]
+    assert (kept["scores"], kept["spread"], kept["unstable"], kept["near_threshold"]) == (
+        [], None, False, False)
+    assert kept["data"]["news"]["reason"] is None
+
+
+def test_an_unknown_news_reason_makes_the_record_unusable() -> None:
+    news = {"status": "none", "count": 0, "latest": None, "reason": "because"}
+    assert parse_record(record(name("AAA", data={"news": news}))) is None
+
+
 @pytest.mark.parametrize(
     "url",
     ["javascript:alert(1)", "data:text/html,x", "//evil.test", "https://", "https://a b", "x"],

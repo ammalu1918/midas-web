@@ -66,6 +66,9 @@ function Table({ label, names, columns, mode }: TableProps) {
                   <Badges
                     skipped={n.status === 'skipped'}
                     news={rules(mode) ? undefined : n.data.news.status}
+                    newsReason={n.data.news.reason}
+                    unstable={n.unstable}
+                    nearThreshold={n.near_threshold}
                     unconfirmed={hasUnconfirmed(n)}
                     lowEvidence={n.low_evidence}
                   />

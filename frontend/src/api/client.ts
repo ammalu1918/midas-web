@@ -46,6 +46,7 @@ export interface SavedReport extends SavedSummary {
 
 export type Action = 'Buy' | 'Hold' | 'Sell'
 export type NewsStatus = 'used' | 'none' | 'not_used' | 'unknown'
+export type NewsReason = 'disabled' | 'no_items' | 'fetch_failure'
 
 export interface CitedFigure {
   source_id: string
@@ -91,11 +92,16 @@ export interface NameResult {
   sector?: string | null
   stop_distance?: number | null
   low_evidence?: string | null
+  /** Each run's score (`score` is their median) and how far they differ; absent in older reports. */
+  scores?: number[]
+  spread?: number | null
+  near_threshold?: boolean
+  unstable?: boolean
   bull_case: string | null
   bear_case: string | null
   citations: CitedFigure[]
   /** `unconfirmed` is absent in reports saved before headlines were listed. */
-  data: { news: { status: NewsStatus; unconfirmed?: Headline[]; unconfirmed_omitted?: number } }
+  data: { news: { status: NewsStatus; reason?: NewsReason | null; unconfirmed?: Headline[]; unconfirmed_omitted?: number } }
 }
 
 export interface ScoreChange {

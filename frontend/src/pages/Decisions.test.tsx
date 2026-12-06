@@ -221,6 +221,31 @@ describe('decision view', () => {
     expect(within(ranked).getByText('4 older unconfirmed headlines are not listed.')).toBeInTheDocument()
   })
 
+  it('flags unstable and near-threshold names, shows their runs and why news was not used', async () => {
+    const shaky = name('AAA', { scores: [0.6, 0.1, 0.7], spread: 0.6, unstable: true, data: { news: { status: 'not_used', reason: 'disabled' } } })
+    const edge = name('BBB', { scores: [0.25, 0.25, 0.25], spread: 0, near_threshold: true, data: { news: { status: 'none', reason: 'fetch_failure' } } })
+    setup('/history', { ...decisions, names: [shaky, edge, name('CCC')] })
+    await open()
+    const rows = bodyRows(await screen.findByRole('region', { name: 'Ranked results' }))
+    expect(within(rows[0]).getByText('Unstable')).toBeInTheDocument()
+    expect(within(rows[0]).getByText('News not used: disabled for this method')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('Near threshold')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('News not used: the news fetch failed')).toBeInTheDocument()
+    expect(within(rows[2]).queryByText('Unstable')).not.toBeInTheDocument()
+    expect(within(rows[2]).queryByText('Near threshold')).not.toBeInTheDocument()
+  })
+
+  it('shows the runs behind a score on the stock page', async () => {
+    const shaky = name('RUNS', { scores: [0.15, 0.25, 0.2], spread: 0.1 })
+    server.use(
+      http.get('/api/stocks/RUNS', () =>
+        HttpResponse.json({ symbol: 'RUNS', entries: [], latest: { as_of: '2026-11-30', report_id: 'w', name: shaky } }),
+      ),
+    )
+    setup('/stocks/RUNS')
+    expect(await screen.findByText('Runs: 0.15, 0.25, 0.20 (spread 0.10)')).toBeInTheDocument()
+  })
+
   it('shows a stock page unconfirmed headlines', async () => {
     const flagged = name('RUMOR', {
       data: { news: { status: 'none', unconfirmed: [{ title: 'Founder dies', url: '', publisher: '', available_at: '2026-11-29', claims: ['death'] }] } },

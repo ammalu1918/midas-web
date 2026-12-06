@@ -70,7 +70,15 @@ export const reportName = (
   return `Weekly ${strategy ? `${strategy.name} ` : ''}top ${shortlist ?? 10}${team ? ' (agent team)' : ''}${models}`
 }
 
-export const notValidated = (name: string) => `Not validated: ${name} has no passing backtest. Do not rely on these calls.`
+/** What the mode's backtest found (midas docs/validation); the agent's report carries the figures. */
+const BACKTEST: Record<string, string> = {
+  momentum:
+    'Weakly validated: momentum met its backtest rule (2022-12 to 2026-08), but the evidence is modest. These are rules, not forecasts.',
+  'long-term value': 'Not validated: long-term value failed its backtest. Do not rely on these calls.',
+}
+
+export const notValidated = (name: string) =>
+  BACKTEST[name] ?? `Not validated: ${name} has no passing backtest. Do not rely on these calls.`
 
 export const score = (value: number | null) => (value === null ? '–' : value.toFixed(2))
 

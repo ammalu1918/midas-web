@@ -125,6 +125,12 @@ The end-to-end smoke test alone: `uv run --project backend pytest backend/tests/
 - Weekly reports can be run with 1-20 names (default 10) and optionally the agent team, which costs
   more model tokens. This app needs a midas agent that
   accepts `record_orders` and keeps team and single-analyst runs, and each run's paper orders, apart.
+- The weekly page offers a choice of model (and, for a team, of analyst model) when the agent's
+  public card lists `x-midas-models`; otherwise the choice is left out. A report is kept for each
+  choice, so a different model is a new run that spends tokens. A choice equal to the agent's own
+  shares its report. Rules-based strategies use no model. Database schema moves forward by two
+  columns on `reports`; older code refuses the newer schema, so roll back by reverting and
+  restoring the schema version, as for earlier migrations.
 - A weekly report is dated the last Friday before today (UTC) and reused until the next Friday is
   over. Refresh the agent's data after Friday's close before the first request, or the report is
   saved without Friday's prices.

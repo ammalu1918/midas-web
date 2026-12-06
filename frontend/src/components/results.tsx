@@ -58,9 +58,16 @@ const RULES: Record<string, { name: string; rank: string }> = {
 
 export const rules = (mode: string | undefined) => (mode ? RULES[mode] : undefined)
 
-export const reportName = (mode: string | undefined, shortlist: number | null, team: boolean | null) => {
+export const reportName = (
+  mode: string | undefined,
+  shortlist: number | null,
+  team: boolean | null,
+  model = '',
+  analyst = '',
+) => {
   const strategy = rules(mode)
-  return `Weekly ${strategy ? `${strategy.name} ` : ''}top ${shortlist ?? 10}${team ? ' (agent team)' : ''}`
+  const models = model || analyst ? ` [${[model, analyst && `analysts ${analyst}`].filter(Boolean).join(', ')}]` : ''
+  return `Weekly ${strategy ? `${strategy.name} ` : ''}top ${shortlist ?? 10}${team ? ' (agent team)' : ''}${models}`
 }
 
 export const notValidated = (name: string) => `Not validated: ${name} has no passing backtest. Do not rely on these calls.`

@@ -230,11 +230,13 @@ class Away(ReportStore):
         super().save(report)
 
     def find_weekly(
-        self, week: date, shortlist: int, team: bool, mode: str = "balanced"
+        self, week: date, shortlist: int, team: bool, mode: str = "balanced",
+        model: str = "", analyst_model: str = "",
     ) -> SavedReport | None:
+        key = (week, shortlist, team, mode, model, analyst_model)
         if self.away:
-            return self.gone.find_weekly(week, shortlist, team, mode)
-        return super().find_weekly(week, shortlist, team, mode)
+            return self.gone.find_weekly(*key)
+        return super().find_weekly(*key)
 
 
 async def test_saving_during_an_outage_leaves_the_event_loop_free() -> None:

@@ -13,6 +13,7 @@ from midas_web.jobs import (
     JobNotFound,
     JobService,
     TooManyJobs,
+    UnknownModel,
 )
 from midas_web.record import Mode
 from midas_web.store import ReportStore, SavedReport
@@ -22,11 +23,16 @@ class WeeklyRequest(BaseModel):
     shortlist: StrictInt = Field(default=DEFAULT_SHORTLIST, ge=1, le=MAX_SHORTLIST)
     team: StrictBool = False
     mode: Mode = "balanced"
+    # Empty: the agent's own. Checked against what the agent offers when the job starts.
+    model: str = Field(default="", max_length=100)
+    analyst_model: str = Field(default="", max_length=100)
 
     @model_validator(mode="after")
     def _rules_have_no_team(self) -> "WeeklyRequest":
         if self.mode != "balanced" and self.team:
             raise ValueError("a rule-based strategy has no agent team")
+        if self.mode != "balanced" and (self.model or self.analyst_model):
+            raise ValueError("a rule-based strategy uses no model")
         return self
 
 
@@ -64,6 +70,8 @@ def saved_json(report: SavedReport, user: str) -> dict[str, Any]:
         "shortlist": report.shortlist,
         "team": report.team,
         "mode": report.mode,
+        "model": report.model,
+        "analyst_model": report.analyst_model,
         "deletable": report.kind == "ticker" and report.owner == user,
     }
 
@@ -94,13 +102,27 @@ def build_router() -> APIRouter:
         settings = body or WeeklyRequest()
         try:
             job = await _service(request).start_weekly(
-                user, settings.shortlist, settings.team, settings.mode
+                user, settings.shortlist, settings.team, settings.mode,
+                settings.model, settings.analyst_model,
             )
+        except UnknownModel:
+            raise api_error(
+                422, "VALIDATION_ERROR", "That model is not available."
+            ) from None
         except TooManyJobs:
             raise api_error(
                 429, "TOO_MANY_JOBS", "You already have a weekly report running."
             ) from None
         return job_json(job)
+
+    @router.get("/models")
+    async def models(request: Request, user: str = Depends(require_user)) -> dict[str, Any]:
+        """What the agent lets a user choose; empty when it offers no choice."""
+        info = await _service(request).models()
+        if info is None:
+            return {"allowed": [], "default": "", "default_analyst": ""}
+        return {"allowed": list(info.allowed), "default": info.default,
+                "default_analyst": info.default_analyst}
 
     @router.post("/reports/ticker", status_code=202)
     async def ticker(

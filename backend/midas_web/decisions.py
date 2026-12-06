@@ -75,7 +75,9 @@ def comparison(store: ReportStore, report: SavedReport) -> dict[str, Any] | None
         return None
     if report.as_of is None or report.shortlist is None or report.team is None:
         return None
-    previous = store.previous_weekly(report.as_of, report.shortlist, report.team, report.mode)
+    previous = store.previous_weekly(
+        report.as_of, report.shortlist, report.team, report.mode, report.model, report.analyst_model
+    )
     if previous is None:
         return {"status": "no_earlier_week"}
     if previous.record is None:

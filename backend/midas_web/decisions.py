@@ -157,6 +157,7 @@ def build_router() -> APIRouter:
             "mode": report.mode,
             "names": ranked(report.record["names"]),
             "excluded": report.record.get("excluded", []),
+            "unsupported": report.record.get("unsupported", []),
             "changes": comparison(store, report),
         }
 

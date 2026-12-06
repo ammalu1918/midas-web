@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import { getDecisions } from '../api/client'
 import type { Changes, Decisions as Result, ScoreChange } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
-import CallGroups, { PassedOver, Plans, Stock } from './CallGroups'
+import CallGroups, { PassedOver, Unsupported, Plans, Stock } from './CallGroups'
 import { PriceCard } from './PriceChart'
-import { hasUnconfirmed, NOT_VALIDATED, score, UNCONFIRMED_NOTE, UnconfirmedHeadlines } from './results'
+import { hasUnconfirmed, notValidated, rules, score, UNCONFIRMED_NOTE, UnconfirmedHeadlines } from './results'
 
 const names = (tickers: string[]) =>
   tickers.length === 0
@@ -77,18 +77,21 @@ export default function Decisions({ reportId }: { reportId: string }) {
   if (result === 'failed') return <p className="muted">Ranked results could not be loaded.</p>
   if (!result.available) return <p className="muted">Ranked results are not available for this report.</p>
 
+  const strategy = rules(result.mode)
+
   return (
     <section className="decisions" aria-label="Ranked results">
       <h2>Ranked results</h2>
       <p className="muted">As of {result.as_of}. Research only, not investment advice.</p>
-      {result.mode === 'momentum' && (
+      {strategy && (
         <p className="callout" role="note">
-          {NOT_VALIDATED}
+          {notValidated(strategy.name)}
         </p>
       )}
       <CallGroups names={result.names} weekly={result.weekly} mode={result.mode ?? 'balanced'} />
       <Plans names={result.names} />
       <PassedOver excluded={result.excluded} />
+      <Unsupported tickers={result.unsupported ?? []} />
       <div className="price-grid">
         {result.names.map((n) => (
           <PriceCard key={n.ticker} symbol={n.ticker} asOf={result.as_of} />

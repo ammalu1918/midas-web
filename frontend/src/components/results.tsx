@@ -36,10 +36,20 @@ export function Badges({
   )
 }
 
-export const reportName = (mode: string | undefined, shortlist: number | null, team: boolean | null) =>
-  `Weekly ${mode === 'momentum' ? 'momentum ' : ''}top ${shortlist ?? 10}${team ? ' (agent team)' : ''}`
+/** The strategies that rank and call by fixed rules, with no model and no news. */
+const RULES: Record<string, { name: string; rank: string }> = {
+  momentum: { name: 'momentum', rank: 'Momentum rank' },
+  long_term_value: { name: 'long-term value', rank: 'Value rank' },
+}
 
-export const NOT_VALIDATED = 'Not validated: momentum has no passing backtest. Do not rely on these calls.'
+export const rules = (mode: string | undefined) => (mode ? RULES[mode] : undefined)
+
+export const reportName = (mode: string | undefined, shortlist: number | null, team: boolean | null) => {
+  const strategy = rules(mode)
+  return `Weekly ${strategy ? `${strategy.name} ` : ''}top ${shortlist ?? 10}${team ? ' (agent team)' : ''}`
+}
+
+export const notValidated = (name: string) => `Not validated: ${name} has no passing backtest. Do not rely on these calls.`
 
 export const score = (value: number | null) => (value === null ? '–' : value.toFixed(2))
 

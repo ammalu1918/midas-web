@@ -66,7 +66,8 @@ export interface Headline {
 export interface Plan {
   buy_date: string
   review_date: string
-  stop: number
+  /** Null where the strategy sets no price stop, as long-term value does. */
+  stop: number | null
   exit_reasons: string[]
 }
 
@@ -80,7 +81,7 @@ export interface NameResult {
   weight?: number
   stop_loss?: number | null
   target?: number | null
-  /** A momentum Buy's rules-based plan. */
+  /** The rules-based plan of a Buy from a rule-based strategy. */
   plan?: Plan | null
   /** These four are absent in reports saved before the agent sent them. */
   screen_rank?: number | null
@@ -117,7 +118,7 @@ export interface Excluded {
 
 export type Decisions =
   | { available: false }
-  | { available: true; as_of: string; mode?: Mode; weekly: boolean; names: NameResult[]; excluded: Excluded[]; changes: Changes | null }
+  | { available: true; as_of: string; mode?: Mode; weekly: boolean; names: NameResult[]; excluded: Excluded[]; unsupported?: string[]; changes: Changes | null }
 
 export interface StockEntry {
   report_id: string
@@ -208,7 +209,7 @@ export const apiPost = <T>(path: string, body?: unknown) => request<T>(path, 'PO
 export const getMe = () => apiGet<Me>('/api/me')
 export const logout = () => apiPost<void>('/auth/logout')
 
-export type Mode = 'balanced' | 'momentum'
+export type Mode = 'balanced' | 'momentum' | 'long_term_value'
 
 export interface WeeklySettings {
   shortlist: number

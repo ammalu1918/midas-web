@@ -13,7 +13,7 @@ const buy = {
   bull_case: null, bear_case: null, citations: [], data: { news: { status: 'not_used' } },
 }
 
-function setup() {
+function setup(mode = 'momentum', names: unknown[] = [buy], unsupported: string[] = []) {
   const sent: unknown[] = []
   const job = { id: 'm', kind: 'weekly', status: 'completed', report: { markdown: 'Body text' } }
   server.use(
@@ -24,7 +24,7 @@ function setup() {
     }),
     http.get('/api/jobs/m', () => HttpResponse.json(job)),
     http.get('/api/reports/m/decisions', () =>
-      HttpResponse.json({ available: true, as_of: '2026-11-30', mode: 'momentum', weekly: true, names: [buy], excluded: [], changes: null }),
+      HttpResponse.json({ available: true, as_of: '2026-11-30', mode, weekly: true, names, excluded: [], unsupported, changes: null }),
     ),
   )
   render(
@@ -43,7 +43,7 @@ describe('momentum', () => {
     expect(options.map((o) => [o.textContent, o.disabled])).toEqual([
       ['Balanced', false],
       ['Momentum', false],
-      ['Long-term value (not available yet)', true],
+      ['Long-term value', false],
       ['Short-term value (not available yet)', true],
     ])
     expect(screen.getByLabelText('Agent team')).toBeInTheDocument()
@@ -65,5 +65,25 @@ describe('momentum', () => {
     const plans = within(ranked).getByRole('table', { name: 'Buy plans' })
     expect(plans).toHaveTextContent('2026-12-07')
     expect(plans).toHaveTextContent('close at or below the stop of 90.00')
+  })
+
+  it('asks for long-term value and shows a plan without a stop, and the REITs left out', async () => {
+    const value = {
+      ...buy, ticker: 'VAL', stop_loss: null, stop_distance: null, low_evidence: null,
+      plan: { ...plan, review_date: '2027-03-08', stop: null, exit_reasons: ['review on 2027-03-08'] },
+    }
+    const sent = setup('long_term_value', [value], ['SPG', 'O'])
+    await userEvent.selectOptions(await screen.findByLabelText('Strategy'), 'long_term_value')
+    expect(screen.queryByLabelText('Agent team')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /long-term value top 10/ }))
+    const ranked = await screen.findByRole('region', { name: 'Ranked results' })
+    expect(sent).toEqual([{ shortlist: 10, team: false, mode: 'long_term_value' }])
+    expect(within(ranked).getByRole('note')).toHaveTextContent('long-term value has no passing backtest')
+    const table = within(ranked).getByRole('table', { name: 'Buy' })
+    expect(within(table).getByRole('columnheader', { name: 'Value rank' })).toBeInTheDocument()
+    expect(within(table).queryByRole('columnheader', { name: 'Stop-loss' })).not.toBeInTheDocument()
+    expect(within(ranked).getByRole('table', { name: 'Buy plans' })).toHaveTextContent('2027-03-08')
+    expect(within(ranked).getByText('SPG, O')).toBeInTheDocument()
+    expect(within(ranked).queryByText(/volatility-based/)).not.toBeInTheDocument()
   })
 })

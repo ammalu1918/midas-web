@@ -29,9 +29,9 @@ const MOMENTUM = rankedBy('momentum')
 const LONG_TERM = rankedBy('long_term_value')
 const COLUMNS: Record<Mode, { buy: Column[]; hold: Column[]; rest: Column[] }> = {
   balanced: { buy: [...SCREEN, ...STOP, ['Target', (n) => money(n.target)], WEIGHT], hold: [...SCREEN, ...STOP], rest: SCREEN },
-  // Neither sets a target; long-term value sets no stop either.
+  // Neither sets a target.
   momentum: { buy: [...MOMENTUM, ...STOP, WEIGHT], hold: [...MOMENTUM, ...STOP], rest: MOMENTUM },
-  long_term_value: { buy: [...LONG_TERM, WEIGHT], hold: LONG_TERM, rest: LONG_TERM },
+  long_term_value: { buy: [...LONG_TERM, ...STOP, WEIGHT], hold: [...LONG_TERM, ...STOP], rest: LONG_TERM },
 }
 
 type TableProps = { label: string; names: NameResult[]; columns: Column[]; mode: Mode }

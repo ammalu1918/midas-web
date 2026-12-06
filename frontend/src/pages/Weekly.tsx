@@ -25,7 +25,7 @@ const ABOUT: Record<Mode, string> = {
   momentum:
     'Only stocks that pass every Buy test, strongest recent performers first. Fixed rules from prices, no model. Its backtest passed, but the evidence is modest.',
   long_term_value:
-    'Earnings yield and return on assets, using average years for cyclical companies. Fixed rules, no model, REITs left out. Its backtest failed, so do not rely on it.',
+    'Earnings yield and return on assets, each the median of up to five years, with at least three years and at most one loss year. Fixed rules, no model, REITs left out. Its backtest failed, so do not rely on it.',
 }
 
 // Balanced is sent without a mode, as before there were any.

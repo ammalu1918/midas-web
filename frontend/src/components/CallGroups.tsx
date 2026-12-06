@@ -15,6 +15,7 @@ const SCREEN: Column[] = [
   ['Score', (n) => score(n.score)],
   ['Screen rank', (n) => String(n.screen_rank ?? '–')],
   ['Sector', (n) => n.sector ?? '–'],
+  ['Last close', (n) => (n.price == null ? '–' : `${money(n.price)}${n.price_date ? ` (${n.price_date})` : ''}`)],
 ]
 const STOP: Column[] = [
   ['Stop-loss', (n) => money(n.stop_loss)],

@@ -251,13 +251,13 @@ describe('decision view', () => {
   })
 
   it('shows the screen facts of each call and the names the sector cap passed over', async () => {
-    const buy = name('BUY', { action: 'Buy', score: 0.4, weight: 0.2, screen_rank: 1, sector: 'Energy', stop_loss: 90, stop_distance: 0.1, target: 120 })
+    const buy = name('BUY', { action: 'Buy', score: 0.4, weight: 0.2, price: 100, price_date: '2026-11-27', screen_rank: 1, sector: 'Energy', stop_loss: 90, stop_distance: 0.1, target: 120 })
     const sell = name('SELL', { action: 'Sell', score: -0.4, screen_rank: 6, sector: 'Utilities', low_evidence: '0 stored headlines in 30 days' })
     setup('/history', { ...decisions, names: [buy, sell], excluded: [{ ticker: 'VLO', sector: 'Energy', screen_rank: 3, reason: 'sector cap' }] })
     await open()
     const ranked = await screen.findByRole('region', { name: 'Ranked results' })
     const row = within(within(ranked).getByRole('table', { name: 'Buy' })).getAllByRole('row')[1]
-    expect(within(row).getAllByRole('cell').slice(0, 7).map((c) => c.textContent)).toEqual(['0.40', '1', 'Energy', '90.00', '10.0%', '120.00', '20.0%'])
+    expect(within(row).getAllByRole('cell').slice(0, 8).map((c) => c.textContent)).toEqual(['0.40', '1', 'Energy', '100.00 (2026-11-27)', '90.00', '10.0%', '120.00', '20.0%'])
     expect(within(ranked).getByText('Cash: 80.0%')).toBeInTheDocument()
     const sold = within(ranked).getByRole('table', { name: 'Sell' })
     expect(within(sold).getByText('Low evidence: 0 stored headlines in 30 days')).toBeInTheDocument()

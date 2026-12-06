@@ -57,7 +57,7 @@ describe('momentum', () => {
     await userEvent.click(screen.getByRole('button', { name: /momentum top 10/ }))
     const ranked = await screen.findByRole('region', { name: 'Ranked results' })
     expect(sent).toEqual([{ shortlist: 10, team: false, mode: 'momentum' }])
-    expect(within(ranked).getByRole('note')).toHaveTextContent('Weakly validated')
+    expect(within(ranked).getByRole('note')).toHaveTextContent('Backtest passed, but the evidence is modest')
     const table = within(ranked).getByRole('table', { name: 'Buy' })
     expect(within(table).getByRole('columnheader', { name: 'Momentum rank' })).toBeInTheDocument()
     expect(within(table).queryByRole('columnheader', { name: 'Target' })).not.toBeInTheDocument()

@@ -53,10 +53,10 @@ def make(now: datetime | None = None) -> tuple[JobService, FakeClient]:
     return JobService(client, clock=lambda: moment), client
 
 
-async def test_weekly_uses_monday_of_iso_week_and_shortlist_10() -> None:
+async def test_weekly_uses_the_last_friday_and_shortlist_10() -> None:
     svc, client = make()
     job = await svc.start_weekly(ALICE)
-    assert client.weekly == [(date(2026, 11, 30), 10)]
+    assert client.weekly == [(date(2026, 11, 27), 10)]
     assert job.kind == "weekly"
     assert job.status == "queued"
     assert job.owner == ALICE
@@ -93,13 +93,21 @@ async def test_weekly_not_reused_when_unsuccessful(state: str) -> None:
     assert len(client.weekly) == 2
 
 
-async def test_weekly_week_boundary() -> None:
-    svc, client = make(datetime(2026, 12, 6, 23, 59, tzinfo=UTC))  # Sunday
+@pytest.mark.parametrize(
+    ("now", "friday"),
+    [
+        (datetime(2026, 12, 4, 23, 59, tzinfo=UTC), date(2026, 11, 27)),  # Friday: not over yet
+        (datetime(2026, 12, 5, 0, 0, tzinfo=UTC), date(2026, 12, 4)),  # Saturday
+        (datetime(2026, 12, 6, 23, 59, tzinfo=UTC), date(2026, 12, 4)),  # Sunday
+        (datetime(2026, 12, 7, 0, 0, tzinfo=UTC), date(2026, 12, 4)),  # Monday
+        (datetime(2026, 12, 10, 12, 0, tzinfo=UTC), date(2026, 12, 4)),  # Thursday
+        (datetime(2026, 12, 12, 0, 0, tzinfo=UTC), date(2026, 12, 11)),  # next Saturday
+    ],
+)
+async def test_weekly_report_date_is_the_last_completed_friday(now: datetime, friday: date) -> None:
+    svc, client = make(now)
     await svc.start_weekly(ALICE)
-    assert client.weekly[0][0] == date(2026, 11, 30)
-    svc2, client2 = make(datetime(2026, 12, 7, 0, 0, tzinfo=UTC))  # Monday
-    await svc2.start_weekly(ALICE)
-    assert client2.weekly[0][0] == date(2026, 12, 7)
+    assert client.weekly[0][0] == friday
 
 
 async def test_concurrent_weekly_starts_submit_once() -> None:
@@ -380,7 +388,7 @@ async def test_weekly_cache_survives_ttl_within_same_week() -> None:
     job = await svc.start_weekly(ALICE)
     client.tasks[job.task_id or ""] = AgentTask("completed", "# r", None)
     await svc.get(job.id, ALICE)
-    now[0] += timedelta(hours=25)  # still the same ISO week
+    now[0] += timedelta(hours=25)  # still the same report date
     await svc.start_ticker(BOB, "AAPL")  # any new job triggers eviction
     again = await svc.start_weekly(ALICE)
     assert len(client.weekly) == 1, "completed weekly report re-requested from agent within same week"

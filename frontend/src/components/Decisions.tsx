@@ -34,7 +34,7 @@ function SinceLastWeek({ changes }: { changes: Changes }) {
   if (changes.status === 'earlier_week_not_ranked') {
     return (
       <p className="muted">
-        There is nothing to compare with: the report for the week of {changes.as_of} has no ranked results.
+        There is nothing to compare with: the report as of {changes.as_of} has no ranked results.
       </p>
     )
   }
@@ -115,7 +115,7 @@ export default function Decisions({ reportId }: { reportId: string }) {
         <>
           <h3>
             What changed
-            {result.changes.status === 'compared' ? ` since the week of ${result.changes.as_of}` : ''}
+            {result.changes.status === 'compared' ? ` since the report as of ${result.changes.as_of}` : ''}
           </h3>
           <SinceLastWeek changes={result.changes} />
         </>

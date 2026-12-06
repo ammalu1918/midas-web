@@ -68,8 +68,8 @@ export default function Weekly({ pollMs }: { pollMs?: number }) {
       <h1>Weekly top 10</h1>
       <div className="columns">
         <div className="card">
-          <h2>This week</h2>
-          <p className="muted">The top names, grouped by the call made on them. Reports are shared and reused for the week.</p>
+          <h2>Last completed week</h2>
+          <p className="muted">The top names, grouped by the call made on them. A report is dated the last completed Friday, shared, and reused until the next one.</p>
           <fieldset className="settings" disabled={running}>
             <legend>Settings</legend>
             <label>
@@ -110,7 +110,7 @@ export default function Weekly({ pollMs }: { pollMs?: number }) {
           {state.phase !== 'completed' && <p className="callout">A new report can take a few minutes.</p>}
           {state.phase !== 'failed' && state.phase !== 'rejected' && (
             <button type="button" onClick={start} disabled={running}>
-              Get this week's {strategy ? `${strategy.name} ` : ''}top {shortlist}
+              Get the weekly {strategy ? `${strategy.name} ` : ''}top {shortlist}
             </button>
           )}
           {running && (

@@ -33,7 +33,7 @@ describe('weekly settings', () => {
     expect(screen.getByText(/costs more model tokens/)).toBeInTheDocument()
     expect(screen.queryByText(/paper orders are left unchanged/)).not.toBeInTheDocument()
     expect(bodies).toEqual([])
-    await userEvent.click(screen.getByRole('button', { name: "Get this week's top 10" }))
+    await userEvent.click(screen.getByRole('button', { name: "Get the weekly top 10" }))
     await screen.findByRole('alert')
     expect(bodies).toEqual([{ shortlist: 10, team: false }])
   })
@@ -43,14 +43,14 @@ describe('weekly settings', () => {
     await userEvent.selectOptions(await screen.findByLabelText('Shortlist size'), '5')
     await userEvent.click(screen.getByRole('checkbox', { name: 'Agent team' }))
     expect(screen.getByText(/paper orders are left unchanged/)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: "Get this week's top 5" }))
+    await userEvent.click(screen.getByRole('button', { name: "Get the weekly top 5" }))
     await screen.findByRole('alert')
     expect(bodies).toEqual([{ shortlist: 5, team: true }])
   })
 
   it('explains a second run', async () => {
     setup(() => HttpResponse.json({ error: { code: 'TOO_MANY_JOBS', message: 'x' } }, { status: 429 }))
-    await userEvent.click(await screen.findByRole('button', { name: "Get this week's top 10" }))
+    await userEvent.click(await screen.findByRole('button', { name: "Get the weekly top 10" }))
     expect(await screen.findByRole('alert')).toHaveTextContent('already have a weekly report running')
   })
 
@@ -58,8 +58,8 @@ describe('weekly settings', () => {
     setup(() =>
       HttpResponse.json({ id: 'w', kind: 'weekly', status: 'completed', report: { markdown: 'Done body' } }, { status: 202 }),
     )
-    await userEvent.click(await screen.findByRole('button', { name: "Get this week's top 10" }))
+    await userEvent.click(await screen.findByRole('button', { name: "Get the weekly top 10" }))
     expect(await screen.findByText('Done body')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: "Get this week's top 10" })).toBeEnabled()
+    expect(screen.getByRole('button', { name: "Get the weekly top 10" })).toBeEnabled()
   })
 })

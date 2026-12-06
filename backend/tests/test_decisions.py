@@ -162,10 +162,11 @@ async def test_record_is_saved_and_survives_a_restart(tmp_path: Path) -> None:
     client = FakeClient()
     svc = JobService(client, clock=lambda: NOW, store=make_store(tmp_path / "r.db"))
     job = await svc.start_weekly(ALICE)
-    client.tasks["w-1"] = AgentTask("completed", "# W", None, record=parsed(name("AAA")))
+    run = parsed(name("AAA"), as_of="2026-11-27")  # the date the run asked for
+    client.tasks["w-1"] = AgentTask("completed", "# W", None, record=run)
     await svc.poll_unfinished()
     stored = make_store(tmp_path / "r.db").get_visible(job.id, BOB)
-    assert stored is not None and stored.record == parsed(name("AAA"))
+    assert stored is not None and stored.record == run
     again = JobService(client, clock=lambda: NOW, store=make_store(tmp_path / "r.db"))
     assert (await again.start_weekly(BOB)).record == stored.record
 

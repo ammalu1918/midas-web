@@ -254,3 +254,30 @@ export const removeFromWatchlist = (symbol: string) =>
   request<void>(`/api/watchlist/${encodeURIComponent(symbol)}`, 'DELETE')
 
 export const getTrackRecord = () => apiGet<TrackRecord>('/api/track-record')
+
+export interface TokenUsage {
+  model: string
+  calls: number
+  input_tokens: number
+  cache_write_tokens: number
+  cache_read_tokens: number
+  output_tokens: number
+  /** A list-price estimate; null where the agent has no price for the model. */
+  cost_usd: number | null
+}
+
+export interface UsageReport {
+  id: string
+  kind: 'weekly' | 'ticker'
+  symbol: string | null
+  mode: Mode
+  shortlist: number | null
+  team: boolean | null
+  as_of: string | null
+  completed_at: string
+  mine: boolean
+  /** Null where nothing was counted, as for reports made before counting. */
+  usage: TokenUsage | null
+}
+
+export const getTokenUsage = () => apiGet<{ reports: UsageReport[] }>('/api/token-usage')

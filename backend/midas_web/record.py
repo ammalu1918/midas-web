@@ -133,6 +133,21 @@ class Excluded(_Strict):
     reason: Short
 
 
+Count = Annotated[int, Field(ge=0, le=10**12)]
+
+
+class Usage(_Strict):
+    """What the agent's run asked of the model."""
+
+    model: Short
+    calls: Count
+    input_tokens: Count
+    cache_write_tokens: Count
+    cache_read_tokens: Count
+    output_tokens: Count
+    cost_usd: Annotated[float, Field(ge=0, le=1e9)] | None  # list-price estimate
+
+
 class Record(_Strict):
     version: Literal[1]
     as_of: date
@@ -142,6 +157,7 @@ class Record(_Strict):
     excluded: list[Excluded] = Field(default_factory=list, max_length=MAX_EXCLUDED)
     mode: Mode = "balanced"
     validated: bool | None = None  # False: the mode has no passing backtest
+    usage: Usage | None = None  # absent from agents and reports that do not count
     unsupported: list[Ticker] = Field(default_factory=list, max_length=MAX_EXCLUDED)
 
     @field_validator("names")

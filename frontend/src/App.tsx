@@ -6,6 +6,7 @@ import History from './pages/History'
 import Login from './pages/Login'
 import Stock from './pages/Stock'
 import Ticker from './pages/Ticker'
+import Costs from './pages/Costs'
 import TrackRecord from './pages/TrackRecord'
 import Watchlist from './pages/Watchlist'
 import Weekly from './pages/Weekly'
@@ -35,6 +36,7 @@ export default function App() {
             <Route path="/watchlist" element={<Watchlist />} />
             <Route path="/history" element={<History />} />
             <Route path="/track-record" element={<TrackRecord />} />
+            <Route path="/costs" element={<Costs />} />
           </Route>
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

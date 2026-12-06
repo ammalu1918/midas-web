@@ -88,12 +88,15 @@ class Citation(_Strict):
     available_at: date
 
 
+Mode = Literal["balanced", "momentum", "long_term_value"]
+
+
 class Plan(_Strict):
-    """The agent's rules-based plan for a momentum Buy."""
+    """The agent's rules-based plan for a Buy of a rule-based mode."""
 
     buy_date: date
     review_date: date
-    stop: Price
+    stop: Price | None  # None: long-term value plans have no price stop
     exit_reasons: list[Short] = Field(max_length=10)
 
 
@@ -137,8 +140,9 @@ class Record(_Strict):
     shortlist: int | None = Field(ge=1, le=100)
     names: list[Name] = Field(max_length=MAX_NAMES)
     excluded: list[Excluded] = Field(default_factory=list, max_length=MAX_EXCLUDED)
-    mode: Literal["balanced", "momentum"] = "balanced"
+    mode: Mode = "balanced"
     validated: bool | None = None  # False: the mode has no passing backtest
+    unsupported: list[Ticker] = Field(default_factory=list, max_length=MAX_EXCLUDED)
 
     @field_validator("names")
     @classmethod

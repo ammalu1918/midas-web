@@ -4,17 +4,20 @@ import type { Mode, WeeklySettings } from '../api/client'
 import Decisions from '../components/Decisions'
 import Progress from '../components/Progress'
 import Report from '../components/Report'
+import { rules } from '../components/results'
 import { useAuth } from '../auth/AuthContext'
 import { useJob, useRememberedMeta } from '../hooks/useJob'
 
 const isSettings = (v: unknown): v is WeeklySettings => {
   const s = v as Partial<WeeklySettings> | null
-  return typeof s?.shortlist === 'number' && typeof s.team === 'boolean' && [undefined, 'balanced', 'momentum'].includes(s.mode)
+  return typeof s?.shortlist === 'number' && typeof s.team === 'boolean' && [undefined, 'balanced', 'momentum', 'long_term_value'].includes(s.mode)
 }
 
 const ABOUT: Record<Mode, string> = {
   balanced: "Value, quality, momentum and low volatility pick the names; the agent's research decides each call.",
   momentum: 'Recent performers, ranked and called by fixed rules from prices. No model, and not validated by a backtest.',
+  long_term_value:
+    'Earnings yield and return on assets, using average years for cyclical companies. Fixed rules, no model, REITs left out, and not validated by a backtest.',
 }
 
 // Balanced is sent without a mode, as before there were any.
@@ -55,6 +58,8 @@ export default function Weekly({ pollMs }: { pollMs?: number }) {
     void startRun()
   }
   const running = state.phase === 'running'
+  const strategy = rules(mode)
+  const asked = rules(requested.mode)
   const isDefault = mode === 'balanced' && shortlist === DEFAULT_WEEKLY.shortlist && team === DEFAULT_WEEKLY.team
 
   return (
@@ -71,9 +76,7 @@ export default function Weekly({ pollMs }: { pollMs?: number }) {
               <select value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
                 <option value="balanced">Balanced</option>
                 <option value="momentum">Momentum</option>
-                <option value="long_term_value" disabled>
-                  Long-term value (not available yet)
-                </option>
+                <option value="long_term_value">Long-term value</option>
                 <option value="short_term_value" disabled>
                   Short-term value (not available yet)
                 </option>
@@ -106,7 +109,7 @@ export default function Weekly({ pollMs }: { pollMs?: number }) {
           {state.phase !== 'completed' && <p className="callout">A new report can take a few minutes.</p>}
           {state.phase !== 'failed' && state.phase !== 'rejected' && (
             <button type="button" onClick={start} disabled={running}>
-              Get this week's {mode === 'momentum' ? 'momentum ' : ''}top {shortlist}
+              Get this week's {strategy ? `${strategy.name} ` : ''}top {shortlist}
             </button>
           )}
           {running && (
@@ -127,7 +130,7 @@ export default function Weekly({ pollMs }: { pollMs?: number }) {
               <Decisions key={state.id} reportId={state.id} />
               <Report
                 markdown={state.markdown}
-                name={`weekly-${requested.mode === 'momentum' ? 'momentum-' : ''}top-${requested.shortlist}${requested.team ? '-team' : ''}`}
+                name={`weekly-${asked ? `${asked.name.replaceAll(' ', '-')}-` : ''}top-${requested.shortlist}${requested.team ? '-team' : ''}`}
               />
             </>
           ) : (

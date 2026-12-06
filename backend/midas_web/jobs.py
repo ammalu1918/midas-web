@@ -16,7 +16,8 @@ log = logging.getLogger(__name__)
 
 DEFAULT_SHORTLIST = 10
 MAX_SHORTLIST = 20
-BALANCED, MOMENTUM = "balanced", "momentum"
+BALANCED = "balanced"
+RULE_MODES = ("momentum", "long_term_value")  # ranked and called by fixed rules, with no team
 MAX_TICKER_LENGTH = 8
 TICKER_PATTERN = re.compile(r"^(?=.{1,8}$)[A-Za-z]+(\.[A-Za-z]+)?$", re.ASCII)
 FINAL = frozenset({"completed", "rejected", "failed", "canceled"})
@@ -144,7 +145,7 @@ class JobService:
     ) -> Job:
         if not 1 <= shortlist <= MAX_SHORTLIST:
             raise ValueError("invalid shortlist")
-        if mode not in (BALANCED, MOMENTUM) or (mode == MOMENTUM and team):
+        if mode not in (BALANCED, *RULE_MODES) or (mode in RULE_MODES and team):
             raise ValueError("invalid mode")
         week = _monday(self._clock())
         key = (week, shortlist, team, mode)

@@ -45,7 +45,8 @@ async def test_each_mode_has_its_own_weekly_report(tmp_path: Path) -> None:
     assert await svc.start_weekly("c@x.com", mode="momentum") is other
 
 
-@pytest.mark.parametrize("kwargs", [{"mode": "momentum", "team": True}, {"mode": "long_term"}])
+@pytest.mark.parametrize("kwargs", [{"mode": "momentum", "team": True}, {"mode": "long_term"},
+                                    {"mode": "long_term_value", "team": True}])
 async def test_settings_the_agent_would_refuse(tmp_path: Path, kwargs: dict[str, Any]) -> None:
     client = FakeClient()
     svc = JobService(client, clock=lambda: NOW, store=make_store(tmp_path / "r.db"))
@@ -81,3 +82,20 @@ def test_saved_modes_are_compared_and_tracked_apart(tmp_path: Path) -> None:
     assert history["entries"][0]["mode"] == "momentum" and history["latest"]["mode"] == "momentum"
     kept = first_default_reports(store.list_visible("a@x.com"))
     assert [r.id for r in kept] == ["b-last"]
+
+
+def test_a_long_term_record_keeps_a_plan_without_a_stop() -> None:
+    plan = {**PLAN, "stop": None}
+    result = parsed(name("AAA", plan=plan), mode="long_term_value", validated=False,
+                    unsupported=["SPG"])
+    assert (result["mode"], result["unsupported"]) == ("long_term_value", ["SPG"])
+    assert result["names"][0]["plan"] == plan
+
+
+async def test_long_term_value_has_its_own_weekly_report(tmp_path: Path) -> None:
+    client = FakeClient()
+    svc = JobService(client, clock=lambda: NOW, store=make_store(tmp_path / "r.db"))
+    await svc.start_weekly(ALICE, mode="momentum")
+    await svc.start_weekly("b@x.com", mode="long_term_value")
+    assert client.modes == ["momentum", "long_term_value"]
+    assert [s[2] for s in client.settings] == [False, False]

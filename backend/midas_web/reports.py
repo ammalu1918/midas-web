@@ -1,6 +1,6 @@
 """Report endpoints: start weekly/ticker jobs, read job status, browse saved reports."""
 
-from typing import Any, Literal
+from typing import Any
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field, StrictBool, StrictInt, model_validator
@@ -14,18 +14,19 @@ from midas_web.jobs import (
     JobService,
     TooManyJobs,
 )
+from midas_web.record import Mode
 from midas_web.store import ReportStore, SavedReport
 
 
 class WeeklyRequest(BaseModel):
     shortlist: StrictInt = Field(default=DEFAULT_SHORTLIST, ge=1, le=MAX_SHORTLIST)
     team: StrictBool = False
-    mode: Literal["balanced", "momentum"] = "balanced"
+    mode: Mode = "balanced"
 
     @model_validator(mode="after")
-    def _momentum_has_no_team(self) -> "WeeklyRequest":
-        if self.mode == "momentum" and self.team:
-            raise ValueError("momentum is rules-based: it has no agent team")
+    def _rules_have_no_team(self) -> "WeeklyRequest":
+        if self.mode != "balanced" and self.team:
+            raise ValueError("a rule-based strategy has no agent team")
         return self
 
 
@@ -50,7 +51,7 @@ def _service(request: Request) -> JobService:
 def saved_json(report: SavedReport, user: str) -> dict[str, Any]:
     """Never includes the owner: weekly reports are shared between users."""
     picks = None
-    # Momentum records no orders, so an empty list would wrongly read as "nothing to buy".
+    # The rule-based strategies record no orders, so an empty list would wrongly read as "nothing to buy".
     if report.orders is not None and report.mode == "balanced":
         picks = sorted({str(o["ticker"]) for o in report.orders if o["side"] == "buy"})
     return {

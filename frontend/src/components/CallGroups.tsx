@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import type { Excluded, Mode, NameResult } from '../api/client'
-import { Badges, hasUnconfirmed, score } from './results'
+import { Badges, hasUnconfirmed, rules, score } from './results'
 
 const CLOSEST_HOLDS = 5
 
@@ -21,13 +21,16 @@ const STOP: Column[] = [
   ['Distance to stop', (n) => percent(n.stop_distance)],
 ]
 const WEIGHT: Column = ['Weight', (n) => percent(n.weight)]
-const COLUMNS = {
-  balanced: { buy: [...SCREEN, ...STOP, ['Target', (n) => money(n.target)] as Column, WEIGHT], hold: [...SCREEN, ...STOP], rest: SCREEN },
-  momentum: (() => {
-    // Momentum ranks by its own score and sets no target.
-    const ranked = SCREEN.map(([heading, value]): Column => [heading === 'Screen rank' ? 'Momentum rank' : heading, value])
-    return { buy: [...ranked, ...STOP, WEIGHT], hold: [...ranked, ...STOP], rest: ranked }
-  })(),
+/** A rule-based strategy ranks by its own score. */
+const rankedBy = (mode: Mode) =>
+  SCREEN.map(([heading, value]): Column => [heading === 'Screen rank' ? (rules(mode)?.rank ?? heading) : heading, value])
+const MOMENTUM = rankedBy('momentum')
+const LONG_TERM = rankedBy('long_term_value')
+const COLUMNS: Record<Mode, { buy: Column[]; hold: Column[]; rest: Column[] }> = {
+  balanced: { buy: [...SCREEN, ...STOP, ['Target', (n) => money(n.target)], WEIGHT], hold: [...SCREEN, ...STOP], rest: SCREEN },
+  // Neither sets a target; long-term value sets no stop either.
+  momentum: { buy: [...MOMENTUM, ...STOP, WEIGHT], hold: [...MOMENTUM, ...STOP], rest: MOMENTUM },
+  long_term_value: { buy: [...LONG_TERM, WEIGHT], hold: LONG_TERM, rest: LONG_TERM },
 }
 
 type TableProps = { label: string; names: NameResult[]; columns: Column[]; mode: Mode }
@@ -61,7 +64,7 @@ function Table({ label, names, columns, mode }: TableProps) {
                 <div>
                   <Badges
                     skipped={n.status === 'skipped'}
-                    news={mode === 'momentum' ? undefined : n.data.news.status}
+                    news={rules(mode) ? undefined : n.data.news.status}
                     unconfirmed={hasUnconfirmed(n)}
                     lowEvidence={n.low_evidence}
                   />
@@ -130,7 +133,7 @@ export default function CallGroups({ names, weekly, mode }: { names: NameResult[
       {uncalled.length > 0 && <Group title="No call" names={uncalled} columns={columns.rest} mode={mode} />}
       {names.some((n) => n.stop_loss != null) && (
         <p className="muted">
-          {mode === 'momentum' ? 'The stop is a volatility-based guide' : 'Stop-loss and target are volatility-based guides'}, not
+          {rules(mode) ? 'The stop is a volatility-based guide' : 'Stop-loss and target are volatility-based guides'}, not
           forecasts or advice.
         </p>
       )}
@@ -138,7 +141,7 @@ export default function CallGroups({ names, weekly, mode }: { names: NameResult[
   )
 }
 
-/** What to do with each momentum Buy, as the agent's rules state it. Nothing here watches it. */
+/** What to do with each Buy of a rule-based strategy, as the agent states it. Nothing here watches it. */
 export function Plans({ names }: { names: NameResult[] }) {
   const planned = names.flatMap((n) => (n.plan ? [{ ticker: n.ticker, plan: n.plan }] : []))
   if (planned.length === 0) return null
@@ -168,6 +171,17 @@ export function Plans({ names }: { names: NameResult[] }) {
         </table>
       </div>
       <p className="muted">Nothing here watches these positions: checking the exits is up to you.</p>
+    </>
+  )
+}
+
+export function Unsupported({ tickers }: { tickers: string[] }) {
+  if (tickers.length === 0) return null
+  return (
+    <>
+      <h3>Not ranked: unsupported</h3>
+      <p className="muted">REITs are judged on funds from operations, which Midas does not have.</p>
+      <p>{tickers.join(', ')}</p>
     </>
   )
 }

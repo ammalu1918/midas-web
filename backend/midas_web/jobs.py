@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Protocol
 
-from midas_web.a2a_client import AgentTask, AgentUnavailable
+from midas_web.a2a_client import AgentTask, AgentUnavailable, ModelInfo
 from midas_web.store import ReportStore, SavedReport, StoreUnavailable
 
 log = logging.getLogger(__name__)
@@ -17,6 +17,8 @@ log = logging.getLogger(__name__)
 DEFAULT_SHORTLIST = 10
 MAX_SHORTLIST = 20
 BALANCED = "balanced"
+# (week, shortlist, team, mode, model, analyst model); empty models mean the agent's own.
+WeeklyKey = tuple[date, int, bool, str, str, str]
 RULE_MODES = ("momentum", "long_term_value")  # ranked and called by fixed rules, with no team
 MAX_TICKER_LENGTH = 8
 TICKER_PATTERN = re.compile(r"^(?=.{1,8}$)[A-Za-z]+(\.[A-Za-z]+)?$", re.ASCII)
@@ -46,6 +48,10 @@ class JobNotFound(Exception):
     """Unknown job, or a ticker job owned by someone else."""
 
 
+class UnknownModel(ValueError):
+    """A model the agent does not offer, or the agent offers no choice."""
+
+
 class TooManyJobs(Exception):
     """The user already has an unfinished job of this kind."""
 
@@ -53,8 +59,10 @@ class TooManyJobs(Exception):
 class AgentClient(Protocol):
     async def submit_top_picks(
         self, as_of: date, shortlist: int, team: bool = False, record_orders: bool = True,
-        mode: str = BALANCED,
+        mode: str = BALANCED, model: str = "", analyst_model: str = "",
     ) -> str: ...
+
+    async def models(self) -> ModelInfo | None: ...
 
     async def submit_ticker(self, symbol: str) -> str: ...
 
@@ -75,6 +83,8 @@ class Job:
     shortlist: int | None = None
     team: bool | None = None
     mode: str = BALANCED
+    model: str = ""  # empty: the agent's own
+    analyst_model: str = ""
     orders: list[dict[str, Any]] | None = None
     record: dict[str, Any] | None = None
     saved: bool = False
@@ -135,21 +145,25 @@ class JobService:
         self._ttl = ttl
         self._max_jobs = max_jobs
         self._jobs: dict[str, Job] = {}
-        # Keyed by (week, shortlist, team, mode).
-        self._weekly: dict[tuple[date, int, bool, str], Job] = {}
+        # Keyed by (week, shortlist, team, mode, model, analyst model).
+        self._weekly: dict[WeeklyKey, Job] = {}
         # The unfinished job each user started, per (kind, user).
         self._open: dict[tuple[str, str], Job] = {}
 
     async def start_weekly(
         self, user: str, shortlist: int = DEFAULT_SHORTLIST, team: bool = False,
-        mode: str = BALANCED,
+        mode: str = BALANCED, model: str = "", analyst_model: str = "",
     ) -> Job:
         if not 1 <= shortlist <= MAX_SHORTLIST:
             raise ValueError("invalid shortlist")
         if mode not in (BALANCED, *RULE_MODES) or (mode in RULE_MODES and team):
             raise ValueError("invalid mode")
+        if model or analyst_model:
+            if mode != BALANCED:
+                raise ValueError("invalid mode")
+            model, analyst_model = await self._choose(model, analyst_model, team)
         week = _report_date(self._clock())
-        key = (week, shortlist, team, mode)
+        key: WeeklyKey = (week, shortlist, team, mode, model, analyst_model)
         while True:
             if (cached := self._weekly.get(key)) is not None:
                 await cached.ready.wait()
@@ -169,18 +183,40 @@ class JobService:
                 await self._check_free("weekly", user)
         job = self._new("weekly", user)
         job.as_of, job.shortlist, job.team, job.mode = week, shortlist, team, mode
+        job.model, job.analyst_model = model, analyst_model
         self._weekly[key] = job
         self._open[("weekly", user)] = job
         # Only a default run may record the week's paper orders; others are what-ifs.
-        default = shortlist == DEFAULT_SHORTLIST and not team and mode == BALANCED
+        default = (shortlist == DEFAULT_SHORTLIST and not team and mode == BALANCED
+                   and not model and not analyst_model)
+        named = {"model": model, "analyst_model": analyst_model} if model or analyst_model else {}
         await self._submit(
-            job, self._client.submit_top_picks(week, shortlist, team, default, mode)
+            job, self._client.submit_top_picks(week, shortlist, team, default, mode, **named)
         )
         if job.status == "failed" and self._weekly.get(key) is job:
             del self._weekly[key]
         return job
 
-    async def _look_up_weekly(self, key: tuple[date, int, bool, str]) -> SavedReport | None:
+    async def models(self) -> ModelInfo | None:
+        return await self._client.models()
+
+    async def _choose(self, model: str, analyst: str, team: bool) -> tuple[str, str]:
+        """The models to key and send: each must be one the agent offers. A choice that equals
+        what the agent would use anyway is left empty, so it shares a report with no choice."""
+        info = await self._client.models()
+        if info is None:
+            raise UnknownModel("the agent offers no choice of model")
+        if any(m and m not in info.allowed for m in (model, analyst)):
+            raise UnknownModel("not a model the agent offers")
+        model = "" if model == info.default else model
+        effective = model or info.default
+        if not team or analyst == info.default_analyst:
+            return model, ""
+        if analyst == effective and not info.default_analyst:
+            analyst = ""  # no cheaper tier either way
+        return model, analyst
+
+    async def _look_up_weekly(self, key: WeeklyKey) -> SavedReport | None:
         """The report saved for this week and these settings, if any.
 
         An unavailable database stops the request: starting a run then could pay a second time
@@ -195,7 +231,7 @@ class JobService:
             log.exception("Could not look for a saved weekly report")
             return None
 
-    def _restore_weekly(self, key: tuple[date, int, bool, str], report: SavedReport) -> Job:
+    def _restore_weekly(self, key: WeeklyKey, report: SavedReport) -> Job:
         """A report saved before a restart or eviction, so it is not paid for twice."""
         self._evict()
         job = Job(
@@ -209,6 +245,8 @@ class JobService:
             shortlist=report.shortlist,
             team=report.team,
             mode=report.mode,
+            model=report.model,
+            analyst_model=report.analyst_model,
             saved=True,
             id=report.id,
             created_at=report.created_at,
@@ -287,6 +325,8 @@ class JobService:
             team=job.team,
             record=job.record,
             mode=job.mode,
+            model=job.model,
+            analyst_model=job.analyst_model,
         )
         job.saving = True
         try:

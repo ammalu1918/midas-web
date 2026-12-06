@@ -55,6 +55,9 @@ CREATE TABLE price_series (
 """,
     # Reports saved before there were modes were all balanced ones.
     "ALTER TABLE reports ADD COLUMN mode text NOT NULL DEFAULT 'balanced';",
+    # Reports saved before a model could be chosen were made with the agent's own models.
+    "ALTER TABLE reports ADD COLUMN model text NOT NULL DEFAULT '';",
+    "ALTER TABLE reports ADD COLUMN analyst_model text NOT NULL DEFAULT '';",
 )
 SCHEMA_VERSION = len(_MIGRATIONS)
 _VISIBLE = "(kind = 'weekly' OR owner = %s)"
@@ -131,6 +134,9 @@ class SavedReport:
     record: dict[str, Any] | None = None
     # How a weekly run ranked and called its names; ticker reports are balanced.
     mode: str = "balanced"
+    # The models the run named; empty: the agent's own.
+    model: str = ""
+    analyst_model: str = ""
 
 
 @dataclass(frozen=True)
@@ -282,26 +288,30 @@ class ReportStore:
         return None if row is None else _report(row)
 
     def find_weekly(
-        self, week: date, shortlist: int, team: bool, mode: str = "balanced"
+        self, week: date, shortlist: int, team: bool, mode: str = "balanced",
+        model: str = "", analyst_model: str = "",
     ) -> SavedReport | None:
         """The first saved weekly report for the week and settings."""
         with self._db() as db:
             row = db.execute(
                 "SELECT * FROM reports WHERE kind = 'weekly' AND as_of = %s AND shortlist = %s"
-                " AND team = %s AND mode = %s ORDER BY completed_at, id LIMIT 1",
-                (week, shortlist, team, mode),
+                " AND team = %s AND mode = %s AND model = %s AND analyst_model = %s"
+                " ORDER BY completed_at, id LIMIT 1",
+                (week, shortlist, team, mode, model, analyst_model),
             ).fetchone()
         return None if row is None else _report(row)
 
     def previous_weekly(
-        self, week: date, shortlist: int, team: bool, mode: str = "balanced"
+        self, week: date, shortlist: int, team: bool, mode: str = "balanced",
+        model: str = "", analyst_model: str = "",
     ) -> SavedReport | None:
         """The first saved report of the latest week before this one with the same settings."""
         with self._db() as db:
             row = db.execute(
                 "SELECT * FROM reports WHERE kind = 'weekly' AND as_of < %s AND shortlist = %s"
-                " AND team = %s AND mode = %s ORDER BY as_of DESC, completed_at, id LIMIT 1",
-                (week, shortlist, team, mode),
+                " AND team = %s AND mode = %s AND model = %s AND analyst_model = %s"
+                " ORDER BY as_of DESC, completed_at, id LIMIT 1",
+                (week, shortlist, team, mode, model, analyst_model),
             ).fetchone()
         return None if row is None else _report(row)
 
@@ -383,8 +393,8 @@ def _use_utc(db: psycopg.Connection[DictRow]) -> None:
 def insert_report(db: psycopg.Connection[Any], report: SavedReport) -> None:
     db.execute(
         "INSERT INTO reports (id, kind, owner, symbol, as_of, created_at, completed_at,"
-        " markdown, orders, shortlist, team, record, mode)"
-        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+        " markdown, orders, shortlist, team, record, mode, model, analyst_model)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
         " ON CONFLICT (id) DO NOTHING",
         (
             report.id,
@@ -400,6 +410,8 @@ def insert_report(db: psycopg.Connection[Any], report: SavedReport) -> None:
             report.team,
             None if report.record is None else json.dumps(report.record),
             report.mode,
+            report.model,
+            report.analyst_model,
         ),
     )
 
@@ -430,4 +442,6 @@ def _report(row: DictRow) -> SavedReport:
         team=row["team"],
         record=None if row["record"] is None else json.loads(row["record"]),
         mode=row["mode"],
+        model=row["model"],
+        analyst_model=row["analyst_model"],
     )

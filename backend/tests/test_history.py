@@ -301,6 +301,8 @@ def test_list_is_newest_first_and_limited_to_what_the_user_may_see(tmp_path: Pat
         "shortlist": None,
         "team": None,
         "mode": "balanced",
+        "model": "",
+        "analyst_model": "",
         "deletable": False,
     }
     assert reports[0]["deletable"] and reports[0]["picks"] is None

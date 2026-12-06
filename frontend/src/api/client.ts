@@ -37,6 +37,9 @@ export interface SavedSummary {
   shortlist: number | null
   mode?: Mode
   team: boolean | null
+  /** The models the run named; empty or absent: the agent's own. */
+  model?: string
+  analyst_model?: string
   deletable: boolean
 }
 
@@ -225,7 +228,19 @@ export interface WeeklySettings {
   team: boolean
   /** Absent means balanced, as in settings remembered before there were modes. */
   mode?: Mode
+  /** Absent means the agent's own model; see `getModels`. */
+  model?: string
+  analyst_model?: string
 }
+
+export interface ModelChoices {
+  /** Empty when the agent offers no choice. */
+  allowed: string[]
+  default: string
+  /** Empty: the agent runs no cheaper analyst tier unless asked. */
+  default_analyst: string
+}
+export const getModels = () => apiGet<ModelChoices>('/api/models')
 export const DEFAULT_WEEKLY: WeeklySettings = { shortlist: 10, team: false }
 export const MAX_SHORTLIST = 20
 

@@ -6,10 +6,12 @@ or response body).
 """
 
 import re
+import time
 import uuid
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
+from urllib.parse import urljoin
 
 import httpx
 
@@ -24,6 +26,10 @@ RECORD_ARTIFACT = "report-data"
 _ORDER_TICKER = re.compile(r"[A-Za-z0-9.\-]{1,12}")
 TIMEOUT_SECONDS = 15.0
 _GENERIC = "The report agent is unavailable."
+CARD_PATH = "/.well-known/agent-card.json"
+MODELS_TTL_SECONDS = 300.0
+_MODEL_NAME = re.compile(r"[A-Za-z0-9._\-]{1,100}")
+MAX_MODELS = 20
 
 
 class AgentUnavailable(Exception):
@@ -31,6 +37,31 @@ class AgentUnavailable(Exception):
 
     def __init__(self) -> None:
         super().__init__(_GENERIC)
+
+
+@dataclass(frozen=True)
+class ModelInfo:
+    """The models the agent lets a caller choose, and what it uses when none is named."""
+
+    allowed: tuple[str, ...]
+    default: str
+    default_analyst: str = ""  # empty: no cheaper tier by default
+
+
+def parse_models(card: Any) -> ModelInfo | None:
+    """The agent card's model list; None when it offers no choice or sent something unusable."""
+    raw = card.get("x-midas-models") if isinstance(card, dict) else None
+    if not isinstance(raw, dict):
+        return None
+    allowed, default, analyst = raw.get("allowed"), raw.get("default"), raw.get("default_analyst", "")
+    names = allowed if isinstance(allowed, list) and len(allowed) <= MAX_MODELS else None
+    if names is None or not all(isinstance(n, str) and _MODEL_NAME.fullmatch(n) for n in names):
+        return None
+    if not (isinstance(default, str) and _MODEL_NAME.fullmatch(default)):
+        return None
+    if not isinstance(analyst, str) or (analyst and not _MODEL_NAME.fullmatch(analyst)):
+        return None
+    return ModelInfo(tuple(dict.fromkeys(names)), default, analyst)
 
 
 @dataclass(frozen=True)
@@ -79,6 +110,7 @@ class A2AClient:
         self._token = token
         self._owns_http = http is None
         self._http = http or httpx.AsyncClient(timeout=TIMEOUT_SECONDS)
+        self._models: tuple[float, ModelInfo | None] | None = None
 
     async def aclose(self) -> None:
         """Close the HTTP client only if this instance created it."""
@@ -87,14 +119,32 @@ class A2AClient:
 
     async def submit_top_picks(
         self, as_of: date, shortlist: int, team: bool = False, record_orders: bool = True,
-        mode: str = "balanced",
+        mode: str = "balanced", model: str = "", analyst_model: str = "",
     ) -> str:
         data: dict[str, Any] = {"as_of": as_of.isoformat(), "shortlist": shortlist, "team": team}
+        if model:  # omitted otherwise: agents without the field reject it
+            data["model"] = model
+        if analyst_model:
+            data["analyst_model"] = analyst_model
         if not record_orders:  # omitted otherwise: agents without the field reject it
             data["record_orders"] = False
         if mode != "balanced":  # omitted otherwise, for the same reason
             data["mode"] = mode
         return _task_id(await self._send(data))
+
+    async def models(self) -> ModelInfo | None:
+        """What the agent's public card says about choosing a model; None when it says nothing
+        usable or cannot be reached. Remembered for a few minutes."""
+        now = time.monotonic()
+        if self._models is not None and now - self._models[0] < MODELS_TTL_SECONDS:
+            return self._models[1]
+        try:
+            resp = await self._http.get(urljoin(self._url, CARD_PATH))
+            info = parse_models(resp.json()) if resp.status_code == 200 else None
+        except (httpx.HTTPError, ValueError):
+            return None  # not remembered: the next request asks again
+        self._models = (now, info)
+        return info
 
     async def submit_ticker(self, symbol: str) -> str:
         return _task_id(await self._send({"tickers": [symbol]}))

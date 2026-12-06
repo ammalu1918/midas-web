@@ -55,3 +55,17 @@ def test_without_a_key(tmp_path: Path) -> None:
     assert prices(app, "AAA") == {
         "configured": False, "symbol": "AAA", "closes": [], "stale": False, "problem": None,
     }
+
+
+def test_a_longer_history_can_be_asked_for(tmp_path: Path) -> None:
+    app = App(tmp_path)
+    old = date(2023, 3, 1)
+    app.polygon.closes["AAA"] = {old: 5.0, D2: 12.0}
+    assert len(prices(app, "AAA")["closes"]) == 1
+    longer = app.client.get("/api/stocks/AAA/prices?years=5").json()
+    assert [c["date"] for c in longer["closes"]] == ["2023-03-01", "2026-12-02"]
+    start = (D2 - timedelta(days=5 * 365)).isoformat()
+    assert f"/AAA/range/1/day/{start}/" in app.polygon.requests[-1].url.path
+    assert len(prices(app, "AAA")["closes"]) == 1 and len(app.polygon.requests) == 2  # cached
+    for bad in ("3", "50", "0", "x"):
+        assert app.client.get(f"/api/stocks/AAA/prices?years={bad}").status_code == 422

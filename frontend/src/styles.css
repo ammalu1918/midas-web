@@ -166,6 +166,9 @@ button.link { background: none; border: 0; color: var(--muted); padding: 0.25rem
 .price-card figcaption a { color: var(--heading-link); font-weight: 600; }
 .price-card figcaption strong { font-size: 1.25rem; }
 .price-card small { flex-basis: 100%; color: var(--muted); }
+.price-card .ranges { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.5rem; }
+.price-card .ranges button { padding: 0.15rem 0.55rem; font-size: 0.75rem; border-radius: 999px; background: transparent; border-color: var(--border); color: var(--muted); }
+.price-card .ranges button[aria-pressed='true'] { background: var(--blue-soft); border-color: transparent; color: var(--heading-link); }
 .price-card .readout, .price-card .axis { margin: 0.4rem 0; font-size: 0.78rem; color: var(--muted); }
 .price-card .axis { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0 0.5rem; }
 .price-card .axis span { white-space: nowrap; }
@@ -206,7 +209,7 @@ button.link { background: none; border: 0; color: var(--muted); padding: 0.25rem
 }
 @media print {
   :root, :root[data-theme] { --ink: #000; --muted: #333; --surface: #fff; --bg: #fff; --blue-soft: #eee; --line: #ccc; --heading-link: #000; }
-  .sidebar, .topbar, .toolbar, nav.chips, .page:not(.stock) > h1, .columns > .card:first-child, .history > .history-index { display: none; }
+  .sidebar, .topbar, .toolbar, nav.chips, .price-card .ranges, .page:not(.stock) > h1, .columns > .card:first-child, .history > .history-index { display: none; }
   .app, .app.collapsed, .columns, .compare { display: block; }
   .card { border: 0; box-shadow: none; padding: 0; }
 }

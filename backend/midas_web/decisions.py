@@ -133,6 +133,7 @@ def history(reports: list[SavedReport], symbol: str) -> dict[str, Any]:
 
 
 CHART_SPAN = timedelta(days=365)
+CHART_YEARS = (1, 2, 5)  # as far as the price plan reaches
 
 
 def build_router() -> APIRouter:
@@ -170,15 +171,17 @@ def build_router() -> APIRouter:
 
     @router.get("/stocks/{symbol}/prices")
     async def stock_prices(
-        symbol: str, request: Request, user: str = Depends(require_user)
+        symbol: str, request: Request, years: int = 1, user: str = Depends(require_user)
     ) -> dict[str, Any]:
         if not TICKER.fullmatch(symbol):
             raise api_error(422, "VALIDATION_ERROR", "Invalid ticker symbol.")
+        if years not in CHART_YEARS:
+            raise api_error(422, "VALIDATION_ERROR", "Unsupported price history length.")
         symbol = symbol.upper()
         service: PriceService | None = request.app.state.prices
         if service is None:
             return {"configured": False, "symbol": symbol, "closes": [], "stale": False, "problem": None}
-        start = service.last_session_day() - CHART_SPAN
+        start = service.last_session_day() - CHART_SPAN * years
         found, problem = await service.load({symbol: start}, symbol)
         prices = found.get(symbol)
         closes = {} if prices is None else prices.series.closes

@@ -170,6 +170,37 @@ describe('decision view', () => {
     expect(await within(gone).findByText('The price service is busy. Reload in a minute.')).toBeInTheDocument()
   })
 
+  it('lets the chart timeline be changed, loading longer history only when asked', async () => {
+    const asked: (string | null)[] = []
+    const year = [{ date: '2025-12-05', close: 100 }, { date: '2026-10-01', close: 110 }, { date: '2026-11-30', close: 120 }, { date: '2026-12-04', close: 125 }]
+    server.use(
+      http.get('/api/stocks/:symbol/prices', ({ params, request }) => {
+        const years = new URL(request.url).searchParams.get('years')
+        if (params.symbol === 'TOP') asked.push(years)
+        const closes = years === '5' ? [] : years === '2' ? [{ date: '2025-01-03', close: 50 }, ...year] : year
+        return HttpResponse.json({ configured: true, symbol: params.symbol, stale: false, problem: null, closes })
+      }),
+    )
+    setup('/history')
+    await open()
+    const card = await screen.findByRole('figure', { name: 'TOP price' })
+    const press = (name: string) => userEvent.click(within(card).getByRole('button', { name }))
+    expect(await within(card).findByRole('button', { name: '1 year' })).toHaveAttribute('aria-pressed', 'true')
+    await press('1 month')
+    expect(within(card).getByText(/\+4.2% since 2026-11-30/)).toBeInTheDocument()
+    await press('3 months')
+    expect(within(card).getByText(/\+13.6% since 2026-10-01/)).toBeInTheDocument()
+    expect(asked).toEqual([null])
+    await press('2 years')
+    expect(await within(card).findByText(/\+150.0% since 2025-01-03/)).toBeInTheDocument()
+    await press('1 year')
+    expect(within(card).getByText(/\+25.0% since 2025-12-05/)).toBeInTheDocument()
+    await press('5 years')
+    expect(await within(card).findByText('The longer history is not available just now.')).toBeInTheDocument()
+    expect(within(card).getByRole('img')).toBeInTheDocument()
+    expect(asked).toEqual([null, '2', '5'])
+  })
+
   it('shows unconfirmed headlines with their publisher, link and label', async () => {
     const headline = (title: string, url: string) => ({ title, url, publisher: 'Benzinga', available_at: '2026-11-29', claims: ['ceo_departure'] })
     const flagged = name('AAA', {

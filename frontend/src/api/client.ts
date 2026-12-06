@@ -241,8 +241,8 @@ export interface StockPrices {
   problem: 'rate_limited' | 'unavailable' | null
 }
 
-export const getStockPrices = (symbol: string) =>
-  apiGet<StockPrices>(`/api/stocks/${encodeURIComponent(symbol)}/prices`)
+export const getStockPrices = (symbol: string, years = 1) =>
+  apiGet<StockPrices>(`/api/stocks/${encodeURIComponent(symbol)}/prices${years > 1 ? `?years=${years}` : ''}`)
 export const getStock = (symbol: string) => apiGet<StockHistory>(`/api/stocks/${encodeURIComponent(symbol)}`)
 
 export const getWatchlist = () => apiGet<Watchlist>('/api/watchlist')

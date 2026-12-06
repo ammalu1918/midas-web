@@ -7,6 +7,25 @@ import { useAuth } from '../auth/AuthContext'
 
 type Close = StockPrices['closes'][number]
 
+/** The timelines on offer: how far back each shows, and the years of closes it needs. */
+const RANGES = [
+  { label: '1M', name: '1 month', days: 31, years: 1 },
+  { label: '3M', name: '3 months', days: 92, years: 1 },
+  { label: '6M', name: '6 months', days: 183, years: 1 },
+  { label: '1Y', name: '1 year', days: 366, years: 1 },
+  { label: '2Y', name: '2 years', days: 731, years: 2 },
+  { label: '5Y', name: '5 years', days: 1827, years: 5 },
+]
+const DEFAULT_RANGE = RANGES[3]
+
+/** The closes in the ``days`` up to the latest one. */
+const within = (closes: Close[], days: number) => {
+  const latest = closes.at(-1)
+  if (!latest) return closes
+  const from = new Date(Date.parse(latest.date) - days * 86_400_000).toISOString().slice(0, 10)
+  return closes.filter((c) => c.date >= from)
+}
+
 const money = (value: number) => value.toLocaleString('en-US', { style: 'currency', currency: 'USD' })
 
 const change = (from: number, to: number) => {
@@ -89,29 +108,46 @@ function Line({ symbol, closes, asOf }: { symbol: string; closes: Close[]; asOf?
   )
 }
 
-/** One symbol's latest closing price and a year of closes. Give it a `key` of the symbol. */
+/** One symbol's latest closing price and its closes over a chosen timeline. Give it a `key` of the symbol. */
 export function PriceCard({ symbol, asOf }: { symbol: string; asOf?: string }) {
   const { handleApiError } = useAuth()
-  const [prices, setPrices] = useState<StockPrices | 'failed' | null>(null)
+  const [range, setRange] = useState(DEFAULT_RANGE)
+  // The most years asked for so far: a shorter timeline is cut from what is already here.
+  const [wanted, setWanted] = useState(1)
+  const [loaded, setLoaded] = useState<{ years: number; prices: StockPrices } | null>(null)
+  const [failed, setFailed] = useState<number | null>(null) // the years that could not be loaded
 
   useEffect(() => {
     let current = true
-    getStockPrices(symbol).then(
+    getStockPrices(symbol, wanted).then(
       (found) => {
-        if (current) setPrices(found)
+        if (!current) return
+        // A longer history that cannot be had must not take away the one on screen.
+        if (wanted > 1 && found.closes.length === 0) setFailed(wanted)
+        else setLoaded({ years: wanted, prices: found })
       },
       (err: unknown) => {
         handleApiError(err)
-        if (current) setPrices('failed')
+        if (current) setFailed(wanted)
       },
     )
     return () => {
       current = false
     }
-  }, [symbol, handleApiError])
+  }, [symbol, wanted, handleApiError])
 
+  const choose = (next: (typeof RANGES)[number]) => {
+    setRange(next)
+    if (next.years > (loaded?.years ?? 1)) {
+      setFailed(null)
+      setWanted(next.years)
+    }
+  }
+  const prices = loaded?.prices ?? (failed === null ? null : 'failed')
+  const missing = loaded !== null && range.years > loaded.years
   if (prices !== null && prices !== 'failed' && !prices.configured) return null
-  const closes = prices === null || prices === 'failed' ? [] : prices.closes
+  const all = prices === null || prices === 'failed' ? [] : prices.closes
+  const closes = within(all, range.days)
   const latest = closes.at(-1)
 
   return (
@@ -129,6 +165,20 @@ export function PriceCard({ symbol, asOf }: { symbol: string; asOf?: string }) {
           </>
         )}
       </figcaption>
+      {latest && (
+        <div className="ranges" role="group" aria-label={`${symbol} chart timeline`}>
+          {RANGES.map((r) => (
+            <button type="button" key={r.label} aria-label={r.name} aria-pressed={r === range} onClick={() => choose(r)}>
+              {r.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {missing && (
+        <p className="muted" role="status">
+          {failed === range.years ? 'The longer history is not available just now.' : 'Loading longer history…'}
+        </p>
+      )}
       {prices === null ? (
         <p className="muted">Loading price…</p>
       ) : !latest ? (
@@ -138,7 +188,7 @@ export function PriceCard({ symbol, asOf }: { symbol: string; asOf?: string }) {
             : 'Price is not available.'}
         </p>
       ) : (
-        closes.length > 1 && <Line symbol={symbol} closes={closes} asOf={asOf} />
+        closes.length > 1 && <Line key={`${range.label}-${closes.length}`} symbol={symbol} closes={closes} asOf={asOf} />
       )}
     </figure>
   )

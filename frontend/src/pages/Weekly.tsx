@@ -15,7 +15,8 @@ const isSettings = (v: unknown): v is WeeklySettings => {
 
 const ABOUT: Record<Mode, string> = {
   balanced: "Value, quality, momentum and low volatility pick the names; the agent's research decides each call.",
-  momentum: 'Recent performers, ranked and called by fixed rules from prices. No model, and not validated by a backtest.',
+  momentum:
+    'Only stocks that pass every Buy test, strongest recent performers first. Fixed rules from prices, no model, and not validated by a backtest.',
   long_term_value:
     'Earnings yield and return on assets, using average years for cyclical companies. Fixed rules, no model, REITs left out, and not validated by a backtest.',
 }

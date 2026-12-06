@@ -62,6 +62,8 @@ describe('momentum', () => {
     expect(within(table).getByRole('columnheader', { name: 'Momentum rank' })).toBeInTheDocument()
     expect(within(table).queryByRole('columnheader', { name: 'Target' })).not.toBeInTheDocument()
     expect(within(table).queryByText('News not used')).not.toBeInTheDocument()
+    expect(within(ranked).queryByRole('heading', { name: 'Hold' })).not.toBeInTheDocument()
+    expect(within(ranked).queryByRole('heading', { name: 'Sell' })).not.toBeInTheDocument()
     const plans = within(ranked).getByRole('table', { name: 'Buy plans' })
     expect(plans).toHaveTextContent('2026-12-07')
     expect(plans).toHaveTextContent('close at or below the stop of 90.00')
@@ -85,5 +87,14 @@ describe('momentum', () => {
     expect(within(ranked).getByRole('table', { name: 'Buy plans' })).toHaveTextContent('2027-03-08')
     expect(within(ranked).getByText('SPG, O')).toBeInTheDocument()
     expect(within(ranked).queryByText(/volatility-based/)).not.toBeInTheDocument()
+  })
+
+  it('says when a momentum week has nothing to buy, with no other groups', async () => {
+    setup('momentum', [])
+    await userEvent.selectOptions(await screen.findByLabelText('Strategy'), 'momentum')
+    await userEvent.click(screen.getByRole('button', { name: /momentum top 10/ }))
+    const ranked = await screen.findByRole('region', { name: 'Ranked results' })
+    expect(within(ranked).getByText('No Buy candidates this week.')).toBeInTheDocument()
+    expect(within(ranked).queryByRole('heading', { name: /Hold|Sell/ })).not.toBeInTheDocument()
   })
 })

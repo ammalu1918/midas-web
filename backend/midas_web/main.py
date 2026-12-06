@@ -20,6 +20,7 @@ from midas_web.performance import build_router as build_performance_router
 from midas_web.prices import PriceService
 from midas_web.reports import build_router as build_reports_router
 from midas_web.store import ReportStore
+from midas_web.usage import build_router as build_usage_router
 from midas_web.watchlist import build_router as build_watchlist_router
 
 log = logging.getLogger(__name__)
@@ -86,6 +87,7 @@ def create_app(
     app.include_router(build_reports_router())
     app.include_router(build_watchlist_router())
     app.include_router(build_performance_router())
+    app.include_router(build_usage_router())
     app.include_router(build_decisions_router())
 
     @app.get("/api/health")

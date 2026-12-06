@@ -62,6 +62,10 @@ export default function Shell() {
             <span className="nav-icon" aria-hidden="true">↗</span>
             <span className="label">Track record</span>
           </NavLink>
+          <NavLink to="/costs" title="Token costs">
+            <span className="nav-icon" aria-hidden="true">$</span>
+            <span className="label">Token costs</span>
+          </NavLink>
         </nav>
         <button
           type="button"

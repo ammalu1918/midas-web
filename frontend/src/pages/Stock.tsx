@@ -4,7 +4,7 @@ import { getStock } from '../api/client'
 import type { NameResult, StockEntry, StockHistory } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { PriceCard } from '../components/PriceChart'
-import { Badges, hasUnconfirmed, notValidated, reportName, rules, score, UNCONFIRMED_NOTE, UnconfirmedHeadlines } from '../components/results'
+import { Badges, hasUnconfirmed, notValidated, reportName, rules, runScores, score, UNCONFIRMED_NOTE, UnconfirmedHeadlines } from '../components/results'
 
 const source = (e: StockEntry) =>
   e.kind === 'weekly' ? reportName(e.mode, e.shortlist, e.team) : 'Your ticker report'
@@ -26,7 +26,16 @@ function Latest({ asOf, name, mode }: { asOf: string; name: NameResult; mode: st
           {name.sector && `, ${name.sector}`}
         </p>
       )}
-      <Badges skipped={false} news={strategy ? undefined : name.data.news.status} unconfirmed={hasUnconfirmed(name)} lowEvidence={name.low_evidence} />
+      {runScores(name) && <p className="muted">Runs: {runScores(name)}</p>}
+      <Badges
+        skipped={false}
+        news={strategy ? undefined : name.data.news.status}
+        newsReason={name.data.news.reason}
+        unstable={name.unstable}
+        nearThreshold={name.near_threshold}
+        unconfirmed={hasUnconfirmed(name)}
+        lowEvidence={name.low_evidence}
+      />
       {[
         ['Reason', name.reason],
         ['Bull case', name.bull_case],

@@ -72,6 +72,8 @@ class News(_Strict):
     latest: date | None = None
     unconfirmed: list[Headline] = Field(default_factory=list, max_length=MAX_HEADLINES)
     unconfirmed_omitted: int = Field(default=0, ge=0, le=1_000_000)
+    # Why no headlines were used; absent from agents older than this field.
+    reason: Literal["disabled", "no_items", "fetch_failure"] | None = None
 
 
 class Data(_Strict):
@@ -122,6 +124,11 @@ class Name(_Strict):
     stop_distance: Number | None = None
     low_evidence: Short | None = None
     plan: Plan | None = None
+    # The thesis score is the median of these runs; absent from agents older than repeated runs.
+    scores: list[Number] = Field(default_factory=list, max_length=20)
+    spread: Number | None = None
+    near_threshold: bool = False
+    unstable: bool = False
 
 
 class Excluded(_Strict):

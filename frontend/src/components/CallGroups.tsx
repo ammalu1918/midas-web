@@ -98,6 +98,9 @@ export default function CallGroups({ names, weekly, mode }: { names: NameResult[
   const sells = called('Sell')
   const uncalled = names.filter((n) => n.status === 'skipped' || n.action === null)
   const noBuy = weekly && buys.length === 0
+  // A weekly report says when it has no Holds or Sells. Momentum lists only Buys, so there the
+  // empty groups would suggest that nothing failed.
+  const listsAll = weekly && mode !== 'momentum'
   const cash = Math.max(0, 1 - buys.reduce((sum, n) => sum + (n.weight ?? 0), 0))
 
   return (
@@ -127,9 +130,9 @@ export default function CallGroups({ names, weekly, mode }: { names: NameResult[
           )}
         </>
       ) : (
-        (weekly || holds.length > 0) && <Group title="Hold" names={holds} columns={columns.hold} mode={mode} />
+        (listsAll || holds.length > 0) && <Group title="Hold" names={holds} columns={columns.hold} mode={mode} />
       )}
-      {(weekly || sells.length > 0) && <Group title="Sell" names={sells} columns={columns.rest} mode={mode} />}
+      {(listsAll || sells.length > 0) && <Group title="Sell" names={sells} columns={columns.rest} mode={mode} />}
       {uncalled.length > 0 && <Group title="No call" names={uncalled} columns={columns.rest} mode={mode} />}
       {names.some((n) => n.stop_loss != null) && (
         <p className="muted">
@@ -170,7 +173,10 @@ export function Plans({ names }: { names: NameResult[] }) {
           </tbody>
         </table>
       </div>
-      <p className="muted">Nothing here watches these positions: checking the exits is up to you.</p>
+      <p className="muted">
+        A name missing from a later report is not by itself a reason to sell. Nothing here watches these positions:
+        checking the exits is up to you.
+      </p>
     </>
   )
 }

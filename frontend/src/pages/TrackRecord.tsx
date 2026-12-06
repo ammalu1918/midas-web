@@ -20,7 +20,7 @@ function Week({ week }: { week: WeekResult }) {
   return (
     <tr>
       <td>
-        Week of {week.as_of}
+        As of {week.as_of}
         {week.start && week.end && (
           <small>
             Closes {week.start} to {week.end}

@@ -46,8 +46,8 @@ describe('history', () => {
     const compare = await screen.findByRole('button', { name: 'Compare two weekly reports' })
     expect(compare).toBeDisabled()
     // newest ticked first: the comparison must still run from the older week to the newer
-    await userEvent.click(screen.getByRole('checkbox', { name: /week of 2026-11-30/ }))
-    await userEvent.click(screen.getByRole('checkbox', { name: /week of 2026-11-23/ }))
+    await userEvent.click(screen.getByRole('checkbox', { name: /as of 2026-11-30/ }))
+    await userEvent.click(screen.getByRole('checkbox', { name: /as of 2026-11-23/ }))
     await userEvent.click(compare)
     expect(await screen.findByText('Body of old')).toBeInTheDocument()
     expect(screen.getByText('Body of new')).toBeInTheDocument()
@@ -87,9 +87,9 @@ describe('history', () => {
       }),
     )
     await userEvent.click(await screen.findByRole('button', { name: /^Open MSFT analysis/ }))
-    await userEvent.click(screen.getByRole('button', { name: /^Open Weekly top 10, week of 2026-11-30/ }))
+    await userEvent.click(screen.getByRole('button', { name: /^Open Weekly top 10, as of 2026-11-30/ }))
     expect(await screen.findByText('Body of new')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: /week of 2026-11-30/ })).toHaveFocus()
+    expect(screen.getByRole('heading', { name: /as of 2026-11-30/ })).toHaveFocus()
     release()
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(screen.queryByText('Body of t')).not.toBeInTheDocument()

@@ -125,6 +125,9 @@ The end-to-end smoke test alone: `uv run --project backend pytest backend/tests/
 - Weekly reports can be run with 1-20 names (default 10) and optionally the agent team, which costs
   more model tokens. This app needs a midas agent that
   accepts `record_orders` and keeps team and single-analyst runs, and each run's paper orders, apart.
+- A weekly report is dated the last Friday before today (UTC) and reused until the next Friday is
+  over. Refresh the agent's data after Friday's close before the first request, or the report is
+  saved without Friday's prices.
 - Watchlists hold up to 20 symbols per user. Viewing one never starts a report.
 - The track record compares each week's first default report's buy picks with SPY, using
   split-adjusted Polygon closes up to the previous day. It leaves out dividends, costs and stop-loss

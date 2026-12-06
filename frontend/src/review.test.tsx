@@ -35,7 +35,7 @@ describe('leaving a page while a report runs', () => {
     )
     renderApp('/weekly')
     await userEvent.selectOptions(await screen.findByLabelText('Shortlist size'), '5')
-    await userEvent.click(screen.getByRole('button', { name: "Get this week's top 5" }))
+    await userEvent.click(screen.getByRole('button', { name: "Get the weekly top 5" }))
     await screen.findByText(/Researching/)
     await userEvent.click(screen.getByRole('link', { name: 'Watchlist' }))
     done = true

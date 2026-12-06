@@ -12,7 +12,7 @@ from test_jobs import ALICE, BOB, FakeClient, make
 from test_reports_api import HEADERS, signed_in
 
 URL = "/api/reports/weekly"
-WEEK = {"as_of": "2026-11-30"}
+WEEK = {"as_of": "2026-11-27"}
 
 
 @pytest.mark.parametrize("body", [None, {}, {"shortlist": 10, "team": False}])

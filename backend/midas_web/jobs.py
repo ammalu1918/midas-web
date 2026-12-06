@@ -111,9 +111,10 @@ def _matching(job: Job, record: dict[str, Any] | None) -> dict[str, Any] | None:
     return record
 
 
-def _monday(now: datetime) -> date:
+def _report_date(now: datetime) -> date:
+    """The last Friday before today (UTC): a weekly report covers a completed trading week."""
     day = now.astimezone(UTC).date()
-    return day - timedelta(days=day.weekday())
+    return day - timedelta(days=(day.weekday() - 4) % 7 or 7)
 
 
 class JobService:
@@ -147,7 +148,7 @@ class JobService:
             raise ValueError("invalid shortlist")
         if mode not in (BALANCED, *RULE_MODES) or (mode in RULE_MODES and team):
             raise ValueError("invalid mode")
-        week = _monday(self._clock())
+        week = _report_date(self._clock())
         key = (week, shortlist, team, mode)
         while True:
             if (cached := self._weekly.get(key)) is not None:
@@ -316,7 +317,7 @@ class JobService:
         """Drop final jobs past the TTL, then the oldest final jobs beyond the cap."""
         now = self._clock()
         cutoff = now - self._ttl
-        current_week = _monday(now)
+        current_week = _report_date(now)
         pinned = {id(j) for key, j in self._weekly.items() if key[0] == current_week}
         finals = [
             j

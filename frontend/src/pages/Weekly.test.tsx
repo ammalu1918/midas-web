@@ -42,7 +42,7 @@ describe('Weekly page', () => {
       }),
     )
     renderPage(150) // long enough that the queued state cannot be missed
-    const button = screen.getByRole('button', { name: "Get this week's top 10" })
+    const button = screen.getByRole('button', { name: "Get the weekly top 10" })
     await userEvent.click(button)
     expect(await screen.findByText('Queued…')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /top 10/ })).toBeDisabled()
@@ -54,7 +54,7 @@ describe('Weekly page', () => {
   it('shows the researching message when running', async () => {
     server.use(start(), http.get('/api/jobs/j1', () => job('running')))
     renderPage()
-    await userEvent.click(screen.getByRole('button', { name: "Get this week's top 10" }))
+    await userEvent.click(screen.getByRole('button', { name: "Get the weekly top 10" }))
     expect(await screen.findByText('Researching, this can take a few minutes…')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /top 10/ })).toBeDisabled()
   })
@@ -69,7 +69,7 @@ describe('Weekly page', () => {
       }),
     )
     renderPage()
-    await userEvent.click(screen.getByRole('button', { name: "Get this week's top 10" }))
+    await userEvent.click(screen.getByRole('button', { name: "Get the weekly top 10" }))
     await screen.findByText('done text')
     const seen = polls
     await new Promise((r) => setTimeout(r, 120))
@@ -86,7 +86,7 @@ describe('Weekly page', () => {
       ),
     )
     const { container } = renderPage()
-    await userEvent.click(screen.getByRole('button', { name: "Get this week's top 10" }))
+    await userEvent.click(screen.getByRole('button', { name: "Get the weekly top 10" }))
     await screen.findByText(/Hello/)
     expect(container.querySelector('script')).toBeNull()
     expect(container.querySelector('img')).toBeNull()
@@ -103,7 +103,7 @@ describe('Weekly page', () => {
       ),
     )
     const { container } = renderPage()
-    await userEvent.click(screen.getByRole('button', { name: "Get this week's top 10" }))
+    await userEvent.click(screen.getByRole('button', { name: "Get the weekly top 10" }))
     await screen.findByText(/Chart/)
     expect(container.querySelector('img')).toBeNull()
   })
@@ -122,7 +122,7 @@ describe('Weekly page', () => {
       ),
     )
     renderPage()
-    await userEvent.click(screen.getByRole('button', { name: "Get this week's top 10" }))
+    await userEvent.click(screen.getByRole('button', { name: "Get the weekly top 10" }))
     expect(await screen.findByText('Agent unavailable')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByText('recovered')).toBeInTheDocument()
@@ -138,7 +138,7 @@ describe('Weekly page', () => {
     )
     renderPage()
     await waitFor(() => expect(screen.getByTestId('auth')).toHaveTextContent('signedIn'))
-    await userEvent.click(screen.getByRole('button', { name: "Get this week's top 10" }))
+    await userEvent.click(screen.getByRole('button', { name: "Get the weekly top 10" }))
     await waitFor(() => expect(screen.getByTestId('auth')).toHaveTextContent('signedOut'))
   })
 })

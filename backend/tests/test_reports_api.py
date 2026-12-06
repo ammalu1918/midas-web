@@ -14,7 +14,7 @@ from test_auth import ENV, FakeVerifier, start
 HEADERS = {"X-Requested-With": "midas-web"}
 TOKEN = "s3cr3t-token-value"
 URL = "http://agent.internal:9999/"
-NOW = datetime(2026, 12, 2, 15, 0, tzinfo=UTC)  # Wednesday; Monday is 2026-11-30
+NOW = datetime(2026, 12, 2, 15, 0, tzinfo=UTC)  # Wednesday; the last Friday is 2026-11-27
 
 
 class FakeAgent:
@@ -73,14 +73,14 @@ def signed_in() -> tuple[TestClient, FakeVerifier, FakeAgent]:
     return client, verifier, agent
 
 
-def test_weekly_request_starts_job_with_monday_and_shortlist_10() -> None:
+def test_weekly_request_starts_job_with_last_friday_and_shortlist_10() -> None:
     client, _, agent = signed_in()
     resp = client.post("/api/reports/weekly", headers=HEADERS)
     assert resp.status_code == 202
     body = resp.json()
     assert body["kind"] == "weekly" and body["status"] == "queued" and body["id"]
     assert "report" not in body
-    assert agent.sends == [{"as_of": "2026-11-30", "shortlist": 10, "team": False}]
+    assert agent.sends == [{"as_of": "2026-11-27", "shortlist": 10, "team": False}]
 
 
 def test_job_completes_with_weekly_artifact_markdown() -> None:

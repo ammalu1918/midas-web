@@ -99,13 +99,13 @@ describe('decision view', () => {
       changes: { status: 'earlier_week_not_ranked', report_id: 'v', as_of: '2026-11-23' },
     })
     await open()
-    expect(await screen.findByText(/week of 2026-11-23 has no ranked results/)).toBeInTheDocument()
+    expect(await screen.findByText(/as of 2026-11-23 has no ranked results/)).toBeInTheDocument()
     expect(screen.getByText('News not used')).toBeInTheDocument()
     expect(screen.getByText('News status unknown')).toBeInTheDocument()
   })
 
   it.each([
-    ['/weekly', /^Get this week/],
+    ['/weekly', /^Get the weekly/],
     ['/ticker', 'Get report'],
   ])('keeps the report on %s after visiting a stock page and going back', async (path, button) => {
     const job = { id: 'w', kind: 'weekly', status: 'completed', report: { markdown: 'Body text' } }
@@ -132,7 +132,7 @@ describe('decision view', () => {
     const job = { id: 'w', kind: 'weekly', status: 'completed', report: { markdown: 'Body text' } }
     server.use(http.post('/api/reports/weekly', () => HttpResponse.json(job)))
     setup('/weekly')
-    await userEvent.click(await screen.findByRole('button', { name: /^Get this week/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /^Get the weekly/ }))
     await userEvent.click(within(await screen.findByRole('table', { name: 'Buy' })).getByRole('link', { name: 'TOP' }))
     server.use(http.get('/api/jobs/w', () => HttpResponse.json({}, { status: 404 })))
     await userEvent.click(screen.getByRole('link', { name: /Weekly top 10/ }))

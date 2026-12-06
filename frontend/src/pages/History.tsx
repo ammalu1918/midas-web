@@ -9,7 +9,7 @@ import { reportName } from '../components/results'
 
 const title = (r: SavedSummary) =>
   r.kind === 'weekly'
-    ? `${reportName(r.mode, r.shortlist, r.team)}, week of ${r.as_of ?? 'unknown'}`
+    ? `${reportName(r.mode, r.shortlist, r.team)}, as of ${r.as_of ?? 'unknown'}`
     : `${r.symbol ?? 'Ticker'} analysis`
 
 const saved = (r: SavedSummary) => new Date(r.completed_at).toLocaleString()

@@ -86,7 +86,7 @@ async def test_completed_job_is_saved_without_a_browser(tmp_path: Path) -> None:
     after_restart = make_store(tmp_path / "r.db")
     stored = after_restart.get_visible(weekly.id, BOB)
     assert stored is not None
-    assert (stored.markdown, stored.orders, stored.as_of) == ("# W", [BUY, SELL], date(2026, 11, 30))
+    assert (stored.markdown, stored.orders, stored.as_of) == ("# W", [BUY, SELL], date(2026, 11, 27))
     mine = after_restart.get_visible(ticker.id, BOB)
     assert mine is not None and mine.symbol == "MSFT"
     assert after_restart.get_visible(ticker.id, ALICE) is None

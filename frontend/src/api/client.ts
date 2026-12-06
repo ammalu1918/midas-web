@@ -66,7 +66,7 @@ export interface Headline {
 export interface Plan {
   buy_date: string
   review_date: string
-  /** Null where the strategy sets no price stop, as long-term value does. */
+  /** Null in long-term value reports made before it set a stop-loss. */
   stop: number | null
   exit_reasons: string[]
 }

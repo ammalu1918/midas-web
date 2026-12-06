@@ -69,10 +69,10 @@ describe('momentum', () => {
     expect(plans).toHaveTextContent('close at or below the stop of 90.00')
   })
 
-  it('asks for long-term value and shows a plan without a stop, and the REITs left out', async () => {
+  it('asks for long-term value and shows its stop-loss and plan, and the REITs left out', async () => {
     const value = {
-      ...buy, ticker: 'VAL', stop_loss: null, stop_distance: null, low_evidence: null,
-      plan: { ...plan, review_date: '2027-03-08', stop: null, exit_reasons: ['review on 2027-03-08'] },
+      ...buy, ticker: 'VAL', stop_loss: 75, stop_distance: 0.25, low_evidence: null,
+      plan: { ...plan, review_date: '2027-03-08', stop: 75, exit_reasons: ['review on 2027-03-08'] },
     }
     const sent = setup('long_term_value', [value], ['SPG', 'O'])
     await userEvent.selectOptions(await screen.findByLabelText('Strategy'), 'long_term_value')
@@ -83,10 +83,11 @@ describe('momentum', () => {
     expect(within(ranked).getByRole('note')).toHaveTextContent('long-term value has no passing backtest')
     const table = within(ranked).getByRole('table', { name: 'Buy' })
     expect(within(table).getByRole('columnheader', { name: 'Value rank' })).toBeInTheDocument()
-    expect(within(table).queryByRole('columnheader', { name: 'Stop-loss' })).not.toBeInTheDocument()
+    expect(within(table).getByRole('columnheader', { name: 'Stop-loss' })).toBeInTheDocument()
+    expect(within(table).getByRole('cell', { name: '75.00' })).toBeInTheDocument()
     expect(within(ranked).getByRole('table', { name: 'Buy plans' })).toHaveTextContent('2027-03-08')
     expect(within(ranked).getByText('SPG, O')).toBeInTheDocument()
-    expect(within(ranked).queryByText(/volatility-based/)).not.toBeInTheDocument()
+    expect(within(ranked).getByText(/volatility-based/)).toBeInTheDocument()
   })
 
   it('says when a momentum week has nothing to buy, with no other groups', async () => {

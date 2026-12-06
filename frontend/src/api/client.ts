@@ -79,6 +79,9 @@ export interface NameResult {
   score: number | null
   reason: string | null
   weight?: number
+  /** The last close the call was made on, and its date. */
+  price?: number | null
+  price_date?: string | null
   stop_loss?: number | null
   target?: number | null
   /** The rules-based plan of a Buy from a rule-based strategy. */

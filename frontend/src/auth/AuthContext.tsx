@@ -10,7 +10,7 @@ export type AuthState =
 interface AuthValue {
   state: AuthState
   signOut: () => Promise<void>
-  /** Call when any API request fails; a 401 moves to signedOut, a 403 FORBIDDEN drops the admin role. */
+  /** Call when any API request fails; a 401 moves to signedOut, a 403 FORBIDDEN from an admin call drops the admin role. */
   handleApiError: (err: unknown) => void
 }
 
@@ -32,7 +32,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const handleApiError = useCallback((err: unknown) => {
     if (!(err instanceof ApiError)) return
     if (err.status === 401) setState({ status: 'signedOut' })
-    else if (err.status === 403 && err.code === 'FORBIDDEN')
+    else if (err.status === 403 && err.code === 'FORBIDDEN' && err.path?.startsWith('/api/admin/'))
       setState((s) => (s.status === 'signedIn' && s.isAdmin ? { ...s, isAdmin: false } : s))
   }, [])
 

@@ -84,6 +84,8 @@ export default function Admin() {
       .then(load, (err: unknown) => {
         handleApiError(err)
         setActionError(addMessage(err))
+        // Someone else already removed that person: refresh so the stale row goes.
+        if (err instanceof ApiError && err.code === 'NOT_FOUND') return load()
       })
       .finally(() => setActing(false))
   }

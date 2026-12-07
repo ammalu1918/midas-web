@@ -489,6 +489,29 @@ describe('admin page row actions', () => {
       expect(within(rowOf('c@example.com')).getByRole('button', { name: /Remove/ })).toBeEnabled()
     })
 
+    it('reloads the lists after a NOT_FOUND so the person someone else already removed disappears', async () => {
+      vi.stubGlobal('confirm', vi.fn().mockReturnValue(true))
+      backend()
+      await open()
+      server.use(
+        http.delete('/api/admin/users/:email', () =>
+          HttpResponse.json({ error: { code: 'NOT_FOUND', message: 'That person is not on the list.' } }, { status: 404 }),
+        ),
+        http.get('/api/admin/users', () =>
+          HttpResponse.json({
+            users: [
+              { email: 'a@example.com', is_admin: true },
+              { email: 'c@example.com', is_admin: true },
+            ],
+          }),
+        ),
+      )
+      await userEvent.click(within(rowOf('b@example.com')).getByRole('button', { name: /Remove/ }))
+      await waitFor(() => expect(screen.queryByText('b@example.com', { selector: 'th' })).not.toBeInTheDocument())
+      expect(await screen.findByRole('alert')).toHaveTextContent('That person is not on the list.')
+      expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+    })
+
     it('shows the message of a refused role change too', async () => {
       vi.stubGlobal('confirm', vi.fn().mockReturnValue(true))
       backend(() => refusal('LAST_ADMIN', 'The last administrator cannot be revoked.'))
@@ -587,5 +610,33 @@ describe('a 403 FORBIDDEN from an admin call', () => {
       </AuthProvider>,
     )
     expect(await screen.findByText('not admin')).toBeInTheDocument()
+  })
+})
+
+// Spec (admin-page): "The link and the page follow is_admin from GET /api/me."
+// Any other 403 FORBIDDEN (here: deleting a report) must not take the Admin link away.
+describe('admin link follows /api/me', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('keeps the Admin link when an unrelated request is refused with 403 FORBIDDEN', async () => {
+    vi.stubGlobal('confirm', vi.fn().mockReturnValue(true))
+    server.use(
+      me(true),
+      http.get('/api/reports', () =>
+        HttpResponse.json({
+          reports: [
+            { id: 't', kind: 'ticker', symbol: 'MSFT', as_of: null, completed_at: '2026-12-02T10:00:00+00:00', picks: null, deletable: true },
+          ],
+        }),
+      ),
+      http.delete('/api/reports/t', () =>
+        HttpResponse.json({ error: { code: 'FORBIDDEN', message: 'Weekly reports cannot be deleted.' } }, { status: 403 }),
+      ),
+    )
+    renderAt('/history')
+    expect(await screen.findByRole('link', { name: /Admin/ })).toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button', { name: /^Delete MSFT analysis/ }))
+    expect(await screen.findByText('Weekly reports cannot be deleted.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Admin/ })).toBeInTheDocument()
   })
 })

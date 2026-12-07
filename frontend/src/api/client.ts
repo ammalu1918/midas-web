@@ -1,12 +1,15 @@
 export class ApiError extends Error {
   readonly code: string
   readonly status: number
+  /** The request path that failed, when known. */
+  readonly path?: string
 
-  constructor(code: string, message: string, status: number) {
+  constructor(code: string, message: string, status: number, path?: string) {
     super(message)
     this.name = 'ApiError'
     this.code = code
     this.status = status
+    this.path = path
   }
 }
 
@@ -209,7 +212,7 @@ async function request<T>(path: string, method: string, body?: unknown): Promise
     } catch {
       // non-JSON error body: keep defaults
     }
-    throw new ApiError(code, message, res.status)
+    throw new ApiError(code, message, res.status, path)
   }
   if (res.status === 204) return undefined as T
   const text = await res.text()

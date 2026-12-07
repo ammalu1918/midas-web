@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { getAdminUsers, getAudit } from '../api/client'
+import type { FormEvent } from 'react'
+import { addAdminUser, ApiError, getAdminUsers, getAudit } from '../api/client'
 import type { AllowedUser, AuditEntry } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 
@@ -9,11 +10,26 @@ const when = (at: string) => {
   return Number.isNaN(date.getTime()) ? at : `${date.toISOString().slice(0, 16).replace('T', ' ')} UTC`
 }
 
+/** What the person is told when an add is refused; the backend message is the fallback. */
+function addMessage(err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.code === 'ALREADY_ON_LIST') return 'That email is already on the list.'
+    if (err.status === 422 || err.code === 'VALIDATION_ERROR' || err.code === 'INVALID_EMAIL') {
+      return 'Enter a valid email address.'
+    }
+  }
+  return err instanceof Error && err.message ? err.message : 'Something went wrong. Please try again.'
+}
+
 export default function Admin() {
   const { state, handleApiError } = useAuth()
   const [users, setUsers] = useState<AllowedUser[] | null>(null)
   const [entries, setEntries] = useState<AuditEntry[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [email, setEmail] = useState('')
+  const [makeAdmin, setMakeAdmin] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [addError, setAddError] = useState<string | null>(null)
 
   const load = useCallback(
     () =>
@@ -35,6 +51,28 @@ export default function Admin() {
     void load()
   }, [load])
 
+  const add = (e: FormEvent) => {
+    e.preventDefault()
+    if (busy) return
+    const sent = email.trim()
+    setAddError(null)
+    setBusy(true)
+    addAdminUser(sent, makeAdmin)
+      .then(
+        () => {
+          // Keep anything typed while the request was out.
+          setEmail((t) => (t.trim() === sent ? '' : t))
+          setMakeAdmin(false)
+          return load()
+        },
+        (err: unknown) => {
+          handleApiError(err)
+          setAddError(addMessage(err))
+        },
+      )
+      .finally(() => setBusy(false))
+  }
+
   const me = state.status === 'signedIn' ? state.email.toLowerCase() : ''
 
   return (
@@ -52,6 +90,29 @@ export default function Admin() {
         !error && <p className="muted">Loading…</p>
       ) : (
         <>
+          <section className="card" aria-labelledby="admin-add">
+            <h2 id="admin-add">Add a person</h2>
+            {addError && <p role="alert">{addError}</p>}
+            <form className="add-symbol" onSubmit={add} noValidate>
+              <label>
+                Email
+                <input
+                  type="text"
+                  inputMode="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  autoComplete="off"
+                />
+              </label>
+              <label className="check">
+                <input type="checkbox" checked={makeAdmin} onChange={(e) => setMakeAdmin(e.target.checked)} />
+                Administrator
+              </label>
+              <button type="submit" disabled={busy}>
+                Add
+              </button>
+            </form>
+          </section>
           <section className="card" aria-labelledby="admin-users">
             <h2 id="admin-users">Allowed users</h2>
             {users.length === 0 ? (

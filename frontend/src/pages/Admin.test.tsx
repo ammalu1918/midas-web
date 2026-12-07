@@ -200,6 +200,166 @@ describe('admin page lists', () => {
   })
 })
 
+describe('admin page add form', () => {
+  const entry = (id: number, target: string) => ({
+    id,
+    actor: 'a@example.com',
+    action: 'add',
+    target,
+    at: '2026-12-07T10:30:00+00:00',
+  })
+  const conflict = () =>
+    HttpResponse.json({ error: { code: 'ALREADY_ON_LIST', message: 'already on the list' } }, { status: 409 })
+  const invalid = () =>
+    HttpResponse.json({ error: { code: 'VALIDATION_ERROR', message: 'value is not a valid email address' } }, { status: 422 })
+
+  /** A backend that remembers what was added, so the reload shows it. */
+  function backend(post: (body: { email: string; is_admin: boolean }) => Response | void = () => undefined) {
+    const users = [{ email: 'a@example.com', is_admin: true }]
+    const entries = [entry(1, 'a@example.com')]
+    const bodies: unknown[] = []
+    server.use(
+      me(true),
+      http.get('/api/admin/users', () => HttpResponse.json({ users })),
+      http.get('/api/admin/audit', () => HttpResponse.json({ entries })),
+      http.post('/api/admin/users', async ({ request }) => {
+        const body = (await request.json()) as { email: string; is_admin: boolean }
+        bodies.push(body)
+        const refusal = post(body)
+        if (refusal) return refusal
+        users.push({ email: body.email.trim().toLowerCase(), is_admin: body.is_admin })
+        entries.unshift(entry(entries.length + 1, body.email.trim().toLowerCase()))
+        return HttpResponse.json(users[users.length - 1], { status: 201 })
+      }),
+    )
+    return bodies
+  }
+  const emailBox = () => screen.findByRole('textbox', { name: /Email/ })
+
+  it('adds a person: sends the email as a non-administrator, clears the form and refreshes the list and audit', async () => {
+    trackAdminRequests()
+    const bodies = backend()
+    renderAt('/admin')
+    await userEvent.type(await emailBox(), 'new@x.com')
+    await screen.findByRole('table', { name: 'Access audit' })
+    adminRequests.length = 0
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }))
+    expect(await screen.findByText('new@x.com', { selector: 'th' })).toBeInTheDocument()
+    expect(bodies).toEqual([{ email: 'new@x.com', is_admin: false }])
+    expect(screen.getByRole('textbox', { name: /Email/ })).toHaveValue('')
+    expect(screen.getByRole('checkbox', { name: 'Administrator' })).not.toBeChecked()
+    expect(
+      within(screen.getByRole('table', { name: 'Allowed users' })).getByRole('row', { name: /new@x\.com/ }),
+    ).not.toHaveTextContent('Administrator')
+    // The audit request is repeated and its new entry shown.
+    await waitFor(() => expect(within(screen.getByRole('table', { name: 'Access audit' })).getAllByRole('row')).toHaveLength(3))
+    expect(within(screen.getByRole('table', { name: 'Access audit' })).getAllByRole('row')[1]).toHaveTextContent('new@x.com')
+    expect(adminRequests).toEqual(
+      expect.arrayContaining(['POST /api/admin/users', 'GET /api/admin/users', 'GET /api/admin/audit']),
+    )
+  })
+
+  it('adds a person as an Administrator when the box is ticked', async () => {
+    const bodies = backend()
+    renderAt('/admin')
+    await userEvent.type(await emailBox(), '  New@X.com ')
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Administrator' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }))
+    await screen.findByText('new@x.com', { selector: 'th' })
+    const row = within(screen.getByRole('table', { name: 'Allowed users' })).getByRole('row', { name: /new@x\.com/ })
+    expect(bodies).toEqual([{ email: 'New@X.com', is_admin: true }])
+    expect(within(row).getByText('Administrator')).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: /Email/ })).toHaveValue('')
+    expect(screen.getByRole('checkbox', { name: 'Administrator' })).not.toBeChecked()
+  })
+
+  it('says "already on the list" on a 409 ALREADY_ON_LIST, keeps the typed email and changes nothing', async () => {
+    backend(conflict)
+    renderAt('/admin')
+    await userEvent.type(await emailBox(), 'a@example.com')
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/already on the list/i)
+    expect(screen.getByRole('textbox', { name: /Email/ })).toHaveValue('a@example.com')
+    expect(within(screen.getByRole('table', { name: 'Allowed users' })).getAllByRole('row')).toHaveLength(2)
+  })
+
+  it('shows an invalid-email message on a 422 and keeps the typed email', async () => {
+    backend(invalid)
+    renderAt('/admin')
+    await userEvent.type(await emailBox(), 'not-an-email')
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/valid email/i)
+    expect(screen.getByRole('textbox', { name: /Email/ })).toHaveValue('not-an-email')
+    expect(within(screen.getByRole('table', { name: 'Allowed users' })).getAllByRole('row')).toHaveLength(2)
+  })
+
+  it('clears an earlier error when the next add succeeds', async () => {
+    let first = true
+    backend(() => {
+      if (first) {
+        first = false
+        return conflict()
+      }
+    })
+    renderAt('/admin')
+    await userEvent.type(await emailBox(), 'a@example.com')
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }))
+    await screen.findByRole('alert')
+    await userEvent.clear(screen.getByRole('textbox', { name: /Email/ }))
+    await userEvent.type(screen.getByRole('textbox', { name: /Email/ }), 'new@x.com')
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }))
+    expect(await screen.findByText('new@x.com', { selector: 'th' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('disables Add while sending so a double click sends one request', async () => {
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const bodies = backend()
+    server.use(
+      http.post('/api/admin/users', async ({ request }) => {
+        bodies.push(await request.json())
+        await gate
+        return HttpResponse.json({ email: 'new@x.com', is_admin: false }, { status: 201 })
+      }),
+    )
+    renderAt('/admin')
+    await userEvent.type(await emailBox(), 'new@x.com')
+    const add = screen.getByRole('button', { name: 'Add' })
+    await userEvent.click(add)
+    await waitFor(() => expect(add).toBeDisabled())
+    await userEvent.click(add)
+    release()
+    await waitFor(() => expect(add).toBeEnabled())
+    expect(bodies).toHaveLength(1)
+  })
+
+  it('hands a 403 from the add to the sign-in state', async () => {
+    backend(() => forbidden())
+    renderAt('/admin')
+    await userEvent.type(await emailBox(), 'new@x.com')
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }))
+    expect(await screen.findByRole('heading', { name: 'Weekly top 10' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Admin/ })).not.toBeInTheDocument()
+  })
+
+  it('shows an error when the reload after a successful add fails', async () => {
+    backend()
+    renderAt('/admin')
+    await userEvent.type(await emailBox(), 'new@x.com')
+    await screen.findByRole('table', { name: 'Access audit' })
+    server.use(
+      http.get('/api/admin/audit', () =>
+        HttpResponse.json({ error: { code: 'INTERNAL', message: 'Audit is down.' } }, { status: 500 }),
+      ),
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Audit is down.')
+  })
+})
+
 describe('a 403 FORBIDDEN from an admin call', () => {
   // The admin page itself comes later; this stands in for it, inside the real guards and shell.
   function AdminCall() {

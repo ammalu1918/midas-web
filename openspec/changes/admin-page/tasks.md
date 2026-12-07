@@ -23,4 +23,4 @@ in `Watchlist.test.tsx`. Design: `design.md` (section numbers below).
 
 ## 4. Docs and release checks
 - [x] 4.1 README "Who may sign in": the new commands, the Admin page, the zero-Administrators-after-deploy step, backup, rollback and lock-out recovery (design 8), and a note that `users add` of an existing address now fails. Files: `README.md`. Proves: Runbook (README states the first Administrator must be created from the command line after deploy); `make build lint test` still pass.
-- [ ] 4.2 Final verification: `make build`, `make lint`, `make test`, then the end-to-end suite `uv run --project backend pytest backend/tests/test_e2e_smoke.py`; fix only breakage caused by this change (for example fixtures that used `store.allow`). Files: none expected. Proves: all of the above together.
+- [x] 4.2 Final verification: `make build`, `make lint`, `make test`, then the end-to-end suite `uv run --project backend pytest backend/tests/test_e2e_smoke.py`; fix only breakage caused by this change (for example fixtures that used `store.allow`). Files: none expected. Proves: all of the above together.

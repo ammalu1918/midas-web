@@ -119,8 +119,6 @@ button.collapse { margin: auto 1rem 0 auto; background: transparent; border-colo
 .collapsed .sidebar nav a { justify-content: center; padding-inline: 0; }
 .collapsed .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .collapsed button.collapse { margin-inline: auto; }
-.sidebar nav button.nav-menu { display: flex; gap: 0.75rem; align-items: center; text-align: left; color: #dfe3f7; background: transparent; border: 0; border-left: 4px solid transparent; border-radius: 0; padding: 0.85rem 1.5rem; font-weight: 400; }
-.sidebar nav button.nav-menu:hover { background: rgb(255 255 255 / 8%); }
 .sidebar nav a.sub { padding-left: 3.5rem; font-size: 0.9rem; }
 .admin-tabs a { padding: 0.25rem 0.75rem; border-radius: 999px; color: var(--heading-link); text-decoration: none; }
 .admin-tabs a.active { background: var(--blue-soft); font-weight: 600; }

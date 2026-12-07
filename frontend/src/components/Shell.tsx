@@ -15,8 +15,6 @@ export default function Shell() {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const onAdmin = useLocation().pathname.startsWith('/admin')
-  const [adminOpen, setAdminOpen] = useState(false)
-  const showAdminMenu = onAdmin || adminOpen
   const [finished] = useState(() => new Map<string, Pending>())
   const [theme, setTheme] = usePreference<Theme>('midas.theme', 'system', isTheme)
   const [collapsed, setCollapsed] = usePreference('midas.sidebar.collapsed', false, isBoolean)
@@ -70,36 +68,23 @@ export default function Shell() {
             <span className="label">Token costs</span>
           </NavLink>
           {state.status === 'signedIn' && state.isAdmin && (
-            collapsed ? (
-              // Only icons show, so there is no room for a menu: go to Users, which links to Audit.
+            <>
               <NavLink to="/admin/users" title="Admin" className={onAdmin ? 'active' : ''}>
                 <span className="nav-icon" aria-hidden="true">⚙</span>
                 <span className="label">Admin</span>
               </NavLink>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="nav-menu"
-                  aria-expanded={showAdminMenu}
-                  onClick={() => setAdminOpen(!showAdminMenu)}
-                >
-                  <span className="nav-icon" aria-hidden="true">⚙</span>
-                  <span className="label">Admin</span>
-                  <span aria-hidden="true">{showAdminMenu ? '▴' : '▾'}</span>
-                </button>
-                {showAdminMenu && (
-                  <>
-                    <NavLink to="/admin/users" className={({ isActive }) => (isActive ? 'sub active' : 'sub')}>
-                      Users
-                    </NavLink>
-                    <NavLink to="/admin/audit" className={({ isActive }) => (isActive ? 'sub active' : 'sub')}>
-                      Audit
-                    </NavLink>
-                  </>
-                )}
-              </>
-            )
+              {/* No room for a menu when only icons show: the pages link to each other. */}
+              {onAdmin && !collapsed && (
+                <>
+                  <NavLink to="/admin/users" className={({ isActive }) => (isActive ? 'sub active' : 'sub')}>
+                    Users
+                  </NavLink>
+                  <NavLink to="/admin/audit" className={({ isActive }) => (isActive ? 'sub active' : 'sub')}>
+                    Audit
+                  </NavLink>
+                </>
+              )}
+            </>
           )}
         </nav>
         <button

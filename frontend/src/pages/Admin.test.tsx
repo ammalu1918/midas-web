@@ -51,20 +51,17 @@ function renderAt(path: string) {
 }
 
 describe('admin page access', () => {
-  it('gives an Administrator an Admin menu that opens Users and Audit', async () => {
+  it('takes an Administrator straight to Users from Admin, and opens the menu', async () => {
     server.use(me(true), ...quietPages())
     renderAt('/weekly')
-    const menu = await screen.findByRole('button', { name: /Admin/ })
-    expect(menu).toHaveAttribute('aria-expanded', 'false')
+    const admin = await screen.findByRole('link', { name: /Admin/ })
     const nav = within(screen.getByRole('navigation', { name: 'Main' }))
-    expect(nav.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
-    await userEvent.click(menu)
-    expect(nav.getByRole('link', { name: 'Audit' })).toHaveAttribute('href', '/admin/audit')
-    await userEvent.click(menu)
-    expect(nav.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
-    await userEvent.click(menu)
-    await userEvent.click(nav.getByRole('link', { name: 'Users' }))
+    expect(nav.queryByRole('link', { name: 'Audit' })).not.toBeInTheDocument()
+    await userEvent.click(admin)
     expect(await screen.findByRole('heading', { name: 'Allowed users' })).toBeInTheDocument()
+    expect(nav.getByRole('link', { name: 'Users' })).toHaveAttribute('href', '/admin/users')
+    await userEvent.click(nav.getByRole('link', { name: 'Audit' }))
+    expect(await screen.findByRole('heading', { name: 'Access audit' })).toBeInTheDocument()
   })
 
   it('keeps the menu open on an admin page and loads only what that page shows', async () => {
@@ -73,7 +70,7 @@ describe('admin page access', () => {
     renderAt('/admin/audit')
     expect(await screen.findByRole('heading', { name: 'Access audit' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Allowed users' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Admin/ })).toHaveAttribute('aria-expanded', 'true')
+    expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Users' })).toBeInTheDocument()
     expect(adminRequests).toEqual(['GET /api/admin/audit'])
   })
 
@@ -109,7 +106,6 @@ describe('admin page access', () => {
     renderAt('/weekly')
     expect(await screen.findByRole('heading', { name: 'Weekly top 10' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Admin/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Admin/ })).not.toBeInTheDocument()
   })
 
   it('treats a /api/me without is_admin as non-administrator', async () => {
@@ -117,7 +113,6 @@ describe('admin page access', () => {
     renderAt('/weekly')
     expect(await screen.findByRole('heading', { name: 'Weekly top 10' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Admin/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Admin/ })).not.toBeInTheDocument()
   })
 
   it('redirects a non-administrator from /admin to the Weekly page, signed in, with no admin request', async () => {
@@ -235,7 +230,6 @@ describe('admin page lists', () => {
     renderAt('/admin')
     expect(await screen.findByRole('heading', { name: 'Weekly top 10' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Admin/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Admin/ })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
   })
 
@@ -393,7 +387,6 @@ describe('admin page add form', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
     expect(await screen.findByRole('heading', { name: 'Weekly top 10' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Admin/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Admin/ })).not.toBeInTheDocument()
   })
 
   it('shows an error when the reload after a successful add fails', async () => {
@@ -638,7 +631,7 @@ describe('a 403 FORBIDDEN from an admin call', () => {
       </MemoryRouter>,
     )
     expect(await screen.findByRole('heading', { name: 'Weekly top 10' })).toBeInTheDocument()
-    await waitFor(() => expect(screen.queryByRole('button', { name: /Admin/ })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('link', { name: /Admin/ })).not.toBeInTheDocument())
     expect(screen.queryByRole('heading', { name: 'Admin' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
   })
@@ -682,9 +675,9 @@ describe('admin link follows /api/me', () => {
       ),
     )
     renderAt('/history')
-    expect(await screen.findByRole('button', { name: /Admin/ })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: /Admin/ })).toBeInTheDocument()
     await userEvent.click(await screen.findByRole('button', { name: /^Delete MSFT analysis/ }))
     expect(await screen.findByText('Weekly reports cannot be deleted.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Admin/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Admin/ })).toBeInTheDocument()
   })
 })

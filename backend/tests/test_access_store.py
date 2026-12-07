@@ -68,7 +68,7 @@ def test_migration_leaves_everyone_non_admin() -> None:
 
 def test_new_entries_default_to_non_admin() -> None:
     store = make_store("default")
-    assert store.allow("new@x.com") is True
+    assert store.add_user("new@x.com", actor="cli") == AllowedUser("new@x.com", False)
     assert store.role("new@x.com") is False
     assert AllowedUser("new@x.com", False) in store.users()
 

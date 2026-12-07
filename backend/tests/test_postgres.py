@@ -73,6 +73,7 @@ def test_the_command_lists_and_rejects_nonsense(capsys: pytest.CaptureFixture[st
     assert command("add", "not-an-address") == 2
     assert command("add", "a@x.com,evil@x.com") == 2
     assert command("remove", "nobody@x.com") == 1
+    assert command("add", "a@x.com") == 1  # already listed: refused, no longer a quiet success
     capsys.readouterr()
     assert command("list") == 0
     assert capsys.readouterr().out.split() == ["a@x.com", "b@x.com"]
@@ -340,5 +341,7 @@ def test_the_import_refuses_bad_addresses_and_warns_about_none(
 
 
 def test_any_stored_entry_can_be_removed() -> None:
-    make_store("default").allow("odd entry")
+    make_store("default").open()
+    with psycopg.connect(database_url()) as db:
+        db.execute("INSERT INTO allowed_users (email) VALUES ('odd entry')")
     assert command("remove", "odd entry") == 0

@@ -347,23 +347,6 @@ class ReportStore:
             _record(db, actor, "grant_admin" if is_admin else "revoke_admin", target)
         return AllowedUser(target, is_admin), True
 
-    def allow(self, email: str) -> bool:
-        """Add a person. False if they were already allowed."""
-        with self._db() as db:
-            done = db.execute(
-                "INSERT INTO allowed_users (email) VALUES (%s) ON CONFLICT DO NOTHING",
-                (normalise_email(email),),
-            )
-            return done.rowcount == 1
-
-    def disallow(self, email: str) -> bool:
-        """Remove a person. False if they were not allowed."""
-        with self._db() as db:
-            done = db.execute(
-                "DELETE FROM allowed_users WHERE email = %s", (normalise_email(email),)
-            )
-            return done.rowcount == 1
-
     def allowed(self) -> list[str]:
         with self._db() as db:
             rows = db.execute("SELECT email FROM allowed_users ORDER BY email").fetchall()

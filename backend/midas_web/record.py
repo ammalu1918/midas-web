@@ -98,7 +98,7 @@ class Plan(_Strict):
 
     buy_date: date
     review_date: date
-    stop: Price | None  # None: long-term value plans have no price stop
+    stop: Price | None  # None: earnings-yield screen plans have no price stop
     exit_reasons: list[Short] = Field(max_length=10)
 
 

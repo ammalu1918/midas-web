@@ -95,7 +95,7 @@ export default function Weekly({ pollMs }: { pollMs?: number }) {
               <select value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
                 <option value="balanced">Balanced</option>
                 <option value="momentum">Momentum</option>
-                <option value="long_term_value">Long-term value</option>
+                <option value="long_term_value">Earnings-yield screen</option>
                 <option value="short_term_value" disabled>
                   Short-term value (not available yet)
                 </option>

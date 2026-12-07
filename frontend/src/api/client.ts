@@ -70,7 +70,7 @@ export interface Headline {
 export interface Plan {
   buy_date: string
   review_date: string
-  /** Null in long-term value reports made before it set a stop-loss. */
+  /** Null in earnings-yield screen reports made before it set a stop-loss. */
   stop: number | null
   exit_reasons: string[]
 }

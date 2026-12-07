@@ -43,7 +43,7 @@ describe('momentum', () => {
     expect(options.map((o) => [o.textContent, o.disabled])).toEqual([
       ['Balanced', false],
       ['Momentum', false],
-      ['Long-term value', false],
+      ['Earnings-yield screen', false],
       ['Short-term value (not available yet)', true],
     ])
     expect(screen.getByLabelText('Agent team')).toBeInTheDocument()
@@ -69,7 +69,7 @@ describe('momentum', () => {
     expect(plans).toHaveTextContent('close at or below the stop of 90.00')
   })
 
-  it('asks for long-term value and shows its stop-loss and plan, and the REITs left out', async () => {
+  it('asks for the earnings-yield screen and shows its stop-loss and plan, and the REITs left out', async () => {
     const value = {
       ...buy, ticker: 'VAL', stop_loss: 75, stop_distance: 0.25, low_evidence: null,
       plan: { ...plan, review_date: '2027-03-08', stop: 75, exit_reasons: ['review on 2027-03-08'] },
@@ -77,10 +77,10 @@ describe('momentum', () => {
     const sent = setup('long_term_value', [value], ['SPG', 'O'])
     await userEvent.selectOptions(await screen.findByLabelText('Strategy'), 'long_term_value')
     expect(screen.queryByLabelText('Agent team')).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: /long-term value top 10/ }))
+    await userEvent.click(screen.getByRole('button', { name: /earnings-yield screen top 10/ }))
     const ranked = await screen.findByRole('region', { name: 'Ranked results' })
     expect(sent).toEqual([{ shortlist: 10, team: false, mode: 'long_term_value' }])
-    expect(within(ranked).getByRole('note')).toHaveTextContent('long-term value failed its backtest')
+    expect(within(ranked).getByRole('note')).toHaveTextContent('the earnings-yield screen failed its backtest')
     const table = within(ranked).getByRole('table', { name: 'Buy' })
     expect(within(table).getByRole('columnheader', { name: 'Value rank' })).toBeInTheDocument()
     expect(within(table).getByRole('columnheader', { name: 'Stop-loss' })).toBeInTheDocument()

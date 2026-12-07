@@ -99,7 +99,7 @@ def test_full_journey() -> None:
 
     assert b.sign_in("a@x.com").status_code in (302, 307)
     me = b.request("GET", "/api/me")
-    assert me.status_code == 200 and me.json() == {"email": "a@x.com"}
+    assert me.status_code == 200 and me.json() == {"email": "a@x.com", "is_admin": False}
 
     weekly = b.request("POST", "/api/reports/weekly", headers=HEADERS)
     assert weekly.status_code == 202

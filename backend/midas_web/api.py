@@ -38,15 +38,31 @@ def api_error(status: int, code: str, message: str) -> HTTPException:
     return HTTPException(status_code=status, detail={"code": code, "message": message})
 
 
-def require_user(request: Request) -> str:
-    """Return the signed-in (allow-listed) email or raise 401.
+def _session(request: Request) -> tuple[str, bool]:
+    """Return the signed-in (allow-listed) email and whether they are an Administrator, or raise 401.
 
-    The list is read on every request, so removing a person takes effect at once. If it cannot be
-    read, nobody is authorised: the request fails with 503."""
+    The list and the role are read on every request (never kept in the session cookie), so removing
+    a person or changing their role takes effect at once. If the list cannot be read, nobody is
+    authorised: the request fails with 503."""
     users: ReportStore = request.app.state.users
     email = request.session.get(EMAIL_KEY)
-    if not isinstance(email, str) or not users.is_allowed(email):
+    role = users.role(email) if isinstance(email, str) else None
+    if not isinstance(email, str) or role is None:
         raise api_error(401, "UNAUTHENTICATED", "Sign in required.")
+    return email, role
+
+
+def require_user(request: Request) -> str:
+    """Return the signed-in (allow-listed) email or raise 401."""
+    return _session(request)[0]
+
+
+def require_admin(request: Request) -> str:
+    """Return the signed-in Administrator's email: 401 if not signed in, else 403 if not an
+    Administrator (never 401, so the person is not signed out)."""
+    email, is_admin = _session(request)
+    if not is_admin:
+        raise api_error(403, "FORBIDDEN", "Administrators only.")
     return email
 
 
@@ -59,6 +75,13 @@ def require_csrf(request: Request) -> None:
 def require_user_csrf(request: Request) -> str:
     """Auth first (401), then CSRF (403), so unauthenticated callers learn nothing else."""
     email = require_user(request)
+    require_csrf(request)
+    return email
+
+
+def require_admin_csrf(request: Request) -> str:
+    """Auth (401), then Administrator (403 FORBIDDEN), then CSRF (403 CSRF)."""
+    email = require_admin(request)
     require_csrf(request)
     return email
 

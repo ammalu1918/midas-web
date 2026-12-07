@@ -47,7 +47,7 @@ def test_a_person_added_while_running_can_sign_in() -> None:
     assert client.get("/api/me").status_code == 401
     assert command("add", " Carol@X.com ") == 0
     sign_in(client, verifier, CAROL)
-    assert client.get("/api/me").json() == {"email": CAROL}
+    assert client.get("/api/me").json() == {"email": CAROL, "is_admin": False}
 
 
 def test_a_removed_person_loses_access_on_the_next_request() -> None:
@@ -84,10 +84,10 @@ def test_nobody_is_authorised_when_the_database_is_lost(caplog: pytest.LogCaptur
     class Losable(ReportStore):
         lost = False
 
-        def is_allowed(self, email: str) -> bool:
+        def role(self, email: str) -> bool | None:
             if self.lost:
                 raise StoreUnavailable("The database is unavailable")
-            return super().is_allowed(email)
+            return super().role(email)
 
     store = Losable(database_url())
     client, verifier = app(store)

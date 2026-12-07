@@ -3,7 +3,7 @@
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, StrictBool
 
 from midas_web.api import api_error, require_admin, require_admin_csrf
 from midas_web.store import AccessError, ReportStore
@@ -29,6 +29,10 @@ class AddUserRequest(BaseModel):
     is_admin: bool = False
 
 
+class SetAdminRequest(BaseModel):
+    is_admin: StrictBool
+
+
 def _store(request: Request) -> ReportStore:
     store: ReportStore = request.app.state.users
     return store
@@ -52,6 +56,29 @@ def build_admin_router() -> APIRouter:
         except AccessError as exc:
             raise access_http_error(exc) from None
         return {"email": added.email, "is_admin": added.is_admin}
+
+    @router.delete("/users/{email:path}")
+    def remove_user(
+        email: str, request: Request, actor: str = Depends(require_admin_csrf)
+    ) -> dict[str, Any]:
+        try:
+            removed = _store(request).remove_user(email, actor=actor)
+        except AccessError as exc:
+            raise access_http_error(exc) from None
+        return {"email": removed.email}
+
+    @router.put("/users/{email:path}/admin")
+    def set_admin(
+        email: str,
+        body: SetAdminRequest,
+        request: Request,
+        actor: str = Depends(require_admin_csrf),
+    ) -> dict[str, Any]:
+        try:
+            entry, _ = _store(request).set_admin(email, body.is_admin, actor=actor)
+        except AccessError as exc:
+            raise access_http_error(exc) from None
+        return {"email": entry.email, "is_admin": entry.is_admin}
 
     @router.get("/audit")
     def audit(request: Request) -> dict[str, Any]:

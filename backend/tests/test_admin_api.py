@@ -1,14 +1,20 @@
 """Administrator role on every request, /api/me is_admin, and the read-only admin endpoints."""
 
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any
+
 import psycopg
 import pytest
 from conftest import database_url, make_store
 from fastapi.testclient import TestClient
+from httpx import Response
 from midas_web.config import Settings
 from midas_web.jobs import JobService
 from midas_web.main import create_app
-from midas_web.store import ReportStore
+from midas_web.store import AccessError, ReportStore
 from test_auth import ENV, FakeVerifier
+from test_history import NOW, saved
 from test_jobs import FakeClient
 from test_reports_api import HEADERS, sign_in
 
@@ -253,3 +259,309 @@ def test_add_is_audited_with_the_session_email_as_actor() -> None:
     assert (entry.actor, entry.action, entry.target) == (ADMIN, "add", "new@x.com")
     shown = client.get("/api/admin/audit").json()["entries"]
     assert [(e["actor"], e["action"], e["target"]) for e in shown] == [(ADMIN, "add", "new@x.com")]
+
+
+def other_client(client: TestClient) -> TestClient:
+    """A second browser talking to the same app."""
+    return TestClient(client.app, follow_redirects=False)
+
+
+def roles(store: ReportStore) -> list[tuple[str, bool]]:
+    return [(u.email, u.is_admin) for u in store.users()]
+
+
+def add_plain_users(*addresses: str, admin: bool = False) -> None:
+    with psycopg.connect(database_url(), connect_timeout=5) as db:
+        for address in addresses:
+            db.execute(
+                "INSERT INTO allowed_users (email, is_admin) VALUES (%s, %s)", (address, admin)
+            )
+
+
+def test_removal_ends_access_on_the_next_request() -> None:
+    client, verifier, store = api()
+    sign_in(client, verifier, ADMIN)
+    person = other_client(client)
+    sign_in(person, verifier, PLAIN)
+    assert person.get("/api/me").status_code == 200
+    resp = client.delete(f"/api/admin/users/{PLAIN}", headers=HEADERS)
+    assert resp.status_code == 200
+    assert resp.json() == {"email": PLAIN}
+    assert emails(store) == [ADMIN]
+    assert person.get("/api/me").status_code == 401
+    assert person.get("/api/reports").status_code == 401
+
+
+def test_removing_an_unknown_address_is_404_and_not_audited() -> None:
+    client, verifier, store = api()
+    sign_in(client, verifier, ADMIN)
+    resp = client.delete("/api/admin/users/nobody@x.com", headers=HEADERS)
+    assert resp.status_code == 404
+    assert resp.json()["error"]["code"] == "NOT_FOUND"
+    assert emails(store) == [ADMIN, PLAIN]
+    assert store.recent_audit() == []
+
+
+def test_removal_matches_the_address_without_regard_to_case() -> None:
+    client, verifier, store = api()
+    sign_in(client, verifier, ADMIN)
+    resp = client.delete("/api/admin/users/B@X.com", headers=HEADERS)
+    assert resp.status_code == 200
+    assert resp.json() == {"email": PLAIN}
+    assert emails(store) == [ADMIN]
+
+
+def test_an_address_with_a_slash_can_be_removed() -> None:
+    client, verifier, store = api()
+    add_plain_users("a/b@x.com")
+    sign_in(client, verifier, ADMIN)
+    resp = client.delete("/api/admin/users/a%2Fb@x.com", headers=HEADERS)
+    assert resp.status_code == 200
+    assert resp.json() == {"email": "a/b@x.com"}
+    assert emails(store) == [ADMIN, PLAIN]
+
+
+def test_grant_shows_in_me_on_the_next_request() -> None:
+    client, verifier, store = api()
+    sign_in(client, verifier, ADMIN)
+    person = other_client(client)
+    sign_in(person, verifier, PLAIN)
+    resp = client.put(f"/api/admin/users/{PLAIN}/admin", json={"is_admin": True}, headers=HEADERS)
+    assert resp.status_code == 200
+    assert resp.json() == {"email": PLAIN, "is_admin": True}
+    assert person.get("/api/me").json() == {"email": PLAIN, "is_admin": True}
+    assert person.get("/api/admin/users").status_code == 200
+    assert roles(store) == [(ADMIN, True), (PLAIN, True)]
+
+
+def test_revoke_ends_the_admin_page_for_that_person() -> None:
+    client, verifier, _ = api()
+    set_role(PLAIN, True)
+    sign_in(client, verifier, ADMIN)
+    person = other_client(client)
+    sign_in(person, verifier, PLAIN)
+    assert person.get("/api/admin/users").status_code == 200
+    resp = client.put(f"/api/admin/users/{PLAIN}/admin", json={"is_admin": False}, headers=HEADERS)
+    assert resp.status_code == 200
+    assert resp.json() == {"email": PLAIN, "is_admin": False}
+    forbidden = person.get("/api/admin/users")
+    assert forbidden.status_code == 403
+    assert forbidden.json()["error"]["code"] == "FORBIDDEN"
+    assert person.get("/api/me").status_code == 200
+
+
+@pytest.mark.parametrize(("target", "value"), [(PLAIN, False), (ADMIN, True)])
+def test_an_unchanged_value_is_200_and_not_audited(target: str, value: bool) -> None:
+    client, verifier, store = api()
+    sign_in(client, verifier, ADMIN)
+    resp = client.put(f"/api/admin/users/{target}/admin", json={"is_admin": value}, headers=HEADERS)
+    assert resp.status_code == 200
+    assert resp.json() == {"email": target, "is_admin": value}
+    assert roles(store) == [(ADMIN, True), (PLAIN, False)]
+    assert store.recent_audit() == []
+
+
+def test_setting_the_role_of_an_unknown_address_is_404() -> None:
+    client, verifier, store = api()
+    sign_in(client, verifier, ADMIN)
+    for value in (True, False):
+        resp = client.put(
+            "/api/admin/users/nobody@x.com/admin", json={"is_admin": value}, headers=HEADERS
+        )
+        assert resp.status_code == 404
+        assert resp.json()["error"]["code"] == "NOT_FOUND"
+    assert store.recent_audit() == []
+
+
+@pytest.mark.parametrize("value", ["true", "false", 1, 0, None, "yes", [True]])
+def test_the_role_must_be_a_real_boolean(value: object) -> None:
+    client, verifier, store = api()
+    sign_in(client, verifier, ADMIN)
+    resp = client.put(f"/api/admin/users/{PLAIN}/admin", json={"is_admin": value}, headers=HEADERS)
+    assert resp.status_code == 422
+    assert resp.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert roles(store) == [(ADMIN, True), (PLAIN, False)]
+    assert store.recent_audit() == []
+
+
+def test_the_role_body_is_required() -> None:
+    client, verifier, store = api()
+    sign_in(client, verifier, ADMIN)
+    resp = client.put(f"/api/admin/users/{PLAIN}/admin", json={}, headers=HEADERS)
+    assert resp.status_code == 422
+    assert resp.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert roles(store) == [(ADMIN, True), (PLAIN, False)]
+
+
+def test_self_removal_is_refused_even_with_another_administrator() -> None:
+    client, verifier, store = api()
+    set_role(PLAIN, True)
+    sign_in(client, verifier, ADMIN)
+    resp = client.delete(f"/api/admin/users/{ADMIN}", headers=HEADERS)
+    assert resp.status_code == 409
+    assert resp.json()["error"]["code"] == "SELF_CHANGE"
+    assert roles(store) == [(ADMIN, True), (PLAIN, True)]
+    assert store.recent_audit() == []
+    assert client.get("/api/me").status_code == 200
+
+
+def test_self_demotion_is_refused_even_with_another_administrator() -> None:
+    client, verifier, store = api()
+    set_role(PLAIN, True)
+    sign_in(client, verifier, ADMIN)
+    resp = client.put(f"/api/admin/users/{ADMIN}/admin", json={"is_admin": False}, headers=HEADERS)
+    assert resp.status_code == 409
+    assert resp.json()["error"]["code"] == "SELF_CHANGE"
+    assert roles(store) == [(ADMIN, True), (PLAIN, True)]
+    assert store.recent_audit() == []
+    assert client.get("/api/admin/users").status_code == 200
+
+
+def test_the_self_guard_ignores_letter_case() -> None:
+    client, verifier, store = api()
+    set_role(PLAIN, True)
+    sign_in(client, verifier, ADMIN)
+    removal = client.delete("/api/admin/users/A@X.COM", headers=HEADERS)
+    assert removal.status_code == 409
+    assert removal.json()["error"]["code"] == "SELF_CHANGE"
+    demotion = client.put("/api/admin/users/A@X.com/admin", json={"is_admin": False}, headers=HEADERS)
+    assert demotion.status_code == 409
+    assert demotion.json()["error"]["code"] == "SELF_CHANGE"
+    assert roles(store) == [(ADMIN, True), (PLAIN, True)]
+
+
+def test_the_sole_administrator_removing_themselves_gets_self_change() -> None:
+    client, verifier, store = api()
+    sign_in(client, verifier, ADMIN)
+    resp = client.delete(f"/api/admin/users/{ADMIN}", headers=HEADERS)
+    assert resp.status_code == 409
+    assert resp.json()["error"]["code"] == "SELF_CHANGE"
+    assert roles(store) == [(ADMIN, True), (PLAIN, False)]
+    assert store.recent_audit() == []
+
+
+@pytest.mark.parametrize("call", ["remove", "revoke"])
+def test_a_last_admin_refusal_from_the_store_is_409(
+    call: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*_: object, **__: object) -> None:
+        raise AccessError("LAST_ADMIN", "There must be at least one administrator.")
+
+    monkeypatch.setattr(ReportStore, "remove_user", refuse)
+    monkeypatch.setattr(ReportStore, "set_admin", refuse)
+    client, verifier, _ = api()
+    sign_in(client, verifier, ADMIN)
+    if call == "remove":
+        resp = client.delete(f"/api/admin/users/{PLAIN}", headers=HEADERS)
+    else:
+        resp = client.put(
+            f"/api/admin/users/{PLAIN}/admin", json={"is_admin": False}, headers=HEADERS
+        )
+    assert resp.status_code == 409
+    assert resp.json()["error"]["code"] == "LAST_ADMIN"
+    assert resp.json()["error"]["message"] == "There must be at least one administrator."
+
+
+def test_each_action_is_recorded() -> None:
+    client, verifier, _ = api()
+    add_plain_users("c@x.com", "d@x.com")
+    set_role("d@x.com", True)
+    sign_in(client, verifier, ADMIN)
+    assert client.delete("/api/admin/users/c@x.com", headers=HEADERS).status_code == 200
+    grant = client.put(f"/api/admin/users/{PLAIN}/admin", json={"is_admin": True}, headers=HEADERS)
+    assert grant.status_code == 200
+    revoke = client.put(
+        "/api/admin/users/d@x.com/admin", json={"is_admin": False}, headers=HEADERS
+    )
+    assert revoke.status_code == 200
+    shown = client.get("/api/admin/audit").json()["entries"]
+    assert [(e["actor"], e["action"], e["target"]) for e in shown] == [
+        (ADMIN, "revoke_admin", "d@x.com"),
+        (ADMIN, "grant_admin", PLAIN),
+        (ADMIN, "remove", "c@x.com"),
+    ]
+
+
+@pytest.mark.parametrize("method", ["delete", "put"])
+def test_the_new_writes_need_a_session_an_administrator_and_the_csrf_header(method: str) -> None:
+    client, verifier, store = api()
+    url = f"/api/admin/users/{PLAIN}" + ("/admin" if method == "put" else "")
+    body = {"json": {"is_admin": True}} if method == "put" else {}
+
+    anonymous = client.request(method, url, headers=HEADERS, **body)
+    assert anonymous.status_code == 401
+
+    sign_in(client, verifier, PLAIN)
+    plain = client.request(method, url, headers=HEADERS, **body)
+    assert plain.status_code == 403
+    assert plain.json()["error"]["code"] == "FORBIDDEN"
+    assert client.get("/api/me").status_code == 200
+
+    sign_in(client, verifier, ADMIN)
+    no_header = client.request(method, url, **body)
+    assert no_header.status_code == 403
+    assert no_header.json()["error"]["code"] == "CSRF"
+    assert roles(store) == [(ADMIN, True), (PLAIN, False)]
+    assert store.recent_audit() == []
+
+
+@pytest.mark.parametrize("how", ["remove", "revoke"])
+def test_two_administrators_cannot_take_each_other_off_at_once(
+    how: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first, verifier, store = api()
+    set_role(PLAIN, True)
+    second = other_client(first)
+    sign_in(first, verifier, ADMIN)
+    sign_in(second, verifier, PLAIN)
+
+    # Hold both requests inside the handler, after authentication, until both have arrived,
+    # so neither can be refused for the other's change having already landed.
+    barrier = threading.Barrier(2)
+    method = "remove_user" if how == "remove" else "set_admin"
+    real = getattr(ReportStore, method)
+
+    def together(self: ReportStore, *args: Any, **kwargs: Any) -> Any:
+        barrier.wait(timeout=10)
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(ReportStore, method, together)
+
+    def take_off(client: TestClient, target: str) -> Response:
+        if how == "remove":
+            return client.delete(f"/api/admin/users/{target}", headers=HEADERS)
+        return client.put(
+            f"/api/admin/users/{target}/admin", json={"is_admin": False}, headers=HEADERS
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        one = pool.submit(take_off, first, PLAIN)
+        two = pool.submit(take_off, second, ADMIN)
+        results = [one.result(timeout=30), two.result(timeout=30)]
+
+    assert sorted(r.status_code for r in results) == [200, 409]
+    [refused] = [r for r in results if r.status_code == 409]
+    assert refused.json()["error"]["code"] == "LAST_ADMIN"
+    assert sum(1 for u in store.users() if u.is_admin) == 1
+    assert len(store.recent_audit()) == 1
+
+
+def test_a_removed_persons_reports_and_watchlist_return_when_added_again() -> None:
+    client, verifier, store = api()
+    store.save(saved("mine", "ticker", PLAIN))
+    assert store.watch(PLAIN, "AAPL", NOW, 10)
+    person = other_client(client)
+    sign_in(person, verifier, PLAIN)
+    before = person.get("/api/reports").json()
+    assert "mine" in [r["id"] for r in before["reports"]]
+
+    sign_in(client, verifier, ADMIN)
+    assert client.delete(f"/api/admin/users/{PLAIN}", headers=HEADERS).status_code == 200
+    assert person.get("/api/reports").status_code == 401
+    assert person.get("/api/watchlist").status_code == 401
+
+    assert client.post("/api/admin/users", json={"email": PLAIN}, headers=HEADERS).status_code == 201
+    sign_in(person, verifier, PLAIN)
+    assert person.get("/api/reports").json() == before
+    symbols_back = [s["symbol"] for s in person.get("/api/watchlist").json()["symbols"]]
+    assert symbols_back == ["AAPL"]

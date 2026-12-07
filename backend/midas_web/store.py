@@ -468,6 +468,21 @@ class ReportStore:
         with self._db() as db:
             db.execute("DELETE FROM watchlist WHERE owner = %s AND symbol = %s", (owner, symbol))
 
+    def recent_audit(self, limit: int = 50) -> list[AuditEntry]:
+        """The newest Access audit entries, newest first (the id settles equal times)."""
+        with self._db() as db:
+            rows = db.execute(
+                "SELECT id, actor, action, target, at FROM access_audit"
+                " ORDER BY at DESC, id DESC LIMIT %s",
+                (limit,),
+            ).fetchall()
+        return [
+            AuditEntry(
+                int(row["id"]), str(row["actor"]), str(row["action"]), str(row["target"]), row["at"]
+            )
+            for row in rows
+        ]
+
     def price_series(self, symbol: str) -> PriceSeries | None:
         if "\x00" in symbol:
             return None

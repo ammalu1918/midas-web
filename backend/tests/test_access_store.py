@@ -394,3 +394,40 @@ def test_two_administrators_demoting_each_other_at_once_leave_one(attempt: int) 
     assert sorted(results.values()) == ["LAST_ADMIN", "done"]
     assert len([row for row in listed(url) if row[1]]) == 1
     assert len(audit_rows(url)) == 1
+
+
+def test_recent_audit_is_the_fifty_newest_entries_newest_first() -> None:
+    url = database_url("default")
+    store = make_store("default")
+    with psycopg.connect(url) as db:
+        db.execute(
+            "INSERT INTO access_audit (actor, action, target)"
+            " SELECT 'cli', 'add', 'p' || n || '@x.com' FROM generate_series(1, 60) AS n"
+        )
+    entries = store.recent_audit()
+    assert [entry.target for entry in entries] == [f"p{n}@x.com" for n in range(60, 10, -1)]
+    assert all(isinstance(entry, AuditEntry) and entry.actor == "cli" for entry in entries)
+    assert [entry.at for entry in entries] == sorted((entry.at for entry in entries), reverse=True)
+    assert [entry.target for entry in store.recent_audit(limit=3)] == [
+        "p60@x.com",
+        "p59@x.com",
+        "p58@x.com",
+    ]
+
+
+def test_recent_audit_breaks_a_tie_in_time_by_the_newer_entry() -> None:
+    url = database_url("default")
+    store = make_store("default")
+    with psycopg.connect(url) as db:
+        db.execute(
+            "INSERT INTO access_audit (at, actor, action, target)"
+            " SELECT '2026-01-01T00:00:00Z', 'cli', 'add', 'p' || n || '@x.com'"
+            " FROM generate_series(1, 5) AS n"
+        )
+    assert [entry.target for entry in store.recent_audit()] == [
+        f"p{n}@x.com" for n in range(5, 0, -1)
+    ]
+
+
+def test_recent_audit_is_empty_when_nothing_was_changed() -> None:
+    assert make_store("default").recent_audit() == []

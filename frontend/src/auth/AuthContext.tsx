@@ -5,12 +5,12 @@ import { ApiError, getMe, logout as apiLogout } from '../api/client'
 export type AuthState =
   | { status: 'loading' }
   | { status: 'signedOut' }
-  | { status: 'signedIn'; email: string }
+  | { status: 'signedIn'; email: string; isAdmin: boolean }
 
 interface AuthValue {
   state: AuthState
   signOut: () => Promise<void>
-  /** Call when any API request fails; a 401 moves to signedOut. */
+  /** Call when any API request fails; a 401 moves to signedOut, a 403 FORBIDDEN from an admin call drops the admin role. */
   handleApiError: (err: unknown) => void
 }
 
@@ -22,7 +22,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true
     getMe()
-      .then((me) => active && setState({ status: 'signedIn', email: me.email }))
+      .then((me) => active && setState({ status: 'signedIn', email: me.email, isAdmin: me.is_admin === true }))
       .catch(() => active && setState({ status: 'signedOut' }))
     return () => {
       active = false
@@ -30,7 +30,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const handleApiError = useCallback((err: unknown) => {
-    if (err instanceof ApiError && err.status === 401) setState({ status: 'signedOut' })
+    if (!(err instanceof ApiError)) return
+    if (err.status === 401) setState({ status: 'signedOut' })
+    else if (err.status === 403 && err.code === 'FORBIDDEN' && err.path?.startsWith('/api/admin/'))
+      setState((s) => (s.status === 'signedIn' && s.isAdmin ? { ...s, isAdmin: false } : s))
   }, [])
 
   const signOut = useCallback(async () => {

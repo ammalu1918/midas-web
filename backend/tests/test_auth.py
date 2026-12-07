@@ -78,7 +78,7 @@ def test_successful_sign_in() -> None:
     assert "secure" not in cookie
     me = client.get("/api/me")
     assert me.status_code == 200
-    assert me.json() == {"email": "a@x.com"}
+    assert me.json() == {"email": "a@x.com", "is_admin": False}
     assert verifier.exchanges[0][0] == "c1"
     assert verifier.exchanges[0][2] == "http://localhost:8000/auth/callback"
 
@@ -95,7 +95,7 @@ def test_email_is_case_insensitive() -> None:
     verifier.claims = {"email": "B@X.com", "email_verified": True}
     state = start(client)
     client.get("/auth/callback", params={"code": "c", "state": state})
-    assert client.get("/api/me").json() == {"email": "b@x.com"}
+    assert client.get("/api/me").json() == {"email": "b@x.com", "is_admin": False}
 
 
 def test_email_not_on_allowlist() -> None:

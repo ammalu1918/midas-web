@@ -32,10 +32,13 @@ class Databases:
             with psycopg.connect(SERVER, connect_timeout=5) as db:
                 db.execute(f"CREATE SCHEMA {schema}")
             self.schemas[name] = schema
-            store = ReportStore(self._url(schema))
-            for email in ALLOWED:
-                store.allow(email)
+            url = self._url(schema)
+            store = ReportStore(url)
+            store.open()  # creates the tables; the seeding below is not audited
             store.close()
+            with psycopg.connect(url, connect_timeout=5) as db:
+                for email in ALLOWED:
+                    db.execute("INSERT INTO allowed_users (email) VALUES (%s)", (email,))
         return self._url(self.schemas[name])
 
     def _url(self, schema: str) -> str:

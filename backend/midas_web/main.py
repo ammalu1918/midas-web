@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse
 from starlette.middleware.sessions import SessionMiddleware
 
 from midas_web.a2a_client import A2AClient
+from midas_web.admin import build_admin_router
 from midas_web.api import register_error_handlers
 from midas_web.auth import GoogleOidcVerifier, OidcVerifier, build_router
 from midas_web.config import Settings
@@ -89,6 +90,7 @@ def create_app(
     app.include_router(build_performance_router())
     app.include_router(build_usage_router())
     app.include_router(build_decisions_router())
+    app.include_router(build_admin_router())
 
     @app.get("/api/health")
     async def health() -> dict[str, str]:
@@ -120,6 +122,12 @@ def create_app_from_env() -> FastAPI:
     """Factory for `uvicorn --factory midas_web.main:create_app_from_env`."""
     app = create_app(Settings.from_env())
     users: ReportStore = app.state.users
-    if not users.allowed():  # also stops startup if the database cannot be used
+    listed = users.users()  # also stops startup if the database cannot be used
+    if not listed:
         log.warning("The allow list is empty: nobody can sign in (python -m midas_web.users add)")
+    elif not any(user.is_admin for user in listed):
+        log.warning(
+            "The allow list has no administrator: nobody can open the Admin page "
+            "(python -m midas_web.users grant-admin <email>)"
+        )
     return app

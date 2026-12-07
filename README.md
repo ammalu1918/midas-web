@@ -51,13 +51,62 @@ The allow list is in the database. A change applies to the person's next request
 Run these with `MIDAS_WEB_DATABASE_URL` set, for example through `uv run --env-file`:
 
 ```sh
-uv run --project backend --env-file backend/.env python -m midas_web.users add friend@example.com
-uv run --project backend --env-file backend/.env python -m midas_web.users list
-uv run --project backend --env-file backend/.env python -m midas_web.users remove friend@example.com
+users="uv run --project backend --env-file backend/.env python -m midas_web.users"
+$users list                           # administrators are marked "(admin)"
+$users add friend@example.com         # add --admin to make them an Administrator too
+$users remove friend@example.com
+$users grant-admin friend@example.com
+$users revoke-admin friend@example.com
 ```
+
+Each command prints `added`, `removed`, `granted` or `revoked` (`unchanged` if there was nothing to
+change). A refused change prints the reason and its code to stderr and exits non-zero, for example
+`already on the list (ALREADY_ON_LIST)`. This includes `add` for an address that is already on the list:
+it used to print "already allowed" and exit 0, and now fails. The old `allow` and `disallow` commands
+no longer exist; use `add` and `remove`.
 
 A new database has an empty list, so nobody can sign in until someone is added. If the database cannot
 be reached, nobody is authorised.
+
+#### Admin page
+
+An Administrator sees an Admin link in the navigation. The `/admin` page lists who may sign in, adds and
+removes people, grants and revokes the Administrator role, and shows a read-only audit of those changes.
+Changes made with the commands above are audited too (as `cli`). The last Administrator cannot be removed
+or demoted, and nobody can remove or demote themselves on the page.
+
+#### Deploying the Admin page
+
+1. Back up the database (see above).
+2. Deploy. Startup applies migration 5 (the `is_admin` column and the `access_audit` table); everyone keeps
+   signing in.
+3. **There are no Administrators after deploy**, so `/admin` and `/api/admin/*` answer 403 to everyone and
+   the link is hidden. Create the first one from the command line:
+
+   ```sh
+   $users grant-admin you@example.com    # or: $users add --admin new@example.com
+   $users list                           # shows "you@example.com (admin)"
+   ```
+
+   They see the Admin link on their next page load. Until one exists, startup logs a warning naming this
+   command.
+
+**Locked out (no Administrator).** The app cannot reach zero Administrators, but editing the database by
+hand can. Run `$users grant-admin <email>` (allowed from zero); if the person is not on the list, use
+`$users add --admin <email>`.
+
+**Rolling back.** Migration 5 only adds a column and a table, but older code refuses a newer schema
+version.
+
+1. Take a backup first; the audit rows cannot be recovered otherwise.
+2. Revert the merge and redeploy the previous version.
+3. Reset the schema version, leaving `is_admin` and `access_audit` in place:
+   `DELETE FROM schema_version WHERE version = 5;`
+   The next deploy re-applies migration 5 cleanly and keeps the roles and the audit.
+4. While the old version runs there is no Admin page, and changes made with its commands are not audited.
+
+To remove the feature for good, after step 3 and the backup, also run
+`DROP TABLE access_audit; DROP FUNCTION access_audit_insert_only(); ALTER TABLE allowed_users DROP COLUMN is_admin;`.
 
 ### Moving from SQLite
 

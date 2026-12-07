@@ -1,12 +1,15 @@
 export class ApiError extends Error {
   readonly code: string
   readonly status: number
+  /** The request path that failed, when known. */
+  readonly path?: string
 
-  constructor(code: string, message: string, status: number) {
+  constructor(code: string, message: string, status: number, path?: string) {
     super(message)
     this.name = 'ApiError'
     this.code = code
     this.status = status
+    this.path = path
   }
 }
 
@@ -184,6 +187,7 @@ export interface TrackRecord {
 
 export interface Me {
   email: string
+  is_admin: boolean
 }
 
 async function request<T>(path: string, method: string, body?: unknown): Promise<T> {
@@ -208,7 +212,7 @@ async function request<T>(path: string, method: string, body?: unknown): Promise
     } catch {
       // non-JSON error body: keep defaults
     }
-    throw new ApiError(code, message, res.status)
+    throw new ApiError(code, message, res.status, path)
   }
   if (res.status === 204) return undefined as T
   const text = await res.text()
@@ -217,6 +221,8 @@ async function request<T>(path: string, method: string, body?: unknown): Promise
 
 export const apiGet = <T>(path: string) => request<T>(path, 'GET')
 export const apiPost = <T>(path: string, body?: unknown) => request<T>(path, 'POST', body)
+export const apiPut = <T>(path: string, body?: unknown) => request<T>(path, 'PUT', body)
+export const apiDelete = <T>(path: string) => request<T>(path, 'DELETE')
 
 export const getMe = () => apiGet<Me>('/api/me')
 export const logout = () => apiPost<void>('/auth/logout')
@@ -302,3 +308,25 @@ export interface UsageReport {
 }
 
 export const getTokenUsage = () => apiGet<{ reports: UsageReport[] }>('/api/token-usage')
+
+export interface AllowedUser {
+  email: string
+  is_admin: boolean
+}
+
+export interface AuditEntry {
+  id: number
+  actor: string
+  action: 'add' | 'remove' | 'grant_admin' | 'revoke_admin'
+  target: string
+  at: string
+}
+
+export const getAdminUsers = () => apiGet<{ users: AllowedUser[] }>('/api/admin/users')
+export const addAdminUser = (email: string, is_admin: boolean) =>
+  apiPost<AllowedUser>('/api/admin/users', { email, is_admin })
+export const removeAdminUser = (email: string) =>
+  apiDelete<{ email: string }>(`/api/admin/users/${encodeURIComponent(email)}`)
+export const setUserAdmin = (email: string, is_admin: boolean) =>
+  apiPut<AllowedUser>(`/api/admin/users/${encodeURIComponent(email)}/admin`, { is_admin })
+export const getAudit = () => apiGet<{ entries: AuditEntry[] }>('/api/admin/audit')

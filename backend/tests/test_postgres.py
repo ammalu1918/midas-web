@@ -47,7 +47,7 @@ def test_a_person_added_while_running_can_sign_in() -> None:
     assert client.get("/api/me").status_code == 401
     assert command("add", " Carol@X.com ") == 0
     sign_in(client, verifier, CAROL)
-    assert client.get("/api/me").json() == {"email": CAROL}
+    assert client.get("/api/me").json() == {"email": CAROL, "is_admin": False}
 
 
 def test_a_removed_person_loses_access_on_the_next_request() -> None:
@@ -73,6 +73,7 @@ def test_the_command_lists_and_rejects_nonsense(capsys: pytest.CaptureFixture[st
     assert command("add", "not-an-address") == 2
     assert command("add", "a@x.com,evil@x.com") == 2
     assert command("remove", "nobody@x.com") == 1
+    assert command("add", "a@x.com") == 1  # already listed: refused, no longer a quiet success
     capsys.readouterr()
     assert command("list") == 0
     assert capsys.readouterr().out.split() == ["a@x.com", "b@x.com"]
@@ -83,10 +84,10 @@ def test_nobody_is_authorised_when_the_database_is_lost(caplog: pytest.LogCaptur
     class Losable(ReportStore):
         lost = False
 
-        def is_allowed(self, email: str) -> bool:
+        def role(self, email: str) -> bool | None:
             if self.lost:
                 raise StoreUnavailable("The database is unavailable")
-            return super().is_allowed(email)
+            return super().role(email)
 
     store = Losable(database_url())
     client, verifier = app(store)
@@ -340,5 +341,7 @@ def test_the_import_refuses_bad_addresses_and_warns_about_none(
 
 
 def test_any_stored_entry_can_be_removed() -> None:
-    make_store("default").allow("odd entry")
+    make_store("default").open()
+    with psycopg.connect(database_url()) as db:
+        db.execute("INSERT INTO allowed_users (email) VALUES ('odd entry')")
     assert command("remove", "odd entry") == 0

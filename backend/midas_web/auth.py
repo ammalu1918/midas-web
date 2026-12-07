@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 
-from midas_web.api import EMAIL_KEY, require_csrf, require_user
+from midas_web.api import EMAIL_KEY, _session, require_csrf
 from midas_web.config import Settings
 from midas_web.store import ReportStore
 
@@ -181,7 +181,8 @@ def build_router(settings: Settings, verifier: OidcVerifier) -> APIRouter:
         return Response(status_code=204)
 
     @router.get("/api/me")
-    async def me(email: str = Depends(require_user)) -> dict[str, str]:
-        return {"email": email}
+    def me(request: Request) -> dict[str, str | bool]:
+        email, is_admin = _session(request)
+        return {"email": email, "is_admin": is_admin}
 
     return router

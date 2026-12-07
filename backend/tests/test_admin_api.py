@@ -1,5 +1,6 @@
 """Administrator role on every request, /api/me is_admin, and the read-only admin endpoints."""
 
+import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
@@ -9,9 +10,10 @@ import pytest
 from conftest import database_url, make_store
 from fastapi.testclient import TestClient
 from httpx import Response
+from midas_web import users
 from midas_web.config import Settings
 from midas_web.jobs import JobService
-from midas_web.main import create_app
+from midas_web.main import create_app, create_app_from_env
 from midas_web.store import AccessError, ReportStore
 from test_auth import ENV, FakeVerifier
 from test_history import NOW, saved
@@ -565,3 +567,48 @@ def test_a_removed_persons_reports_and_watchlist_return_when_added_again() -> No
     assert person.get("/api/reports").json() == before
     symbols_back = [s["symbol"] for s in person.get("/api/watchlist").json()["symbols"]]
     assert symbols_back == ["AAPL"]
+
+
+def started(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> list[str]:
+    """Start the app as the server does; return the warnings it logged at startup."""
+    for name, value in {**ENV, "MIDAS_WEB_DATABASE_URL": database_url()}.items():
+        monkeypatch.setenv(name, value)
+    with caplog.at_level(logging.WARNING):
+        create_app_from_env()
+    return [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+
+
+def test_startup_warns_once_when_the_list_has_nobody_who_administers(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    warnings = started(monkeypatch, caplog)
+    assert len(warnings) == 1
+    assert "python -m midas_web.users grant-admin" in warnings[0]
+    assert "@" not in warnings[0].replace("<email>", "")
+    assert ADMIN not in caplog.text and PLAIN not in caplog.text
+
+
+def test_startup_is_quiet_when_an_administrator_exists(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    make_store("default")
+    set_role(ADMIN, True)
+    assert started(monkeypatch, caplog) == []
+
+
+def test_startup_with_an_empty_list_gives_only_the_empty_list_warning(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    with psycopg.connect(database_url(), connect_timeout=5) as db:
+        db.execute("DELETE FROM allowed_users")
+    warnings = started(monkeypatch, caplog)
+    assert len(warnings) == 1
+    assert "allow list is empty" in warnings[0] and "grant-admin" not in warnings[0]
+
+
+def test_recovery_with_zero_administrators_by_grant_admin() -> None:
+    client, verifier, _ = api(admin=False)
+    sign_in(client, verifier, PLAIN)
+    assert client.get("/api/admin/users").status_code == 403
+    assert users.main(["grant-admin", PLAIN], {"MIDAS_WEB_DATABASE_URL": database_url()}) == 0
+    assert client.get("/api/admin/users").status_code == 200

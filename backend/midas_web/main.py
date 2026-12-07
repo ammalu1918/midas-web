@@ -122,6 +122,12 @@ def create_app_from_env() -> FastAPI:
     """Factory for `uvicorn --factory midas_web.main:create_app_from_env`."""
     app = create_app(Settings.from_env())
     users: ReportStore = app.state.users
-    if not users.allowed():  # also stops startup if the database cannot be used
+    listed = users.users()  # also stops startup if the database cannot be used
+    if not listed:
         log.warning("The allow list is empty: nobody can sign in (python -m midas_web.users add)")
+    elif not any(user.is_admin for user in listed):
+        log.warning(
+            "The allow list has no administrator: nobody can open the Admin page "
+            "(python -m midas_web.users grant-admin <email>)"
+        )
     return app

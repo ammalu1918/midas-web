@@ -1,9 +1,11 @@
 """Administrator-only endpoints under /api/admin: the Allow list and the Access audit."""
 
-from typing import Any
+from collections.abc import Awaitable, Callable
+from typing import Annotated, Any, TypeVar
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, StrictBool
+from fastapi.exceptions import RequestValidationError
+from pydantic import BaseModel, StrictBool, ValidationError
 
 from midas_web.api import api_error, require_admin, require_admin_csrf
 from midas_web.store import AccessError, ReportStore
@@ -26,11 +28,42 @@ def access_http_error(exc: AccessError) -> HTTPException:
 
 class AddUserRequest(BaseModel):
     email: str
-    is_admin: bool = False
+    is_admin: StrictBool = False
 
 
 class SetAdminRequest(BaseModel):
     is_admin: StrictBool
+
+
+_Body = TypeVar("_Body", bound=BaseModel)
+
+
+def json_body(model: type[_Body]) -> Callable[[Request], Awaitable[_Body]]:
+    """Dependency that reads and validates the JSON body itself. FastAPI parses a declared body
+    before it resolves dependencies, so a malformed body would be a 422 ahead of the 401/403;
+    taking the body here keeps the order: authentication, Administrator, CSRF, then the body."""
+
+    async def read(request: Request) -> _Body:
+        try:
+            raw = await request.json()
+        except ValueError:
+            raise RequestValidationError(
+                [{"type": "json_invalid", "loc": ("body",), "msg": "JSON decode error"}]
+            ) from None
+        try:
+            return model.model_validate(raw)
+        except ValidationError as exc:
+            errors = exc.errors(include_url=False, include_context=False, include_input=False)
+            raise RequestValidationError(
+                [{**e, "loc": ("body", *e["loc"])} for e in errors]
+            ) from None
+
+    return read
+
+
+_Actor = Annotated[str, Depends(require_admin_csrf)]
+_AddBody = Annotated[AddUserRequest, Depends(json_body(AddUserRequest))]
+_SetAdminBody = Annotated[SetAdminRequest, Depends(json_body(SetAdminRequest))]
 
 
 def _store(request: Request) -> ReportStore:
@@ -49,7 +82,9 @@ def build_admin_router() -> APIRouter:
 
     @router.post("/users", status_code=201)
     def add_user(
-        body: AddUserRequest, request: Request, actor: str = Depends(require_admin_csrf)
+        request: Request,
+        actor: _Actor,
+        body: _AddBody,
     ) -> dict[str, Any]:
         try:
             added = _store(request).add_user(body.email, is_admin=body.is_admin, actor=actor)
@@ -59,7 +94,7 @@ def build_admin_router() -> APIRouter:
 
     @router.delete("/users/{email:path}")
     def remove_user(
-        email: str, request: Request, actor: str = Depends(require_admin_csrf)
+        email: str, request: Request, actor: _Actor
     ) -> dict[str, Any]:
         try:
             removed = _store(request).remove_user(email, actor=actor)
@@ -70,9 +105,9 @@ def build_admin_router() -> APIRouter:
     @router.put("/users/{email:path}/admin")
     def set_admin(
         email: str,
-        body: SetAdminRequest,
         request: Request,
-        actor: str = Depends(require_admin_csrf),
+        actor: _Actor,
+        body: _SetAdminBody,
     ) -> dict[str, Any]:
         try:
             entry, _ = _store(request).set_admin(email, body.is_admin, actor=actor)

@@ -225,6 +225,57 @@ def test_add_with_a_malformed_body_is_422(body: dict[str, object]) -> None:
     assert emails(store) == [ADMIN, PLAIN]
 
 
+@pytest.mark.parametrize("value", ["yes", "true", 1])
+def test_add_requires_a_real_boolean_for_is_admin(value: object) -> None:
+    client, verifier, store = api()
+    sign_in(client, verifier, ADMIN)
+    resp = client.post(
+        "/api/admin/users", json={"email": "n@x.com", "is_admin": value}, headers=HEADERS
+    )
+    assert resp.status_code == 422
+    assert resp.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert emails(store) == [ADMIN, PLAIN]
+    assert store.recent_audit() == []
+
+
+_BODY_ENDPOINTS = [("post", "/api/admin/users"), ("put", f"/api/admin/users/{PLAIN}/admin")]
+_MALFORMED = {"Content-Type": "application/json"}
+
+
+@pytest.mark.parametrize(("method", "path"), _BODY_ENDPOINTS)
+def test_signed_out_caller_with_a_malformed_body_gets_401_not_422(method: str, path: str) -> None:
+    client, _, _ = api()
+    resp = getattr(client, method)(path, content="{not json", headers={**HEADERS, **_MALFORMED})
+    assert resp.status_code == 401, resp.text
+
+
+@pytest.mark.parametrize(("method", "path"), _BODY_ENDPOINTS)
+def test_non_administrator_with_a_malformed_body_gets_403_not_422(method: str, path: str) -> None:
+    client, verifier, _ = api()
+    sign_in(client, verifier, PLAIN)
+    resp = getattr(client, method)(path, content="{not json", headers={**HEADERS, **_MALFORMED})
+    assert resp.status_code == 403, resp.text
+    assert resp.json()["error"]["code"] == "FORBIDDEN"
+
+
+@pytest.mark.parametrize(("method", "path"), _BODY_ENDPOINTS)
+def test_signed_out_caller_without_the_csrf_header_gets_401(method: str, path: str) -> None:
+    client, _, _ = api()
+    resp = getattr(client, method)(path, json={"email": "n@x.com", "is_admin": True})
+    assert resp.status_code == 401, resp.text
+
+
+@pytest.mark.parametrize(("method", "path"), _BODY_ENDPOINTS)
+def test_non_administrator_without_the_csrf_header_gets_forbidden_not_csrf(
+    method: str, path: str
+) -> None:
+    client, verifier, _ = api()
+    sign_in(client, verifier, PLAIN)
+    resp = getattr(client, method)(path, json={"email": "n@x.com", "is_admin": True})
+    assert resp.status_code == 403, resp.text
+    assert resp.json()["error"]["code"] == "FORBIDDEN"
+
+
 def test_a_non_administrator_cannot_add() -> None:
     client, verifier, store = api()
     sign_in(client, verifier, PLAIN)

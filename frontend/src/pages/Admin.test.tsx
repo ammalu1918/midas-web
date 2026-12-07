@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { useEffect } from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { http, HttpResponse } from 'msw'
@@ -97,6 +97,106 @@ describe('admin page access', () => {
     server.use(signedOut(), ...quietPages())
     renderAt('/admin?error=not_allowed')
     expect(await screen.findByText('This Google account is not allowed.')).toBeInTheDocument()
+  })
+})
+
+describe('admin page lists', () => {
+  const users = [
+    { email: 'a@example.com', is_admin: true },
+    { email: 'b@example.com', is_admin: false },
+    { email: 'c@example.com', is_admin: true },
+  ]
+  const entries = [
+    { id: 2, actor: 'a@example.com', action: 'remove', target: 'old@example.com', at: '2026-12-07T10:30:00+00:00' },
+    { id: 1, actor: 'cli', action: 'add', target: 'b@example.com', at: '2026-12-06T09:05:00+00:00' },
+  ]
+  const lists = (u: unknown[], e: unknown[]) => [
+    http.get('/api/admin/users', () => HttpResponse.json({ users: u })),
+    http.get('/api/admin/audit', () => HttpResponse.json({ entries: e })),
+  ]
+  const usersTable = () => within(screen.getByRole('table', { name: 'Allowed users' }))
+  const auditTable = () => within(screen.getByRole('table', { name: 'Access audit' }))
+
+  it('renders the Allow list with an Administrator marker and the Access audit with time, actor, action, target', async () => {
+    server.use(me(true), http.get('/api/models', () => HttpResponse.json({ allowed: [], default: '', default_analyst: '' })), ...lists(users, entries))
+    renderAt('/admin')
+    expect(await screen.findByText('b@example.com', { selector: 'th' })).toBeInTheDocument()
+    expect(usersTable().getAllByRole('row')).toHaveLength(4)
+    const rowOf = (email: string) => usersTable().getByRole('row', { name: new RegExp(email) })
+    expect(within(rowOf('c@example.com')).getByText('Administrator')).toBeInTheDocument()
+    expect(within(rowOf('b@example.com')).queryByText('Administrator')).not.toBeInTheDocument()
+
+    const audit = auditTable().getAllByRole('row')
+    expect(audit).toHaveLength(3)
+    expect(within(audit[1]).getAllByRole('cell').map((c) => c.textContent)).toEqual([
+      '2026-12-07 10:30 UTC',
+      'a@example.com',
+      'remove',
+      'old@example.com',
+    ])
+    expect(within(audit[2]).getAllByRole('cell').map((c) => c.textContent)).toEqual([
+      '2026-12-06 09:05 UTC',
+      'cli',
+      'add',
+      'b@example.com',
+    ])
+  })
+
+  it('gives the own row no Remove or Revoke admin button, whatever the letter case', async () => {
+    server.use(
+      http.get('/api/me', () => HttpResponse.json({ email: 'A@Example.com', is_admin: true })),
+      ...lists(users, []),
+    )
+    renderAt('/admin')
+    await screen.findByText('c@example.com', { selector: 'th' })
+    const own = usersTable().getByRole('row', { name: /^a@example\.com/ })
+    expect(within(own).queryByRole('button')).not.toBeInTheDocument()
+    expect(within(own).getByText('Administrator')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Remove|Revoke/ })).not.toBeInTheDocument()
+  })
+
+  it('shows an empty state for an empty audit and an empty Allow list', async () => {
+    server.use(me(true), ...lists([], []))
+    renderAt('/admin')
+    expect(await screen.findByText('No access changes have been recorded yet.')).toBeInTheDocument()
+    expect(screen.getByText('Nobody is on the Allow list.')).toBeInTheDocument()
+    expect(screen.queryByRole('table', { name: 'Access audit' })).not.toBeInTheDocument()
+  })
+
+  it('gives the audit no edit, delete, export, search or paging controls', async () => {
+    server.use(me(true), ...lists(users, entries))
+    renderAt('/admin')
+    await screen.findByRole('table', { name: 'Access audit' })
+    const audit = screen.getByRole('region', { name: 'Access audit' })
+    expect(within(audit).queryByRole('button')).not.toBeInTheDocument()
+    expect(within(audit).queryByRole('link')).not.toBeInTheDocument()
+    expect(within(audit).queryByRole('textbox')).not.toBeInTheDocument()
+    expect(within(audit).queryByRole('searchbox')).not.toBeInTheDocument()
+  })
+
+  it('hands a 403 FORBIDDEN to the sign-in state: link hidden, redirected to Weekly, still signed in', async () => {
+    server.use(
+      me(true),
+      http.get('/api/models', () => HttpResponse.json({ allowed: [], default: '', default_analyst: '' })),
+      http.get('/api/admin/users', forbidden),
+      http.get('/api/admin/audit', forbidden),
+    )
+    renderAt('/admin')
+    expect(await screen.findByRole('heading', { name: 'Weekly top 10' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Admin/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+  })
+
+  it('shows an error message when the lists cannot be loaded', async () => {
+    server.use(
+      me(true),
+      http.get('/api/admin/users', () =>
+        HttpResponse.json({ error: { code: 'INTERNAL', message: 'Boom.' } }, { status: 500 }),
+      ),
+      http.get('/api/admin/audit', () => HttpResponse.json({ entries: [] })),
+    )
+    renderAt('/admin')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Boom.')
   })
 })
 

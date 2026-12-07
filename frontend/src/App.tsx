@@ -1,7 +1,9 @@
 import { Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthContext'
+import RequireAdmin from './components/RequireAdmin'
 import RequireAuth from './components/RequireAuth'
 import Shell from './components/Shell'
+import Admin from './pages/Admin'
 import History from './pages/History'
 import Login from './pages/Login'
 import Stock from './pages/Stock'
@@ -37,6 +39,9 @@ export default function App() {
             <Route path="/history" element={<History />} />
             <Route path="/track-record" element={<TrackRecord />} />
             <Route path="/costs" element={<Costs />} />
+            <Route element={<RequireAdmin />}>
+              <Route path="/admin" element={<Admin />} />
+            </Route>
           </Route>
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

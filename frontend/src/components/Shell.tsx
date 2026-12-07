@@ -66,6 +66,12 @@ export default function Shell() {
             <span className="nav-icon" aria-hidden="true">$</span>
             <span className="label">Token costs</span>
           </NavLink>
+          {state.status === 'signedIn' && state.isAdmin && (
+            <NavLink to="/admin" title="Admin">
+              <span className="nav-icon" aria-hidden="true">⚙</span>
+              <span className="label">Admin</span>
+            </NavLink>
+          )}
         </nav>
         <button
           type="button"

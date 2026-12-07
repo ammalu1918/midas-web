@@ -53,7 +53,7 @@ export function Badges({
 /** The strategies that rank and call by fixed rules, with no model and no news. */
 const RULES: Record<string, { name: string; rank: string }> = {
   momentum: { name: 'momentum', rank: 'Momentum rank' },
-  long_term_value: { name: 'long-term value', rank: 'Value rank' },
+  long_term_value: { name: 'earnings-yield screen', rank: 'Value rank' },
 }
 
 export const rules = (mode: string | undefined) => (mode ? RULES[mode] : undefined)
@@ -74,7 +74,8 @@ export const reportName = (
 const BACKTEST: Record<string, string> = {
   momentum:
     'Backtest passed, but the evidence is modest: momentum met its backtest rule (2022-12 to 2026-08). These are rules, not forecasts.',
-  'long-term value': 'Not validated: long-term value failed its backtest. Do not rely on these calls.',
+  'earnings-yield screen':
+    'Not validated: the earnings-yield screen failed its backtest. Do not rely on these calls.',
 }
 
 export const notValidated = (name: string) =>

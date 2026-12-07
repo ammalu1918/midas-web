@@ -2,10 +2,31 @@
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel
 
-from midas_web.api import require_admin
-from midas_web.store import ReportStore
+from midas_web.api import api_error, require_admin, require_admin_csrf
+from midas_web.store import AccessError, ReportStore
+
+# Store refusal code -> (HTTP status, API error code). INVALID_EMAIL is the one that changes name.
+_ACCESS_ERRORS = {
+    "INVALID_EMAIL": (422, "VALIDATION_ERROR"),
+    "ALREADY_ON_LIST": (409, "ALREADY_ON_LIST"),
+    "NOT_FOUND": (404, "NOT_FOUND"),
+    "SELF_CHANGE": (409, "SELF_CHANGE"),
+    "LAST_ADMIN": (409, "LAST_ADMIN"),
+}
+
+
+def access_http_error(exc: AccessError) -> HTTPException:
+    """The HTTP error for a refused Allow list change, shared by every admin write."""
+    status, code = _ACCESS_ERRORS[exc.code]
+    return api_error(status, code, exc.message)
+
+
+class AddUserRequest(BaseModel):
+    email: str
+    is_admin: bool = False
 
 
 def _store(request: Request) -> ReportStore:
@@ -21,6 +42,16 @@ def build_admin_router() -> APIRouter:
     def users(request: Request) -> dict[str, Any]:
         entries = _store(request).users()
         return {"users": [{"email": u.email, "is_admin": u.is_admin} for u in entries]}
+
+    @router.post("/users", status_code=201)
+    def add_user(
+        body: AddUserRequest, request: Request, actor: str = Depends(require_admin_csrf)
+    ) -> dict[str, Any]:
+        try:
+            added = _store(request).add_user(body.email, is_admin=body.is_admin, actor=actor)
+        except AccessError as exc:
+            raise access_http_error(exc) from None
+        return {"email": added.email, "is_admin": added.is_admin}
 
     @router.get("/audit")
     def audit(request: Request) -> dict[str, Any]:

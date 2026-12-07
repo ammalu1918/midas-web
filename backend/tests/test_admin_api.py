@@ -155,3 +155,101 @@ def test_existing_users_keep_access_and_nobody_is_an_administrator() -> None:
         assert resp.json()["error"]["code"] == "FORBIDDEN"
     assert [u.is_admin for u in store.users()] == [False, False, False]
     assert store.recent_audit() == []
+
+
+def emails(store: ReportStore) -> list[str]:
+    return [u.email for u in store.users()]
+
+
+def test_add_normalises_the_address_and_the_person_can_sign_in() -> None:
+    client, verifier, store = api()
+    sign_in(client, verifier, ADMIN)
+    resp = client.post("/api/admin/users", json={"email": "  New@X.com "}, headers=HEADERS)
+    assert resp.status_code == 201
+    assert resp.json() == {"email": "new@x.com", "is_admin": False}
+    assert "new@x.com" in emails(store)
+    sign_in(client, verifier, "new@x.com")
+    me = client.get("/api/me")
+    assert me.status_code == 200 and me.json() == {"email": "new@x.com", "is_admin": False}
+
+
+def test_add_as_administrator_shows_in_me() -> None:
+    client, verifier, _ = api()
+    sign_in(client, verifier, ADMIN)
+    resp = client.post(
+        "/api/admin/users", json={"email": "boss@x.com", "is_admin": True}, headers=HEADERS
+    )
+    assert resp.status_code == 201
+    assert resp.json() == {"email": "boss@x.com", "is_admin": True}
+    sign_in(client, verifier, "boss@x.com")
+    assert client.get("/api/me").json() == {"email": "boss@x.com", "is_admin": True}
+
+
+@pytest.mark.parametrize("email", [PLAIN, "B@X.com", " b@x.COM "])
+def test_add_an_address_already_on_the_list_is_409(email: str) -> None:
+    client, verifier, store = api()
+    sign_in(client, verifier, ADMIN)
+    resp = client.post("/api/admin/users", json={"email": email, "is_admin": True}, headers=HEADERS)
+    assert resp.status_code == 409
+    assert resp.json()["error"]["code"] == "ALREADY_ON_LIST"
+    assert [(u.email, u.is_admin) for u in store.users()] == [(ADMIN, True), (PLAIN, False)]
+    assert store.recent_audit() == []
+
+
+@pytest.mark.parametrize("email", ["", "   ", "not-an-email", "a@", "@x.com", "a b@x.com", "a\x00@x.com"])
+def test_add_an_invalid_email_is_422_and_writes_nothing(email: str) -> None:
+    client, verifier, store = api()
+    sign_in(client, verifier, ADMIN)
+    resp = client.post("/api/admin/users", json={"email": email}, headers=HEADERS)
+    assert resp.status_code == 422
+    assert resp.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert emails(store) == [ADMIN, PLAIN]
+    assert store.recent_audit() == []
+
+
+@pytest.mark.parametrize("body", [{}, {"email": 5}, {"email": "n@x.com", "is_admin": "maybe"}])
+def test_add_with_a_malformed_body_is_422(body: dict[str, object]) -> None:
+    client, verifier, store = api()
+    sign_in(client, verifier, ADMIN)
+    resp = client.post("/api/admin/users", json=body, headers=HEADERS)
+    assert resp.status_code == 422
+    assert resp.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert emails(store) == [ADMIN, PLAIN]
+
+
+def test_a_non_administrator_cannot_add() -> None:
+    client, verifier, store = api()
+    sign_in(client, verifier, PLAIN)
+    resp = client.post("/api/admin/users", json={"email": "n@x.com"}, headers=HEADERS)
+    assert resp.status_code == 403
+    assert resp.json()["error"]["code"] == "FORBIDDEN"
+    assert emails(store) == [ADMIN, PLAIN]
+    assert store.recent_audit() == []
+    assert client.get("/api/me").status_code == 200
+
+
+def test_add_without_a_session_is_401() -> None:
+    client, _, store = api()
+    resp = client.post("/api/admin/users", json={"email": "n@x.com"}, headers=HEADERS)
+    assert resp.status_code == 401
+    assert emails(store) == [ADMIN, PLAIN]
+
+
+def test_add_without_the_csrf_header_is_403_csrf() -> None:
+    client, verifier, store = api()
+    sign_in(client, verifier, ADMIN)
+    resp = client.post("/api/admin/users", json={"email": "n@x.com"})
+    assert resp.status_code == 403
+    assert resp.json()["error"]["code"] == "CSRF"
+    assert emails(store) == [ADMIN, PLAIN]
+    assert store.recent_audit() == []
+
+
+def test_add_is_audited_with_the_session_email_as_actor() -> None:
+    client, verifier, store = api()
+    sign_in(client, verifier, ADMIN)
+    client.post("/api/admin/users", json={"email": "New@X.com"}, headers=HEADERS)
+    [entry] = store.recent_audit()
+    assert (entry.actor, entry.action, entry.target) == (ADMIN, "add", "new@x.com")
+    shown = client.get("/api/admin/audit").json()["entries"]
+    assert [(e["actor"], e["action"], e["target"]) for e in shown] == [(ADMIN, "add", "new@x.com")]

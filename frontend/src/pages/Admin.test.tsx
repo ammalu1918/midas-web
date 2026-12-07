@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useEffect } from 'react'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -152,7 +152,9 @@ describe('admin page lists', () => {
     const own = usersTable().getByRole('row', { name: /^a@example\.com/ })
     expect(within(own).queryByRole('button')).not.toBeInTheDocument()
     expect(within(own).getByText('Administrator')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Remove|Revoke/ })).not.toBeInTheDocument()
+    expect(within(own).queryByRole('button', { name: /Remove|Revoke/ })).not.toBeInTheDocument()
+    // Other people's rows do have them now.
+    expect(screen.getAllByRole('button', { name: /Remove/ })).toHaveLength(2)
   })
 
   it('shows an empty state for an empty audit and an empty Allow list', async () => {
@@ -357,6 +359,181 @@ describe('admin page add form', () => {
     )
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Audit is down.')
+  })
+})
+
+describe('admin page row actions', () => {
+  const refusal = (code: string, message: string) =>
+    HttpResponse.json({ error: { code, message } }, { status: 409 })
+  const usersTable = () => within(screen.getByRole('table', { name: 'Allowed users' }))
+  const rowOf = (email: string) => usersTable().getByRole('row', { name: new RegExp(`^${email}`) })
+
+  /** A backend that remembers removals and role changes, so the reload shows them. */
+  function backend(refuse: () => Response | void = () => undefined) {
+    let users = [
+      { email: 'a@example.com', is_admin: true },
+      { email: 'b@example.com', is_admin: false },
+      { email: 'c@example.com', is_admin: true },
+    ]
+    const sent: string[] = []
+    let gets = 0
+    server.use(
+      me(true),
+      http.get('/api/admin/users', () => {
+        gets += 1
+        return HttpResponse.json({ users })
+      }),
+      http.get('/api/admin/audit', () => HttpResponse.json({ entries: [] })),
+      http.delete('/api/admin/users/:email', ({ params }) => {
+        const target = decodeURIComponent(String(params.email))
+        sent.push(`DELETE ${target}`)
+        const refused = refuse()
+        if (refused) return refused
+        users = users.filter((u) => u.email !== target)
+        return HttpResponse.json({ email: target })
+      }),
+      http.put('/api/admin/users/:email/admin', async ({ params, request }) => {
+        const target = decodeURIComponent(String(params.email))
+        const body = (await request.json()) as { is_admin: boolean }
+        sent.push(`PUT ${target} ${body.is_admin}`)
+        const refused = refuse()
+        if (refused) return refused
+        users = users.map((u) => (u.email === target ? { ...u, is_admin: body.is_admin } : u))
+        return HttpResponse.json({ email: target, is_admin: body.is_admin })
+      }),
+    )
+    return { sent, gets: () => gets }
+  }
+  const open = async () => {
+    renderAt('/admin')
+    await screen.findByText('c@example.com', { selector: 'th' })
+  }
+
+  it('offers Remove and Revoke admin on an Administrator, Remove and Grant admin on a non-administrator, nothing on the own row', async () => {
+    backend()
+    await open()
+    expect(within(rowOf('c@example.com')).getByRole('button', { name: /Remove/ })).toBeInTheDocument()
+    expect(within(rowOf('c@example.com')).getByRole('button', { name: /Revoke admin/ })).toBeInTheDocument()
+    expect(within(rowOf('c@example.com')).queryByRole('button', { name: /Grant admin/ })).not.toBeInTheDocument()
+    expect(within(rowOf('b@example.com')).getByRole('button', { name: /Remove/ })).toBeInTheDocument()
+    expect(within(rowOf('b@example.com')).getByRole('button', { name: /Grant admin/ })).toBeInTheDocument()
+    expect(within(rowOf('b@example.com')).queryByRole('button', { name: /Revoke admin/ })).not.toBeInTheDocument()
+    expect(within(rowOf('a@example.com')).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  describe('with a confirmation dialog', () => {
+    afterEach(() => vi.unstubAllGlobals())
+
+    it('sends nothing when removing is cancelled, and removes and refreshes when confirmed', async () => {
+      const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
+      vi.stubGlobal('confirm', confirm)
+      const api = backend()
+      await open()
+      const remove = within(rowOf('b@example.com')).getByRole('button', { name: /Remove/ })
+
+      await userEvent.click(remove)
+      expect(confirm).toHaveBeenCalledTimes(1)
+      expect(confirm.mock.calls[0][0]).toContain('b@example.com')
+      expect(api.sent).toEqual([])
+      expect(screen.getByText('b@example.com', { selector: 'th' })).toBeInTheDocument()
+
+      const gets = api.gets()
+      await userEvent.click(remove)
+      await waitFor(() => expect(screen.queryByText('b@example.com', { selector: 'th' })).not.toBeInTheDocument())
+      expect(api.sent).toEqual(['DELETE b@example.com'])
+      expect(api.gets()).toBeGreaterThan(gets)
+    })
+
+    it('sends nothing when revoking is cancelled, and revokes and refreshes when confirmed', async () => {
+      const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
+      vi.stubGlobal('confirm', confirm)
+      const api = backend()
+      await open()
+      const revoke = within(rowOf('c@example.com')).getByRole('button', { name: /Revoke admin/ })
+
+      await userEvent.click(revoke)
+      expect(confirm.mock.calls[0][0]).toContain('c@example.com')
+      expect(api.sent).toEqual([])
+      expect(within(rowOf('c@example.com')).getByText('Administrator')).toBeInTheDocument()
+
+      await userEvent.click(revoke)
+      await waitFor(() => expect(within(rowOf('c@example.com')).queryByText('Administrator')).not.toBeInTheDocument())
+      expect(api.sent).toEqual(['PUT c@example.com false'])
+    })
+
+    it('grants without asking for confirmation', async () => {
+      const confirm = vi.fn().mockReturnValue(true)
+      vi.stubGlobal('confirm', confirm)
+      const api = backend()
+      await open()
+      await userEvent.click(within(rowOf('b@example.com')).getByRole('button', { name: /Grant admin/ }))
+      await waitFor(() => expect(within(rowOf('b@example.com')).getByText('Administrator')).toBeInTheDocument())
+      expect(confirm).not.toHaveBeenCalled()
+      expect(api.sent).toEqual(['PUT b@example.com true'])
+    })
+
+    it.each([
+      ['LAST_ADMIN', 'You cannot remove the last administrator.'],
+      ['SELF_CHANGE', 'You cannot remove yourself or revoke your own administrator role.'],
+    ])('shows the message of a 409 %s, keeps the list and stays signed in', async (code, message) => {
+      vi.stubGlobal('confirm', vi.fn().mockReturnValue(true))
+      const api = backend(() => refusal(code, message))
+      await open()
+      await userEvent.click(within(rowOf('c@example.com')).getByRole('button', { name: /Remove/ }))
+      expect(await screen.findByRole('alert')).toHaveTextContent(message)
+      expect(api.sent).toEqual(['DELETE c@example.com'])
+      expect(usersTable().getAllByRole('row')).toHaveLength(4)
+      expect(screen.getByRole('heading', { name: 'Admin' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+      // The buttons come back so the person can carry on.
+      expect(within(rowOf('c@example.com')).getByRole('button', { name: /Remove/ })).toBeEnabled()
+    })
+
+    it('shows the message of a refused role change too', async () => {
+      vi.stubGlobal('confirm', vi.fn().mockReturnValue(true))
+      backend(() => refusal('LAST_ADMIN', 'The last administrator cannot be revoked.'))
+      await open()
+      await userEvent.click(within(rowOf('c@example.com')).getByRole('button', { name: /Revoke admin/ }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('The last administrator cannot be revoked.')
+      expect(within(rowOf('c@example.com')).getByText('Administrator')).toBeInTheDocument()
+    })
+
+    it('disables the row buttons while a request is out so a double click sends one request', async () => {
+      vi.stubGlobal('confirm', vi.fn().mockReturnValue(true))
+      let release = () => {}
+      const gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const api = backend()
+      server.use(
+        http.delete('/api/admin/users/:email', async ({ params }) => {
+          api.sent.push(`DELETE ${decodeURIComponent(String(params.email))}`)
+          await gate
+          return HttpResponse.json({ email: 'b@example.com' })
+        }),
+      )
+      await open()
+      const row = rowOf('b@example.com')
+      const remove = within(row).getByRole('button', { name: /Remove/ })
+      const grant = within(row).getByRole('button', { name: /Grant admin/ })
+      await userEvent.click(remove)
+      await waitFor(() => expect(remove).toBeDisabled())
+      expect(grant).toBeDisabled()
+      await userEvent.click(remove)
+      release()
+      await waitFor(() => expect(remove).toBeEnabled())
+      expect(api.sent).toEqual(['DELETE b@example.com'])
+    })
+
+    it('hands a 401 from an action to the sign-in state', async () => {
+      vi.stubGlobal('confirm', vi.fn().mockReturnValue(true))
+      backend(() =>
+        HttpResponse.json({ error: { code: 'UNAUTHENTICATED', message: 'Not signed in' } }, { status: 401 }),
+      )
+      await open()
+      await userEvent.click(within(rowOf('b@example.com')).getByRole('button', { name: /Remove/ }))
+      expect(await screen.findByRole('link', { name: 'Sign in with Google' })).toBeInTheDocument()
+    })
   })
 })
 

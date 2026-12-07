@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { addAdminUser, ApiError, getAdminUsers, getAudit } from '../api/client'
+import { addAdminUser, ApiError, getAdminUsers, getAudit, removeAdminUser, setUserAdmin } from '../api/client'
 import type { AllowedUser, AuditEntry } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 
@@ -30,6 +30,8 @@ export default function Admin() {
   const [makeAdmin, setMakeAdmin] = useState(false)
   const [busy, setBusy] = useState(false)
   const [addError, setAddError] = useState<string | null>(null)
+  const [acting, setActing] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
 
   const load = useCallback(
     () =>
@@ -71,6 +73,29 @@ export default function Admin() {
         },
       )
       .finally(() => setBusy(false))
+  }
+
+  /** Run one row action; the buttons stay disabled until it and the reload are done. */
+  const act = (request: () => Promise<unknown>) => {
+    if (acting) return
+    setActionError(null)
+    setActing(true)
+    request()
+      .then(load, (err: unknown) => {
+        handleApiError(err)
+        setActionError(addMessage(err))
+      })
+      .finally(() => setActing(false))
+  }
+
+  const remove = (u: AllowedUser) => {
+    if (!window.confirm(`Remove ${u.email} from the Allow list? They lose access straight away.`)) return
+    act(() => removeAdminUser(u.email))
+  }
+
+  const setAdmin = (u: AllowedUser, isAdmin: boolean) => {
+    if (!isAdmin && !window.confirm(`Revoke the Administrator role from ${u.email}?`)) return
+    act(() => setUserAdmin(u.email, isAdmin))
   }
 
   const me = state.status === 'signedIn' ? state.email.toLowerCase() : ''
@@ -115,6 +140,7 @@ export default function Admin() {
           </section>
           <section className="card" aria-labelledby="admin-users">
             <h2 id="admin-users">Allowed users</h2>
+            {actionError && <p role="alert">{actionError}</p>}
             {users.length === 0 ? (
               <p className="muted empty">Nobody is on the Allow list.</p>
             ) : (
@@ -124,6 +150,7 @@ export default function Admin() {
                     <tr>
                       <th scope="col">Email</th>
                       <th scope="col">Role</th>
+                      <th scope="col">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -134,6 +161,23 @@ export default function Admin() {
                           {u.email.toLowerCase() === me && <small className="muted"> (you)</small>}
                         </th>
                         <td>{u.is_admin ? <span className="badge">Administrator</span> : null}</td>
+                        <td>
+                          {u.email.toLowerCase() !== me && (
+                            <>
+                              <button type="button" className="secondary" disabled={acting} onClick={() => remove(u)}>
+                                Remove
+                              </button>{' '}
+                              <button
+                                type="button"
+                                className="secondary"
+                                disabled={acting}
+                                onClick={() => setAdmin(u, !u.is_admin)}
+                              >
+                                {u.is_admin ? 'Revoke admin' : 'Grant admin'}
+                              </button>
+                            </>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

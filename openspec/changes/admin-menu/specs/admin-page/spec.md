@@ -1,13 +1,13 @@
 ## ADDED Requirements
 
 ### Requirement: Admin menu
-Administrators SHALL see an Admin menu in the navigation that opens links to the Users page (`/admin/users`:
+Administrators SHALL see an Admin menu in the navigation: clicking Admin opens the Users page and shows links to the Users page (`/admin/users`:
 add a person and the Allow list) and the Audit page (`/admin/audit`: the Access audit). The two pages SHALL
 link to each other. Non-administrators SHALL see no menu and SHALL be redirected from both pages.
 
 #### Scenario: Menu
 - **WHEN** an Administrator clicks Admin
-- **THEN** Users and Audit links appear, and each opens its page
+- **THEN** the Users page is shown, with Users and Audit links under Admin
 
 #### Scenario: Old address
 - **WHEN** an Administrator opens `/admin`

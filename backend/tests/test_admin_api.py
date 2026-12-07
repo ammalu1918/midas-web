@@ -1,5 +1,6 @@
 """Administrator role on every request, /api/me is_admin, and the read-only admin endpoints."""
 
+import json
 import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -22,6 +23,7 @@ from test_reports_api import HEADERS, sign_in
 
 ADMIN = "a@x.com"
 PLAIN = "b@x.com"
+JSON = {"Content-Type": "application/json"}
 
 
 def set_role(email: str, is_admin: bool) -> None:
@@ -213,6 +215,48 @@ def test_add_an_invalid_email_is_422_and_writes_nothing(email: str) -> None:
     assert resp.json()["error"]["code"] == "VALIDATION_ERROR"
     assert emails(store) == [ADMIN, PLAIN]
     assert store.recent_audit() == []
+
+
+def lenient(client: TestClient) -> TestClient:
+    """The same session, but a server error comes back as a 500 response instead of raising."""
+    return TestClient(
+        client.app, follow_redirects=False, raise_server_exceptions=False, cookies=client.cookies
+    )
+
+
+def test_an_unstorable_email_is_a_422_not_a_server_error() -> None:
+    email = "\ud800@x.com"  # a lone surrogate cannot be encoded for PostgreSQL
+    client, verifier, store = api()
+    sign_in(client, verifier, ADMIN)
+    before = store.users()
+    resp = lenient(client).post(
+        "/api/admin/users", content=json.dumps({"email": email}), headers={**HEADERS, **JSON}
+    )
+    assert resp.status_code == 422, (resp.status_code, resp.text[:120])
+    assert store.users() == before
+
+
+def test_an_address_over_254_characters_is_422_and_writes_nothing() -> None:
+    client, verifier, store = api()
+    sign_in(client, verifier, ADMIN)
+    resp = lenient(client).post(
+        "/api/admin/users", json={"email": "a" * 243 + "@example.com"}, headers=HEADERS
+    )
+    assert len("a" * 243 + "@example.com") == 255
+    assert resp.status_code == 422, (resp.status_code, resp.text[:120])
+    assert resp.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert emails(store) == [ADMIN, PLAIN]
+    assert store.recent_audit() == []
+
+
+def test_an_address_of_254_characters_is_accepted() -> None:
+    email = "a" * 242 + "@example.com"
+    assert len(email) == 254
+    client, verifier, store = api()
+    sign_in(client, verifier, ADMIN)
+    resp = lenient(client).post("/api/admin/users", json={"email": email}, headers=HEADERS)
+    assert resp.status_code == 201, (resp.status_code, resp.text[:120])
+    assert emails(store) == [ADMIN, email, PLAIN]
 
 
 @pytest.mark.parametrize("body", [{}, {"email": 5}, {"email": "n@x.com", "is_admin": "maybe"}])

@@ -138,11 +138,29 @@ def normalise_email(email: str) -> str:
     return email.strip().lower()
 
 
+MAX_EMAIL_LENGTH = 254  # RFC 5321; also keeps the index row within PostgreSQL's btree limit
+
+
+def is_storable(text: str) -> bool:
+    """Whether PostgreSQL text can hold it: no NUL and no lone surrogate (not UTF-8 encodable)."""
+    if "\x00" in text:
+        return False
+    try:
+        text.encode()
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 def is_email(email: str) -> bool:
     """Whether a normalised string can be an address on the allow list."""
     name, at, domain = email.partition("@")
-    return bool(name and at and domain) and "@" not in domain and not any(
-        c.isspace() or c in ",<>\x00" for c in email
+    return (
+        bool(name and at and domain)
+        and "@" not in domain
+        and len(email) <= MAX_EMAIL_LENGTH
+        and is_storable(email)
+        and not any(c.isspace() or c in ",<>" for c in email)
     )
 
 
@@ -285,7 +303,7 @@ class ReportStore:
 
     def role(self, email: str) -> bool | None:
         """None if the address is not on the allow list, else whether it is an Administrator."""
-        if "\x00" in email:
+        if not is_storable(email):
             return None
         with self._db() as db:
             row = db.execute(
@@ -494,7 +512,7 @@ def _lock_access(db: psycopg.Connection[DictRow]) -> None:
 
 
 def _entry(db: psycopg.Connection[DictRow], email: str) -> AllowedUser | None:
-    if "\x00" in email:  # PostgreSQL text cannot hold it, so no entry does
+    if not is_storable(email):  # PostgreSQL text cannot hold it, so no entry does
         return None
     row = db.execute("SELECT is_admin FROM allowed_users WHERE email = %s", (email,)).fetchone()
     return None if row is None else AllowedUser(email, bool(row["is_admin"]))

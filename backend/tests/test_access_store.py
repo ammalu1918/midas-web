@@ -82,6 +82,8 @@ def test_role_is_none_off_the_list_and_true_for_an_administrator() -> None:
     assert store.role("  B@X.com ") is False
     assert store.role("nobody@x.com") is None
     assert store.role("a@x.com\x00") is None
+    assert store.role("\ud800@x.com") is None
+    assert store.role("a" * 300 + "@x.com") is None
     assert store.users() == [AllowedUser("a@x.com", True), AllowedUser("b@x.com", False)]
 
 
@@ -242,7 +244,7 @@ def test_adding_someone_already_listed_is_refused_and_changes_nothing() -> None:
     assert audit_rows(url) == []
 
 
-@pytest.mark.parametrize("email", ["", "  ", "nobody", "a@", "@x.com", "a@b@c", "a b@x.com", "a@x.com\x00"])
+@pytest.mark.parametrize("email", ["", "  ", "nobody", "a@", "@x.com", "a@b@c", "a b@x.com", "a@x.com\x00", "\ud800@x.com"])
 def test_adding_an_invalid_email_is_refused_without_an_entry(email: str) -> None:
     url = database_url("default")
     store = make_store("default")
@@ -251,7 +253,23 @@ def test_adding_an_invalid_email_is_refused_without_an_entry(email: str) -> None
     assert audit_rows(url) == []
 
 
-@pytest.mark.parametrize("email", ["nobody@x.com", "NOBODY@x.com", "not an email", "a@x.com\x00", ""])
+def test_an_address_over_254_characters_is_refused_and_one_of_254_is_stored() -> None:
+    url = database_url("default")
+    store = make_store("default")
+    too_long = "a" * 243 + "@example.com"
+    assert len(too_long) == 255
+    assert refusal(lambda: store.add_user(too_long, actor="cli")) == "INVALID_EMAIL"
+    assert listed(url) == [("a@x.com", False), ("b@x.com", False)]
+    assert audit_rows(url) == []
+    longest = "a" * 242 + "@example.com"
+    assert len(longest) == 254
+    assert store.add_user(longest, actor="cli") == AllowedUser(longest, False)
+    assert (longest, False) in listed(url)
+
+
+@pytest.mark.parametrize(
+    "email", ["nobody@x.com", "NOBODY@x.com", "not an email", "a@x.com\x00", "", "\ud800@x.com", "a" * 300 + "@x.com"]
+)
 def test_changing_an_unknown_address_is_not_found(email: str) -> None:
     url = database_url("default")
     store = make_store("default")

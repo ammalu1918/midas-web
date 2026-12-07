@@ -82,6 +82,7 @@ CREATE TRIGGER access_audit_truncate BEFORE TRUNCATE ON access_audit
 SCHEMA_VERSION = len(_MIGRATIONS)
 _VISIBLE = "(kind = 'weekly' OR owner = %s)"
 _SCHEMA_LOCK = 7_260_001  # advisory lock held while the schema is checked or changed
+_ACCESS_LOCK = 7_260_002  # advisory lock held by every change to the allow list or its roles
 CONNECT_SECONDS = 5
 # How long a request waits for a connection before the database counts as unavailable.
 WAIT_SECONDS = 3.0
@@ -100,6 +101,16 @@ class StoreError(Exception):
 
 class StoreUnavailable(StoreError):
     """The database cannot be reached just now."""
+
+
+class AccessError(StoreError):
+    """A change to the allow list was refused. `code` is one of INVALID_EMAIL, ALREADY_ON_LIST,
+    NOT_FOUND, SELF_CHANGE or LAST_ADMIN."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
 
 
 @contextmanager
@@ -290,6 +301,52 @@ class ReportStore:
             rows = db.execute("SELECT email, is_admin FROM allowed_users ORDER BY email").fetchall()
         return [AllowedUser(str(row["email"]), bool(row["is_admin"])) for row in rows]
 
+    def add_user(self, email: str, *, is_admin: bool = False, actor: str) -> AllowedUser:
+        """Put a person on the allow list and record it. Refused if the address is invalid or
+        already listed."""
+        target = normalise_email(email)
+        with self._db() as db:
+            _lock_access(db)
+            if not is_email(target):
+                raise AccessError("INVALID_EMAIL", "That is not an email address.")
+            if _entry(db, target) is not None:
+                raise AccessError("ALREADY_ON_LIST", "already on the list")
+            db.execute(
+                "INSERT INTO allowed_users (email, is_admin) VALUES (%s, %s)", (target, is_admin)
+            )
+            _record(db, actor, "add", target)
+        return AllowedUser(target, is_admin)
+
+    def remove_user(self, email: str, *, actor: str) -> AllowedUser:
+        """Take a person off the allow list and record it. Returns the removed entry. Their
+        reports and watchlist are kept."""
+        target = normalise_email(email)
+        with self._db() as db:
+            _lock_access(db)
+            _refuse_own_change(actor, target)
+            held = _existing(db, target)
+            _refuse_last_admin(db, held)
+            db.execute("DELETE FROM allowed_users WHERE email = %s", (target,))
+            _record(db, actor, "remove", target)
+        return held
+
+    def set_admin(self, email: str, is_admin: bool, *, actor: str) -> tuple[AllowedUser, bool]:
+        """Grant or revoke the Administrator role. Returns the entry and whether it changed;
+        setting the value already held changes and records nothing."""
+        target = normalise_email(email)
+        with self._db() as db:
+            _lock_access(db)
+            if not is_admin:
+                _refuse_own_change(actor, target)
+            held = _existing(db, target)
+            if not is_admin:
+                _refuse_last_admin(db, held)
+            if held.is_admin == is_admin:
+                return held, False
+            db.execute("UPDATE allowed_users SET is_admin = %s WHERE email = %s", (is_admin, target))
+            _record(db, actor, "grant_admin" if is_admin else "revoke_admin", target)
+        return AllowedUser(target, is_admin), True
+
     def allow(self, email: str) -> bool:
         """Add a person. False if they were already allowed."""
         with self._db() as db:
@@ -430,6 +487,50 @@ class ReportStore:
         """Replaces the symbol's whole series: closes from different fetches are never mixed."""
         with self._db() as db:
             insert_price_series(db, series)
+
+
+def _lock_access(db: psycopg.Connection[DictRow]) -> None:
+    """Serialise changes to the allow list until the transaction ends, so a count of
+    Administrators cannot go stale before the change it guards is made."""
+    db.execute("SELECT pg_advisory_xact_lock(%s)", (_ACCESS_LOCK,))
+
+
+def _entry(db: psycopg.Connection[DictRow], email: str) -> AllowedUser | None:
+    if "\x00" in email:  # PostgreSQL text cannot hold it, so no entry does
+        return None
+    row = db.execute("SELECT is_admin FROM allowed_users WHERE email = %s", (email,)).fetchone()
+    return None if row is None else AllowedUser(email, bool(row["is_admin"]))
+
+
+def _existing(db: psycopg.Connection[DictRow], email: str) -> AllowedUser:
+    held = _entry(db, email)
+    if held is None:
+        raise AccessError("NOT_FOUND", "not on the list")
+    return held
+
+
+def _refuse_own_change(actor: str, target: str) -> None:
+    """The page's signed-in person may not remove or demote themselves. "cli" holds no '@'."""
+    if normalise_email(actor) == target:
+        raise AccessError(
+            "SELF_CHANGE", "You cannot remove yourself or revoke your own administrator role."
+        )
+
+
+def _refuse_last_admin(db: psycopg.Connection[DictRow], held: AllowedUser) -> None:
+    """Refuse taking the only Administrator off the Administrators (none to one is fine)."""
+    if not held.is_admin:
+        return
+    row = db.execute("SELECT count(*) AS n FROM allowed_users WHERE is_admin").fetchone()
+    if row is not None and row["n"] == 1:
+        raise AccessError("LAST_ADMIN", "There must be at least one administrator.")
+
+
+def _record(db: psycopg.Connection[DictRow], actor: str, action: str, target: str) -> None:
+    db.execute(
+        "INSERT INTO access_audit (actor, action, target) VALUES (%s, %s, %s)",
+        (normalise_email(actor), action, target),
+    )
 
 
 def _use_utc(db: psycopg.Connection[DictRow]) -> None:

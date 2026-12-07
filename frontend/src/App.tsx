@@ -40,7 +40,9 @@ export default function App() {
             <Route path="/track-record" element={<TrackRecord />} />
             <Route path="/costs" element={<Costs />} />
             <Route element={<RequireAdmin />}>
-              <Route path="/admin" element={<Admin />} />
+              <Route path="/admin" element={<Navigate to="/admin/users" replace />} />
+              <Route path="/admin/users" element={<Admin key="users" view="users" />} />
+              <Route path="/admin/audit" element={<Admin key="audit" view="audit" />} />
             </Route>
           </Route>
         </Route>

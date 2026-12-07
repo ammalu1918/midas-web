@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import { NavLink } from 'react-router-dom'
 import { addAdminUser, ApiError, getAdminUsers, getAudit, removeAdminUser, setUserAdmin } from '../api/client'
 import type { AllowedUser, AuditEntry } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
@@ -21,7 +22,8 @@ function addMessage(err: unknown): string {
   return err instanceof Error && err.message ? err.message : 'Something went wrong. Please try again.'
 }
 
-export default function Admin() {
+/** The two Admin pages: each loads only what it shows. */
+export default function Admin({ view }: { view: 'users' | 'audit' }) {
   const { state, handleApiError } = useAuth()
   const [users, setUsers] = useState<AllowedUser[] | null>(null)
   const [entries, setEntries] = useState<AuditEntry[] | null>(null)
@@ -35,18 +37,17 @@ export default function Admin() {
 
   const load = useCallback(
     () =>
-      Promise.all([getAdminUsers(), getAudit()]).then(
-        ([found, audit]) => {
-          setUsers(found.users)
-          setEntries(audit.entries)
-          setError(null)
-        },
+      (view === 'users'
+        ? getAdminUsers().then((found) => setUsers(found.users))
+        : getAudit().then((audit) => setEntries(audit.entries))
+      ).then(
+        () => setError(null),
         (err: unknown) => {
           handleApiError(err)
           setError(err instanceof Error && err.message ? err.message : 'Something went wrong. Please try again.')
         },
       ),
-    [handleApiError],
+    [handleApiError, view],
   )
 
   useEffect(() => {
@@ -105,6 +106,10 @@ export default function Admin() {
   return (
     <section className="page">
       <h1>Admin</h1>
+      <nav className="chips admin-tabs" aria-label="Admin pages">
+        <NavLink to="/admin/users">Users</NavLink>
+        <NavLink to="/admin/audit">Audit</NavLink>
+      </nav>
       {error && (
         <div className="card" role="alert">
           <p>{error}</p>
@@ -113,9 +118,8 @@ export default function Admin() {
           </button>
         </div>
       )}
-      {users === null || entries === null ? (
-        !error && <p className="muted">Loading…</p>
-      ) : (
+      {(view === 'users' ? users : entries) === null && !error && <p className="muted">Loading…</p>}
+      {view === 'users' && users !== null && (
         <>
           <section className="card" aria-labelledby="admin-add">
             <h2 id="admin-add">Add a person</h2>
@@ -187,37 +191,39 @@ export default function Admin() {
               </div>
             )}
           </section>
-          <section className="card" aria-labelledby="admin-audit">
-            <h2 id="admin-audit">Access audit</h2>
-            {entries.length === 0 ? (
-              <p className="muted empty">No access changes have been recorded yet.</p>
-            ) : (
-              <div className="table-scroll">
-                <table className="ranked" aria-label="Access audit">
-                  <thead>
-                    <tr>
-                      {['Time', 'Actor', 'Action', 'Target'].map((h) => (
-                        <th scope="col" key={h}>
-                          {h}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {entries.map((e) => (
-                      <tr key={e.id}>
-                        <td>{when(e.at)}</td>
-                        <td>{e.actor}</td>
-                        <td>{e.action}</td>
-                        <td>{e.target}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
         </>
+      )}
+      {view === 'audit' && entries !== null && (
+        <section className="card" aria-labelledby="admin-audit">
+          <h2 id="admin-audit">Access audit</h2>
+          {entries.length === 0 ? (
+            <p className="muted empty">No access changes have been recorded yet.</p>
+          ) : (
+            <div className="table-scroll">
+              <table className="ranked" aria-label="Access audit">
+                <thead>
+                  <tr>
+                    {['Time', 'Actor', 'Action', 'Target'].map((h) => (
+                      <th scope="col" key={h}>
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {entries.map((e) => (
+                    <tr key={e.id}>
+                      <td>{when(e.at)}</td>
+                      <td>{e.actor}</td>
+                      <td>{e.action}</td>
+                      <td>{e.target}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       )}
     </section>
   )

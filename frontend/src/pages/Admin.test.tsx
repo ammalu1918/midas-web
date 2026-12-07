@@ -51,13 +51,57 @@ function renderAt(path: string) {
 }
 
 describe('admin page access', () => {
-  it('shows an Administrator the Admin link and the Admin page', async () => {
+  it('gives an Administrator an Admin menu that opens Users and Audit', async () => {
     server.use(me(true), ...quietPages())
     renderAt('/weekly')
-    const link = await screen.findByRole('link', { name: /Admin/ })
-    expect(link).toHaveAttribute('href', '/admin')
-    await userEvent.click(link)
-    expect(await screen.findByRole('heading', { name: 'Admin' })).toBeInTheDocument()
+    const menu = await screen.findByRole('button', { name: /Admin/ })
+    expect(menu).toHaveAttribute('aria-expanded', 'false')
+    const nav = within(screen.getByRole('navigation', { name: 'Main' }))
+    expect(nav.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
+    await userEvent.click(menu)
+    expect(nav.getByRole('link', { name: 'Audit' })).toHaveAttribute('href', '/admin/audit')
+    await userEvent.click(menu)
+    expect(nav.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
+    await userEvent.click(menu)
+    await userEvent.click(nav.getByRole('link', { name: 'Users' }))
+    expect(await screen.findByRole('heading', { name: 'Allowed users' })).toBeInTheDocument()
+  })
+
+  it('keeps the menu open on an admin page and loads only what that page shows', async () => {
+    trackAdminRequests()
+    server.use(me(true), ...quietPages())
+    renderAt('/admin/audit')
+    expect(await screen.findByRole('heading', { name: 'Access audit' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Allowed users' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Admin/ })).toHaveAttribute('aria-expanded', 'true')
+    expect(adminRequests).toEqual(['GET /api/admin/audit'])
+  })
+
+  it('sends /admin to the Users page, which links to Audit', async () => {
+    server.use(me(true), ...quietPages())
+    renderAt('/admin')
+    expect(await screen.findByRole('heading', { name: 'Allowed users' })).toBeInTheDocument()
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Admin pages' })).getByRole('link', { name: 'Audit' }))
+    expect(await screen.findByRole('heading', { name: 'Access audit' })).toBeInTheDocument()
+  })
+
+  it('links the icon straight to Users when the sidebar is collapsed', async () => {
+    server.use(me(true), ...quietPages())
+    renderAt('/weekly')
+    await userEvent.click(await screen.findByRole('button', { name: 'Collapse menu' }))
+    expect(screen.getByRole('link', { name: /Admin/ })).toHaveAttribute('href', '/admin/users')
+    localStorage.clear()
+  })
+
+  it('redirects a non-administrator from both admin pages, with no admin request', async () => {
+    trackAdminRequests()
+    for (const path of ['/admin/users', '/admin/audit']) {
+      server.use(me(false), ...quietPages())
+      const view = renderAt(path)
+      expect(await screen.findByRole('heading', { name: 'Weekly top 10' })).toBeInTheDocument()
+      view.unmount()
+    }
+    expect(adminRequests).toEqual([])
   })
 
   it('gives a non-administrator no Admin link', async () => {
@@ -65,6 +109,7 @@ describe('admin page access', () => {
     renderAt('/weekly')
     expect(await screen.findByRole('heading', { name: 'Weekly top 10' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Admin/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Admin/ })).not.toBeInTheDocument()
   })
 
   it('treats a /api/me without is_admin as non-administrator', async () => {
@@ -72,6 +117,7 @@ describe('admin page access', () => {
     renderAt('/weekly')
     expect(await screen.findByRole('heading', { name: 'Weekly top 10' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Admin/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Admin/ })).not.toBeInTheDocument()
   })
 
   it('redirects a non-administrator from /admin to the Weekly page, signed in, with no admin request', async () => {
@@ -119,13 +165,15 @@ describe('admin page lists', () => {
 
   it('renders the Allow list with an Administrator marker and the Access audit with time, actor, action, target', async () => {
     server.use(me(true), http.get('/api/models', () => HttpResponse.json({ allowed: [], default: '', default_analyst: '' })), ...lists(users, entries))
-    renderAt('/admin')
+    renderAt('/admin/users')
     expect(await screen.findByText('b@example.com', { selector: 'th' })).toBeInTheDocument()
     expect(usersTable().getAllByRole('row')).toHaveLength(4)
     const rowOf = (email: string) => usersTable().getByRole('row', { name: new RegExp(email) })
     expect(within(rowOf('c@example.com')).getByText('Administrator')).toBeInTheDocument()
     expect(within(rowOf('b@example.com')).queryByText('Administrator')).not.toBeInTheDocument()
 
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Admin pages' })).getByRole('link', { name: 'Audit' }))
+    await screen.findByRole('table', { name: 'Access audit' })
     const audit = auditTable().getAllByRole('row')
     expect(audit).toHaveLength(3)
     expect(within(audit[1]).getAllByRole('cell').map((c) => c.textContent)).toEqual([
@@ -159,15 +207,16 @@ describe('admin page lists', () => {
 
   it('shows an empty state for an empty audit and an empty Allow list', async () => {
     server.use(me(true), ...lists([], []))
-    renderAt('/admin')
+    renderAt('/admin/users')
+    expect(await screen.findByText('Nobody is on the Allow list.')).toBeInTheDocument()
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Admin pages' })).getByRole('link', { name: 'Audit' }))
     expect(await screen.findByText('No access changes have been recorded yet.')).toBeInTheDocument()
-    expect(screen.getByText('Nobody is on the Allow list.')).toBeInTheDocument()
     expect(screen.queryByRole('table', { name: 'Access audit' })).not.toBeInTheDocument()
   })
 
   it('gives the audit no edit, delete, export, search or paging controls', async () => {
     server.use(me(true), ...lists(users, entries))
-    renderAt('/admin')
+    renderAt('/admin/audit')
     await screen.findByRole('table', { name: 'Access audit' })
     const audit = screen.getByRole('region', { name: 'Access audit' })
     expect(within(audit).queryByRole('button')).not.toBeInTheDocument()
@@ -186,6 +235,7 @@ describe('admin page lists', () => {
     renderAt('/admin')
     expect(await screen.findByRole('heading', { name: 'Weekly top 10' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Admin/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Admin/ })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
   })
 
@@ -243,7 +293,6 @@ describe('admin page add form', () => {
     const bodies = backend()
     renderAt('/admin')
     await userEvent.type(await emailBox(), 'new@x.com')
-    await screen.findByRole('table', { name: 'Access audit' })
     adminRequests.length = 0
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
     expect(await screen.findByText('new@x.com', { selector: 'th' })).toBeInTheDocument()
@@ -253,12 +302,11 @@ describe('admin page add form', () => {
     expect(
       within(screen.getByRole('table', { name: 'Allowed users' })).getByRole('row', { name: /new@x\.com/ }),
     ).not.toHaveTextContent('Administrator')
-    // The audit request is repeated and its new entry shown.
-    await waitFor(() => expect(within(screen.getByRole('table', { name: 'Access audit' })).getAllByRole('row')).toHaveLength(3))
+    expect(adminRequests).toEqual(['POST /api/admin/users', 'GET /api/admin/users'])
+    // The audit page asks again, so the new entry is there.
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Admin pages' })).getByRole('link', { name: 'Audit' }))
+    await screen.findByRole('table', { name: 'Access audit' })
     expect(within(screen.getByRole('table', { name: 'Access audit' })).getAllByRole('row')[1]).toHaveTextContent('new@x.com')
-    expect(adminRequests).toEqual(
-      expect.arrayContaining(['POST /api/admin/users', 'GET /api/admin/users', 'GET /api/admin/audit']),
-    )
   })
 
   it('adds a person as an Administrator when the box is ticked', async () => {
@@ -345,20 +393,20 @@ describe('admin page add form', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
     expect(await screen.findByRole('heading', { name: 'Weekly top 10' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Admin/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Admin/ })).not.toBeInTheDocument()
   })
 
   it('shows an error when the reload after a successful add fails', async () => {
     backend()
     renderAt('/admin')
     await userEvent.type(await emailBox(), 'new@x.com')
-    await screen.findByRole('table', { name: 'Access audit' })
     server.use(
-      http.get('/api/admin/audit', () =>
-        HttpResponse.json({ error: { code: 'INTERNAL', message: 'Audit is down.' } }, { status: 500 }),
+      http.get('/api/admin/users', () =>
+        HttpResponse.json({ error: { code: 'INTERNAL', message: 'The list is down.' } }, { status: 500 }),
       ),
     )
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Audit is down.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('The list is down.')
   })
 })
 
@@ -590,7 +638,7 @@ describe('a 403 FORBIDDEN from an admin call', () => {
       </MemoryRouter>,
     )
     expect(await screen.findByRole('heading', { name: 'Weekly top 10' })).toBeInTheDocument()
-    await waitFor(() => expect(screen.queryByRole('link', { name: /Admin/ })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Admin/ })).not.toBeInTheDocument())
     expect(screen.queryByRole('heading', { name: 'Admin' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
   })
@@ -634,9 +682,9 @@ describe('admin link follows /api/me', () => {
       ),
     )
     renderAt('/history')
-    expect(await screen.findByRole('link', { name: /Admin/ })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /Admin/ })).toBeInTheDocument()
     await userEvent.click(await screen.findByRole('button', { name: /^Delete MSFT analysis/ }))
     expect(await screen.findByText('Weekly reports cannot be deleted.')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Admin/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Admin/ })).toBeInTheDocument()
   })
 })

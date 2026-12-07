@@ -58,6 +58,26 @@ CREATE TABLE price_series (
     # Reports saved before a model could be chosen were made with the agent's own models.
     "ALTER TABLE reports ADD COLUMN model text NOT NULL DEFAULT '';",
     "ALTER TABLE reports ADD COLUMN analyst_model text NOT NULL DEFAULT '';",
+    # The Administrator role (off for everyone already listed) and the insert-only Access audit.
+    # Idempotent, so a rollback that only removes the version row can be deployed again.
+    """
+ALTER TABLE allowed_users ADD COLUMN IF NOT EXISTS is_admin boolean NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS access_audit (
+    id     bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    at     timestamptz NOT NULL DEFAULT clock_timestamp(),
+    actor  text NOT NULL,
+    action text NOT NULL CHECK (action IN ('add', 'remove', 'grant_admin', 'revoke_admin')),
+    target text NOT NULL
+);
+CREATE OR REPLACE FUNCTION access_audit_insert_only() RETURNS trigger AS $$
+BEGIN RAISE EXCEPTION 'access_audit is insert-only'; END $$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS access_audit_rows ON access_audit;
+CREATE TRIGGER access_audit_rows BEFORE UPDATE OR DELETE ON access_audit
+    FOR EACH ROW EXECUTE FUNCTION access_audit_insert_only();
+DROP TRIGGER IF EXISTS access_audit_truncate ON access_audit;
+CREATE TRIGGER access_audit_truncate BEFORE TRUNCATE ON access_audit
+    FOR EACH STATEMENT EXECUTE FUNCTION access_audit_insert_only();
+""",
 )
 SCHEMA_VERSION = len(_MIGRATIONS)
 _VISIBLE = "(kind = 'weekly' OR owner = %s)"
@@ -137,6 +157,25 @@ class SavedReport:
     # The models the run named; empty: the agent's own.
     model: str = ""
     analyst_model: str = ""
+
+
+@dataclass(frozen=True)
+class AllowedUser:
+    """One entry on the allow list and whether it holds the Administrator role."""
+
+    email: str
+    is_admin: bool
+
+
+@dataclass(frozen=True)
+class AuditEntry:
+    """One change to the allow list: who made it, what it was, who it concerned, and when."""
+
+    id: int
+    actor: str
+    action: str
+    target: str
+    at: datetime
 
 
 @dataclass(frozen=True)
@@ -233,14 +272,23 @@ class ReportStore:
         except (psycopg.OperationalError, PoolTimeout) as exc:
             raise StoreUnavailable("The database is unavailable") from exc
 
-    def is_allowed(self, email: str) -> bool:
+    def role(self, email: str) -> bool | None:
+        """None if the address is not on the allow list, else whether it is an Administrator."""
         if "\x00" in email:
-            return False
+            return None
         with self._db() as db:
             row = db.execute(
-                "SELECT 1 FROM allowed_users WHERE email = %s", (normalise_email(email),)
+                "SELECT is_admin FROM allowed_users WHERE email = %s", (normalise_email(email),)
             ).fetchone()
-        return row is not None
+        return None if row is None else bool(row["is_admin"])
+
+    def is_allowed(self, email: str) -> bool:
+        return self.role(email) is not None
+
+    def users(self) -> list[AllowedUser]:
+        with self._db() as db:
+            rows = db.execute("SELECT email, is_admin FROM allowed_users ORDER BY email").fetchall()
+        return [AllowedUser(str(row["email"]), bool(row["is_admin"])) for row in rows]
 
     def allow(self, email: str) -> bool:
         """Add a person. False if they were already allowed."""

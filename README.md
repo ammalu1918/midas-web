@@ -28,7 +28,7 @@ Set these in the environment (see `backend/.env.example`). They are validated at
 | `MIDAS_A2A_URL` | no | midas A2A server URL (default `http://127.0.0.1:9999/`) |
 | `MIDAS_A2A_TOKEN` | no | Bearer token sent to the A2A server; must match the agent's |
 | `MIDAS_WEB_BASE_URL` | yes | Public URL of this app, e.g. `https://midas.example.com`; `https` makes the cookie `Secure` |
-| `POLYGON_API_KEY` | no | Polygon key for the track record page and the price charts, which are off without it; kept server-side |
+| `POLYGON_API_KEY` | no | Polygon key for the track record page, the price charts and the market overview, which are off without it; kept server-side |
 
 ## Database
 
@@ -187,6 +187,11 @@ The end-to-end smoke test alone: `uv run --project backend pytest backend/tests/
 - The track record compares each week's first default report's buy picks with SPY, using
   split-adjusted Polygon closes up to the previous day. It leaves out dividends, costs and stop-loss
   exits, so it is not a trading result. Check your Polygon plan's limits and terms.
+- The index bar shows ETFs that track each index (SPY, DIA, ONEQ), because the Polygon plan has
+  no index data: the percentage is close to the index's, the price is the ETF's. Daily gainers and
+  losers are US common stocks priced at $5 or more with $20M or more traded that day, leaving out
+  stocks that split that day. Data may be delayed by your Polygon plan, and updates every 15
+  minutes. None of it feeds reports or picks.
 - Completed reports are saved to PostgreSQL. Jobs still running live in memory and are lost when the
   backend restarts.
 - TLS is not handled here; terminate it in a reverse proxy in front (and use an `https` base URL).

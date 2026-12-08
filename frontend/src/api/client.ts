@@ -268,7 +268,7 @@ export interface StockPrices {
   symbol: string
   closes: { date: string; close: number }[]
   /** The latest session's delayed price, when it is newer than the closes. */
-  latest?: { date: string; price: number } | null
+  latest?: { date: string; price: number; closed?: boolean } | null
   stale: boolean
   problem: 'rate_limited' | 'unavailable' | null
 }
@@ -319,6 +319,8 @@ export interface MarketOverview {
   configured: boolean
   /** When the data is from; null when there is none. */
   as_of: string | null
+  /** True when the prices are the session's official closes. */
+  closed?: boolean
   /** `change` is in dollars of the ETF. */
   indices: (Quote & { name: string; change: number })[]
   gainers: Quote[]

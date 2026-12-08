@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import type { Quote } from '../api/client'
-import { Change, asOf, price, useMarket } from '../components/Market'
+import { Change, price, useMarket, when } from '../components/Market'
 
 function Movers({ title, rows }: { title: string; rows: Quote[] }) {
   return (
@@ -55,8 +55,8 @@ export default function Market() {
       ) : (
         <>
           <p className="muted">
-            US common stocks at $5 or more with $20M or more traded. As of {asOf(data.as_of)}; updates every 15
-            minutes. Not a recommendation.
+            US common stocks at $5 or more with $20M or more traded. Prices {when({ ...data, as_of: data.as_of })}; updates every
+            15 minutes. Not a recommendation.
           </p>
           {stale && <p role="note">The last refresh failed, so these are older values.</p>}
           <div className="movers">

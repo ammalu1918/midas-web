@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from midas_web.config import Settings
 from midas_web.decisions import _follows
 from midas_web.main import create_app
-from midas_web.market import MarketService
+from midas_web.market import MarketService, _rows
 from test_auth import ENV, FakeVerifier
 from test_protection import sign_in
 
@@ -23,7 +23,7 @@ def snap(symbol: str, previous: float, price: float, volume: float = 10_000_000)
         "ticker": symbol,
         "todaysChange": price - previous,
         "todaysChangePerc": (price - previous) / previous * 100,
-        "day": {"v": volume, "vw": price},
+        "day": {"c": price, "v": volume, "vw": price},
         "prevDay": {"c": previous},
         "updated": UPDATED,
     }
@@ -145,7 +145,17 @@ def test_a_charts_latest_price_must_follow_its_closes() -> None:
     http = httpx.AsyncClient(transport=httpx.MockTransport(Polygon()))
     service = MarketService(KEY, http=http, clock=lambda: datetime(2026, 12, 7, 15, tzinfo=UTC))
     quote = asyncio.run(service.latest("SPY"))
-    assert quote == {"date": "2026-12-07", "price": 505, "previous_close": 500}
+    assert quote == {"date": "2026-12-07", "price": 505, "previous_close": 500, "closed": False}
     assert _follows(quote, {"date": "2026-12-04", "close": 500.0})
     assert not _follows(quote, {"date": "2026-12-07", "close": 500.0})  # already has that day
     assert not _follows(quote, {"date": "2026-12-04", "close": 250.0})  # a gap or a split
+
+
+def test_after_four_the_official_close_replaces_after_hours_trades() -> None:
+    app = App()
+    evening = int(datetime(2026, 12, 8, 0, 16, tzinfo=UTC).timestamp() * 1e9)  # 7:16 PM Eastern
+    late = snap("BIG", 100, 130)
+    late.update(updated=evening, todaysChange=25.0, todaysChangePerc=25.0)
+    app.polygon.market = [late]
+    assert app.get()["gainers"] == [{"symbol": "BIG", "price": 130.0, "change_pct": 30.000000000000004}]
+    assert _rows({"tickers": [late]})[0]["closed"]

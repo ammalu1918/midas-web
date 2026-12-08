@@ -165,7 +165,7 @@ export function PriceCard({ symbol, asOf }: { symbol: string; asOf?: string }) {
           <>
             <strong>{money(latest.close)}</strong>
             <small>
-              {today ? 'Delayed price' : 'Last close'} {latest.date}
+              {today && !today.closed ? 'Delayed price' : 'Last close'} {latest.date}
               {closes.length > 1 && `. ${change(closes[0].close, latest.close)} since ${closes[0].date}`}
               {prices !== null && prices !== 'failed' && prices.stale && '. Could not be updated'}
             </small>

@@ -42,6 +42,12 @@ describe('market', () => {
     expect(await within(bar).findByText('-10.00 (-2.00%)')).toBeInTheDocument()
   })
 
+  it('says when the prices are the closing ones', async () => {
+    setup({ ...overview(1), closed: true })
+    const bar = await screen.findByRole('region', { name: 'Market indices' })
+    expect(bar).toHaveTextContent('at close Dec 7')
+  })
+
   it('says when there is no data', async () => {
     setup({ ...overview(0), as_of: null, indices: [], gainers: [], stale: true })
     expect(await screen.findByText(/not available right now/)).toBeInTheDocument()

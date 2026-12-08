@@ -7,8 +7,11 @@ import { useAuth } from '../auth/AuthContext'
 
 type Close = StockPrices['closes'][number]
 
-/** The timelines on offer: how far back each shows, and the years of closes it needs. */
+/** The timelines on offer: how far back each shows, and the years of closes it needs.
+ * The shortest count trading sessions, so a weekend or holiday does not empty them. */
 const RANGES = [
+  { label: '1D', name: '1 day', sessions: 1, years: 1 },
+  { label: '5D', name: '5 days', sessions: 5, years: 1 },
   { label: '1M', name: '1 month', days: 31, years: 1 },
   { label: '3M', name: '3 months', days: 92, years: 1 },
   { label: '6M', name: '6 months', days: 183, years: 1 },
@@ -16,13 +19,14 @@ const RANGES = [
   { label: '2Y', name: '2 years', days: 731, years: 2 },
   { label: '5Y', name: '5 years', days: 1827, years: 5 },
 ]
-const DEFAULT_RANGE = RANGES[3]
+const DEFAULT_RANGE = RANGES.find((r) => r.label === '1Y')!
 
-/** The closes in the ``days`` up to the latest one. */
-const within = (closes: Close[], days: number) => {
+/** The closes of a timeline up to the latest one, starting with the close its change is measured from. */
+const within = (closes: Close[], { days, sessions }: { days?: number; sessions?: number }) => {
+  if (sessions !== undefined) return closes.slice(-(sessions + 1))
   const latest = closes.at(-1)
   if (!latest) return closes
-  const from = new Date(Date.parse(latest.date) - days * 86_400_000).toISOString().slice(0, 10)
+  const from = new Date(Date.parse(latest.date) - (days ?? 0) * 86_400_000).toISOString().slice(0, 10)
   return closes.filter((c) => c.date >= from)
 }
 
@@ -147,7 +151,7 @@ export function PriceCard({ symbol, asOf }: { symbol: string; asOf?: string }) {
   const missing = loaded !== null && range.years > loaded.years
   if (prices !== null && prices !== 'failed' && !prices.configured) return null
   const all = prices === null || prices === 'failed' ? [] : prices.closes
-  const closes = within(all, range.days)
+  const closes = within(all, range)
   const latest = closes.at(-1)
 
   return (

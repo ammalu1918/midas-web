@@ -6,6 +6,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request
 
 from midas_web.api import api_error, require_user
+from midas_web.market import MarketService
 from midas_web.prices import PriceService
 from midas_web.record import TICKER
 from midas_web.reports import report_store
@@ -138,6 +139,15 @@ CHART_SPAN = timedelta(days=365)
 CHART_YEARS = (1, 2, 5)  # as far as the price plan reaches
 
 
+def _follows(latest: dict[str, Any], last: dict[str, Any]) -> bool:
+    """True when the quote is for a later day and compares with the series' last close: otherwise
+    there is a gap between them, or a split has changed the basis."""
+    return bool(
+        latest["date"] > last["date"]
+        and abs(latest["previous_close"] / last["close"] - 1) < 0.005
+    )
+
+
 def build_router() -> APIRouter:
     router = APIRouter(prefix="/api")
 
@@ -187,10 +197,14 @@ def build_router() -> APIRouter:
         found, problem = await service.load({symbol: start}, symbol)
         prices = found.get(symbol)
         closes = {} if prices is None else prices.series.closes
+        shown = [{"date": d.isoformat(), "close": closes[d]} for d in sorted(closes) if d >= start]
+        market: MarketService | None = request.app.state.market
+        latest = await market.latest(symbol) if market is not None and shown else None
         return {
             "configured": True,
             "symbol": symbol,
-            "closes": [{"date": d.isoformat(), "close": closes[d]} for d in sorted(closes) if d >= start],
+            "closes": shown,
+            "latest": latest if latest and _follows(latest, shown[-1]) else None,
             "stale": prices is not None and not prices.fresh,
             "problem": problem,
         }

@@ -150,7 +150,10 @@ export function PriceCard({ symbol, asOf }: { symbol: string; asOf?: string }) {
   const prices = loaded?.prices ?? (failed === null ? null : 'failed')
   const missing = loaded !== null && range.years > loaded.years
   if (prices !== null && prices !== 'failed' && !prices.configured) return null
-  const all = prices === null || prices === 'failed' ? [] : prices.closes
+  const found = prices === null || prices === 'failed' ? null : prices
+  const today = found?.latest
+  // The latest delayed price is the last point, so that 1D is the latest session's change.
+  const all = today ? [...found.closes, { date: today.date, close: today.price }] : (found?.closes ?? [])
   const closes = within(all, range)
   const latest = closes.at(-1)
 
@@ -162,7 +165,7 @@ export function PriceCard({ symbol, asOf }: { symbol: string; asOf?: string }) {
           <>
             <strong>{money(latest.close)}</strong>
             <small>
-              Last close {latest.date}
+              {today ? 'Delayed price' : 'Last close'} {latest.date}
               {closes.length > 1 && `. ${change(closes[0].close, latest.close)} since ${closes[0].date}`}
               {prices !== null && prices !== 'failed' && prices.stale && '. Could not be updated'}
             </small>

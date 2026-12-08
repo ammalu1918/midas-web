@@ -122,7 +122,11 @@ class MarketService:
         return {
             "as_of": as_of.isoformat(),
             "indices": [
-                {"name": name, **_public(proxies[symbol])}
+                {
+                    "name": name,
+                    **_public(proxies[symbol]),
+                    "change": round(proxies[symbol]["price"] - proxies[symbol]["previous"], 4),
+                }
                 for name, symbol in INDICES
                 if symbol in proxies
             ],

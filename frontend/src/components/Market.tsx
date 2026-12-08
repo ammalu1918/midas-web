@@ -37,9 +37,16 @@ export function MarketProvider({ children }: { children: ReactNode }) {
 
 export const price = (v: number) => v.toLocaleString('en-US', { style: 'currency', currency: 'USD' })
 
-export function Change({ value }: { value: number }) {
-  const text = `${value > 0 ? '+' : ''}${value.toFixed(2)}%`
-  return <span className={value > 0 ? 'up' : value < 0 ? 'down' : undefined}>{text}</span>
+const signed = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(2)}`
+
+/** Green for a rise and red for a fall, with the sign so that colour is not the only cue. */
+export function Change({ value, amount }: { value: number; amount?: number }) {
+  const percent = `${signed(value)}%`
+  return (
+    <span className={value > 0 ? 'up' : value < 0 ? 'down' : undefined}>
+      {amount === undefined ? percent : `${signed(amount)} (${percent})`}
+    </span>
+  )
 }
 
 export const asOf = (iso: string) =>
@@ -53,7 +60,7 @@ export function IndexBar() {
       <ul>
         {data.indices.map((i) => (
           <li key={i.symbol}>
-            <strong>{i.name}</strong> <Change value={i.change_pct} />{' '}
+            <strong>{i.name}</strong> <Change value={i.change_pct} amount={i.change} />{' '}
             <small>
               {i.symbol} {price(i.price)}
             </small>

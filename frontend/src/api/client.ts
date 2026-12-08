@@ -319,7 +319,8 @@ export interface MarketOverview {
   configured: boolean
   /** When the data is from; null when there is none. */
   as_of: string | null
-  indices: (Quote & { name: string })[]
+  /** `change` is in dollars of the ETF. */
+  indices: (Quote & { name: string; change: number })[]
   gainers: Quote[]
   losers: Quote[]
   /** True when the last refresh failed. */

@@ -102,6 +102,7 @@ def test_indices_and_filtered_movers() -> None:
         ("Dow", "DIA"),
         ("Nasdaq Composite", "ONEQ"),
     ]
+    assert [i["change"] for i in body["indices"]] == [5, 0, -1]
     assert body["indices"][0]["price"] == 505 and round(body["indices"][0]["change_pct"], 2) == 1.0
     assert [m["symbol"] for m in body["gainers"]] == ["BIG", "UP"]
     assert [m["symbol"] for m in body["losers"]] == ["DOWN"]

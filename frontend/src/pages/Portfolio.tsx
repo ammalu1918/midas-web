@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
 import { getPortfolio } from '../api/client'
 import type { Portfolio as Data } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
@@ -9,7 +9,7 @@ const percent = (v: number) => `${v > 0 ? '+' : ''}${(v * 100).toFixed(2)}%`
 const tone = (v: number) => (v > 0 ? 'up' : v < 0 ? 'down' : undefined)
 const stock = (symbol: string) => <Link to={`/stocks/${encodeURIComponent(symbol)}`}>{symbol}</Link>
 
-function Table({ label, head, rows }: { label: string; head: string[]; rows: React.ReactNode }) {
+export function Table({ label, head, rows }: { label: string; head: string[]; rows: React.ReactNode }) {
   return (
     <section className="card">
       <h2>{label}</h2>
@@ -91,6 +91,17 @@ function Result({ data }: { data: Data }) {
   )
 }
 
+export function PortfolioTabs() {
+  return (
+    <nav className="chips admin-tabs" aria-label="Paper portfolios">
+      <NavLink to="/portfolio" end>
+        Momentum trial
+      </NavLink>
+      <NavLink to="/portfolio/mine">My trades</NavLink>
+    </nav>
+  )
+}
+
 export default function Portfolio() {
   const { handleApiError } = useAuth()
   const [data, setData] = useState<Data | null>(null)
@@ -105,6 +116,7 @@ export default function Portfolio() {
   return (
     <div className="page">
       <h1>Paper portfolio</h1>
+      <PortfolioTabs />
       <p className="muted">
         Pretend money following the saved momentum top 10 and its exit rules. No real money and no orders. After costs;
         before taxes and dividends. Consider real money only if, after the trial, it is ahead of SPY and never fell more

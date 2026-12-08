@@ -301,6 +301,33 @@ export interface Portfolio {
   trades?: { symbol: string; bought: string; sold: string; return: number; reason: string }[]
 }
 
+export interface PaperEntry {
+  id: number
+  kind: 'deposit' | 'withdraw' | 'buy' | 'sell'
+  day: string
+  symbol: string | null
+  quantity: number
+  price: number
+}
+
+export interface PaperAccount {
+  cash: number
+  deposited: number
+  value: number | null
+  spy_value: number | null
+  holdings: { symbol: string; quantity: number; cost: number; price: number | null; value: number | null; gain: number | null }[]
+  sales: { symbol: string; quantity: number; bought: string; sold: string; proceeds: number; cost: number; gain: number; long_term: boolean; wash: boolean }[]
+  entries: PaperEntry[]
+}
+
+export type NewPaperEntry = Omit<PaperEntry, 'id'>
+
+export const getPaper = () => apiGet<PaperAccount>('/api/paper')
+export const getPaperQuote = (symbol: string) => apiGet<{ price: number | null }>(`/api/paper/quote/${encodeURIComponent(symbol)}`)
+export const addPaperEntry = (entry: NewPaperEntry) => apiPost<void>('/api/paper/entries', entry)
+export const editPaperEntry = (id: number, entry: NewPaperEntry) => apiPut<void>(`/api/paper/entries/${id}`, entry)
+export const deletePaperEntry = (id: number) => apiDelete<void>(`/api/paper/entries/${id}`)
+
 export const getPortfolio = () => apiGet<Portfolio>('/api/portfolio')
 export const getTrackRecord = () => apiGet<TrackRecord>('/api/track-record')
 /** Saved momentum top 10s, each measured five trading days on. */

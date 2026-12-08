@@ -55,7 +55,7 @@ def test_existing_users_keep_access_and_nobody_is_admin() -> None:
     assert store.users() == [AllowedUser(email, False) for email in THREE]
     assert store.allowed() == list(THREE)
     assert audit_rows(url) == []
-    assert newest_version(url) == (SCHEMA_BEFORE_ROLES + 1,) == (SCHEMA_VERSION,)
+    assert newest_version(url) == (SCHEMA_VERSION,)
 
 
 def test_migration_leaves_everyone_non_admin() -> None:
@@ -113,12 +113,12 @@ def test_migration_reapplies_after_the_version_row_is_removed() -> None:
     with psycopg.connect(url) as db:
         db.execute("UPDATE allowed_users SET is_admin = true WHERE email = 'a@x.com'")
         db.execute(ADD_ROW)
-        db.execute("DELETE FROM schema_version WHERE version = 5")
+        db.execute("DELETE FROM schema_version WHERE version >= 5")
     again = ReportStore(url)
     again.open()
     assert again.role("a@x.com") is True  # the role and the audit survive the re-run
     assert audit_rows(url) == [("cli", "add", "a@x.com")]
-    assert newest_version(url) == (5,)
+    assert newest_version(url) == (SCHEMA_VERSION,)
     with psycopg.connect(url) as db, pytest.raises(psycopg.errors.RaiseException):
         db.execute("DELETE FROM access_audit")
 

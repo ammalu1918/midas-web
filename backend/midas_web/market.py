@@ -57,6 +57,7 @@ class MarketService:
         self._failed: datetime | None = None
         self._stocks: tuple[datetime, frozenset[str]] | None = None
         self._quotes: dict[str, tuple[datetime, dict[str, Any] | None]] = {}
+        self._splits: dict[str, tuple[datetime, list[tuple[date, float]]]] = {}
 
     async def aclose(self) -> None:
         if self._owns_http:
@@ -102,6 +103,26 @@ class MarketService:
         self._quotes = {s: q for s, q in self._quotes.items() if now - q[0] < MAX_AGE}
         self._quotes[symbol] = (now, quote)
         return quote
+
+    async def splits(self, symbol: str) -> list[tuple[date, float]] | None:
+        """The stock's past splits as (ex-date, new shares per old); None if they cannot be had."""
+        now = self._clock()
+        kept = self._splits.get(symbol)
+        if kept and now - kept[0] < STOCKS_MAX_AGE:
+            return kept[1]
+        today = now.astimezone(_MARKET).date()
+        try:
+            page = await self._get("/v3/reference/splits", {"ticker": symbol, "limit": "1000"})
+            found = [
+                (date.fromisoformat(r["execution_date"]), r["split_to"] / r["split_from"])
+                for r in _results(page, "results")
+                if r.get("ticker") == symbol
+            ]
+        except (_Failed, KeyError, TypeError, ValueError, ZeroDivisionError):
+            return None
+        found = [(day, ratio) for day, ratio in found if day <= today and ratio > 0]
+        self._splits[symbol] = (now, found)
+        return found
 
     async def _build(self) -> dict[str, Any]:
         wanted = ",".join(symbol for _, symbol in INDICES)

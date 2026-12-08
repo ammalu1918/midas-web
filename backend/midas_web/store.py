@@ -5,7 +5,7 @@ import logging
 import os
 import socket
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -14,6 +14,8 @@ from typing import Any
 import psycopg
 from psycopg.rows import DictRow, dict_row
 from psycopg_pool import ConnectionPool, PoolTimeout
+
+from midas_web.ledger import Entry
 
 log = logging.getLogger(__name__)
 
@@ -77,6 +79,19 @@ CREATE TRIGGER access_audit_rows BEFORE UPDATE OR DELETE ON access_audit
 DROP TRIGGER IF EXISTS access_audit_truncate ON access_audit;
 CREATE TRIGGER access_audit_truncate BEFORE TRUNCATE ON access_audit
     FOR EACH STATEMENT EXECUTE FUNCTION access_audit_insert_only();
+""",
+    # Each person's own pretend trades.
+    """
+CREATE TABLE IF NOT EXISTS paper_entries (
+    id       bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    owner    text NOT NULL,
+    kind     text NOT NULL CHECK (kind IN ('deposit', 'withdraw', 'buy', 'sell')),
+    day      date NOT NULL,
+    symbol   text,
+    quantity double precision NOT NULL CHECK (quantity > 0),
+    price    double precision NOT NULL CHECK (price > 0)
+);
+CREATE INDEX IF NOT EXISTS paper_entries_owner ON paper_entries (owner);
 """,
 )
 SCHEMA_VERSION = len(_MIGRATIONS)
@@ -216,6 +231,14 @@ class PriceSeries:
     end: date
     fetched_at: datetime
     closes: dict[date, float]
+
+
+def _paper(db: psycopg.Connection[DictRow], owner: str) -> list[Entry]:
+    rows = db.execute(
+        "SELECT id, kind, day, symbol, quantity, price FROM paper_entries WHERE owner = %s",
+        (owner,),
+    ).fetchall()
+    return [Entry(**row) for row in rows]
 
 
 class ReportStore:
@@ -429,6 +452,44 @@ class ReportStore:
                 "DELETE FROM reports WHERE id = %s AND kind = 'ticker' AND owner = %s",
                 (report_id, user),
             )
+
+    def paper_entries(self, owner: str) -> list[Entry]:
+        with self._db() as db:
+            return _paper(db, owner)
+
+    def change_paper(
+        self,
+        owner: str,
+        entry_id: int | None,
+        new: Entry | None,
+        check: Callable[[list[Entry]], None],
+    ) -> bool:
+        """Add, replace or delete one entry if `check` accepts the result. False: no such entry."""
+        with self._db() as db:
+            # One change at a time per owner, or two could both spend the same cash.
+            db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 1))", (owner,))
+            held = _paper(db, owner)
+            if entry_id is not None and all(e.id != entry_id for e in held):
+                return False
+            after = [e for e in held if e.id != entry_id]
+            check(after if new is None else [*after, new])
+            if new is None:
+                db.execute("DELETE FROM paper_entries WHERE id = %s", (entry_id,))
+                return True
+            values = (new.kind, new.day, new.symbol, new.quantity, new.price)
+            if entry_id is None:
+                db.execute(
+                    "INSERT INTO paper_entries (kind, day, symbol, quantity, price, owner)"
+                    " VALUES (%s, %s, %s, %s, %s, %s)",
+                    (*values, owner),
+                )
+            else:
+                db.execute(
+                    "UPDATE paper_entries SET kind = %s, day = %s, symbol = %s, quantity = %s,"
+                    " price = %s WHERE id = %s",
+                    (*values, entry_id),
+                )
+        return True
 
     def watchlist(self, owner: str) -> list[tuple[str, SavedReport | None]]:
         """The owner's symbols in the order added, each with their latest ticker report."""

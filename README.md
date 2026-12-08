@@ -169,6 +169,13 @@ So that no week is missed, run this on Saturdays, with the database and the agen
 
 It refreshes the agent's data and saves the momentum top 10, and exits with 1 if either fails.
 
+The My trades tab is each person's own pretend portfolio: cash, buys and sells they enter, holdings,
+the same deposits in SPY, and an estimated tax on realized gains (US rules, oldest shares first, at
+rates the person enters; wash sales are flagged, not adjusted). Splits are applied; mergers and
+spin-offs are not. It is not tax advice.
+It adds database schema 6 (`paper_entries`); older code refuses the newer schema until the
+`schema_version` row 6 is removed.
+
 ## Checks
 
 `make build lint test` (backend: ruff, mypy, pytest; frontend: lint, vitest).

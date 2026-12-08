@@ -15,7 +15,7 @@ import psycopg
 from psycopg.rows import DictRow, dict_row
 from psycopg_pool import ConnectionPool, PoolTimeout
 
-from midas_web.ledger import Entry
+from midas_web.ledger import Entry, Level
 
 log = logging.getLogger(__name__)
 
@@ -92,6 +92,18 @@ CREATE TABLE IF NOT EXISTS paper_entries (
     price    double precision NOT NULL CHECK (price > 0)
 );
 CREATE INDEX IF NOT EXISTS paper_entries_owner ON paper_entries (owner);
+""",
+    # Stop-loss and target prices on pretend holdings, and why the app made a sale.
+    """
+ALTER TABLE paper_entries ADD COLUMN IF NOT EXISTS note text NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS paper_levels (
+    owner  text NOT NULL,
+    symbol text NOT NULL,
+    stop   double precision CHECK (stop > 0),
+    target double precision CHECK (target > 0),
+    since  date NOT NULL,
+    PRIMARY KEY (owner, symbol)
+);
 """,
 )
 SCHEMA_VERSION = len(_MIGRATIONS)
@@ -235,10 +247,14 @@ class PriceSeries:
 
 def _paper(db: psycopg.Connection[DictRow], owner: str) -> list[Entry]:
     rows = db.execute(
-        "SELECT id, kind, day, symbol, quantity, price FROM paper_entries WHERE owner = %s",
+        "SELECT id, kind, day, symbol, quantity, price, note FROM paper_entries WHERE owner = %s",
         (owner,),
     ).fetchall()
     return [Entry(**row) for row in rows]
+
+
+def _drop_level(db: psycopg.Connection[DictRow], owner: str, symbol: str | None) -> None:
+    db.execute("DELETE FROM paper_levels WHERE owner = %s AND symbol = %s", (owner, symbol))
 
 
 class ReportStore:
@@ -483,6 +499,8 @@ class ReportStore:
                     " VALUES (%s, %s, %s, %s, %s, %s)",
                     (*values, owner),
                 )
+                if new.kind == "sell":  # selling it yourself ends the automatic sale
+                    _drop_level(db, owner, new.symbol)
             else:
                 db.execute(
                     "UPDATE paper_entries SET kind = %s, day = %s, symbol = %s, quantity = %s,"
@@ -490,6 +508,43 @@ class ReportStore:
                     (*values, entry_id),
                 )
         return True
+
+    def paper_levels(self, owner: str) -> dict[str, Level]:
+        with self._db() as db:
+            rows = db.execute(
+                "SELECT symbol, stop, target, since FROM paper_levels WHERE owner = %s", (owner,)
+            ).fetchall()
+        return {r["symbol"]: Level(r["stop"], r["target"], r["since"]) for r in rows}
+
+    def set_paper_level(self, owner: str, symbol: str, level: Level | None) -> None:
+        with self._db() as db:
+            _drop_level(db, owner, symbol)
+            if level is not None:
+                db.execute(
+                    "INSERT INTO paper_levels (owner, symbol, stop, target, since)"
+                    " VALUES (%s, %s, %s, %s, %s)",
+                    (owner, symbol, level.stop, level.target, level.since),
+                )
+
+    def sell_at_level(
+        self, owner: str, level: Level, sale: Entry, check: Callable[[list[Entry]], None]
+    ) -> None:
+        """Record the sale and drop the level, once: nothing if the level has since changed."""
+        with self._db() as db:
+            db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 1))", (owner,))
+            row = db.execute(
+                "SELECT stop, target, since FROM paper_levels WHERE owner = %s AND symbol = %s",
+                (owner, sale.symbol),
+            ).fetchone()
+            if row is None or Level(**row) != level:
+                return
+            check([*_paper(db, owner), sale])
+            db.execute(
+                "INSERT INTO paper_entries (kind, day, symbol, quantity, price, note, owner)"
+                " VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                (sale.kind, sale.day, sale.symbol, sale.quantity, sale.price, sale.note, owner),
+            )
+            _drop_level(db, owner, sale.symbol)
 
     def watchlist(self, owner: str) -> list[tuple[str, SavedReport | None]]:
         """The owner's symbols in the order added, each with their latest ticker report."""

@@ -308,6 +308,8 @@ export interface PaperEntry {
   symbol: string | null
   quantity: number
   price: number
+  /** Why the app made the entry: 'stop loss' or 'target'. */
+  note?: string
 }
 
 export interface PaperAccount {
@@ -315,7 +317,7 @@ export interface PaperAccount {
   deposited: number
   value: number | null
   spy_value: number | null
-  holdings: { symbol: string; quantity: number; cost: number; price: number | null; value: number | null; gain: number | null }[]
+  holdings: { symbol: string; quantity: number; cost: number; price: number | null; value: number | null; gain: number | null; stop?: number | null; target?: number | null }[]
   sales: { symbol: string; quantity: number; bought: string; sold: string; proceeds: number; cost: number; gain: number; long_term: boolean; wash: boolean }[]
   entries: PaperEntry[]
 }
@@ -326,6 +328,8 @@ export const getPaper = () => apiGet<PaperAccount>('/api/paper')
 export const getPaperQuote = (symbol: string) => apiGet<{ price: number | null }>(`/api/paper/quote/${encodeURIComponent(symbol)}`)
 export const addPaperEntry = (entry: NewPaperEntry) => apiPost<void>('/api/paper/entries', entry)
 export const editPaperEntry = (id: number, entry: NewPaperEntry) => apiPut<void>(`/api/paper/entries/${id}`, entry)
+export const setPaperLevel = (symbol: string, stop: number | null, target: number | null) =>
+  apiPut<void>(`/api/paper/levels/${encodeURIComponent(symbol)}`, { stop, target })
 export const deletePaperEntry = (id: number) => apiDelete<void>(`/api/paper/entries/${id}`)
 
 export const getPortfolio = () => apiGet<Portfolio>('/api/portfolio')

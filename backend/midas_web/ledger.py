@@ -21,10 +21,46 @@ class Entry:
     symbol: str | None
     quantity: float  # shares; for cash, the amount
     price: float  # per share; for cash, 1
+    note: str = ""  # why the app made it: "stop loss" or "target"
 
 
 class Refused(Exception):
     """The entries would spend money or sell shares that were not there."""
+
+
+@dataclass(frozen=True)
+class Level:
+    """Prices at which all of a holding is sold, on closes from ``since`` on."""
+
+    stop: float | None
+    target: float | None
+    since: date
+
+
+def reached(
+    level: Level, closes: Mapping[date, float], splits: Sequence[tuple[date, float]]
+) -> tuple[date, float, str] | None:
+    """The first close that reaches a level: (day, price as traded then, which). The closes are
+    split-adjusted to now; the levels are in the shares of the day they were set."""
+
+    def factor(after: date) -> float:
+        total = 1.0
+        for ex_date, ratio in splits:
+            if ex_date > after:
+                total *= ratio
+        return total
+
+    basis = factor(level.since)
+    for day in sorted(closes):
+        if day < level.since:
+            continue
+        close = closes[day]
+        price = round(close * factor(day), 4)
+        if level.stop is not None and close <= level.stop / basis:
+            return day, price, "stop loss"
+        if level.target is not None and close >= level.target / basis:
+            return day, price, "target"
+    return None
 
 
 @dataclass

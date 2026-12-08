@@ -1,11 +1,11 @@
 """A person's own pretend trades. No network."""
 
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
-from midas_web.ledger import Entry, Refused, replay
+from midas_web.ledger import Entry, Level, Refused, reached, replay
 from test_protection import HEADERS
 from test_track_record import App
 
@@ -78,3 +78,44 @@ def test_endpoints_keep_each_persons_entries_apart(tmp_path: Path) -> None:
     assert client.get("/api/paper").status_code == 401
 
 
+
+
+def test_a_level_is_reached_by_a_close_from_when_it_was_set() -> None:
+    closes = {D: 80.0, date(2024, 1, 11): 95.0, date(2024, 1, 12): 89.0, date(2024, 1, 15): 130.0}
+    level = Level(90, 120, date(2024, 1, 11))  # the 80 before it does not count
+    assert reached(level, closes, []) == (date(2024, 1, 12), 89.0, "stop loss")
+    assert reached(Level(None, 120, D), closes, []) == (date(2024, 1, 15), 130.0, "target")
+    assert reached(Level(10, 999, D), closes, []) is None
+
+
+def test_levels_follow_a_split_and_sell_at_the_price_traded_then() -> None:
+    # A 2-for-1 on the 15th: closes arrive halved, the stop of 90 was in old shares.
+    closes = {date(2024, 1, 11): 47.0, date(2024, 1, 12): 44.0, date(2024, 1, 15): 46.0}
+    found = reached(Level(90, None, D), closes, [(date(2024, 1, 15), 2.0)])
+    assert found == (date(2024, 1, 12), 88.0, "stop loss")
+
+
+def test_a_reached_stop_sells_everything_once(tmp_path: Path) -> None:
+    app = App(tmp_path)
+    today = date.today()
+    bought, hit = today - timedelta(days=20), today - timedelta(days=5)
+    app.now = datetime.now(UTC)
+    app.polygon.closes["AAA"] = {bought: 100.0, hit: 80.0, today - timedelta(days=1): 70.0}
+    app.polygon.closes["SPY"] = dict(app.polygon.closes["AAA"])
+    for entry in (
+        {"kind": "deposit", "day": bought.isoformat(), "quantity": 1000},
+        {"kind": "buy", "day": bought.isoformat(), "symbol": "AAA", "quantity": 5, "price": 100},
+    ):
+        resp = app.client.post("/api/paper/entries", json=entry, headers=HEADERS)
+        assert resp.status_code == 204, resp.text
+    # Set directly with an earlier start: the endpoint only starts from the next unknown close.
+    app.store.set_paper_level("a@x.com", "AAA", Level(90, None, bought + timedelta(days=1)))
+    for _ in range(2):
+        body = app.client.get("/api/paper").json()
+    (sale,) = [e for e in body["entries"] if e["kind"] == "sell"]
+    assert (sale["day"], sale["price"], sale["quantity"], sale["note"]) == (
+        hit.isoformat(), 80.0, 5, "stop loss",
+    )
+    assert body["holdings"] == [] and body["cash"] == 900
+    refused = app.client.put("/api/paper/levels/AAA", json={"stop": 5}, headers=HEADERS)
+    assert refused.status_code == 409

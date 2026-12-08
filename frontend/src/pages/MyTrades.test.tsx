@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '../test/server'
 import App from '../App'
 import { taxByYear } from '../tax'
+import { levelPrice } from './MyTrades'
 
 const sale = (gain: number, long_term: boolean) => ({
   symbol: 'AAA', quantity: 1, bought: '2025-01-01', sold: '2026-06-01', proceeds: 0, cost: 0, gain, long_term, wash: false,
@@ -19,6 +20,14 @@ describe('my trades', () => {
     expect(tax(-100, 300)).toBeCloseTo(20)
     expect(tax(300, -100)).toBeCloseTo(60)
     expect(tax(-300, 100)).toBe(0)
+  })
+
+  it('reads a level as a price or a percentage from the average cost', () => {
+    expect(levelPrice('-10%', 200)).toBe(180)
+    expect(levelPrice('+20%', 200)).toBe(240)
+    expect(levelPrice('$95.5', 200)).toBe(95.5)
+    expect(levelPrice('', 200)).toBeNull()
+    expect(levelPrice('soon', 200)).toBeNaN()
   })
 
   it('sends a deposit and shows why a buy is refused', async () => {

@@ -44,7 +44,7 @@ describe('my trades', () => {
       }),
     )
     render(
-      <MemoryRouter initialEntries={['/portfolio/mine']}>
+      <MemoryRouter initialEntries={['/portfolio']}>
         <App />
       </MemoryRouter>,
     )
@@ -70,7 +70,7 @@ describe('my trades', () => {
       }),
     )
     render(
-      <MemoryRouter initialEntries={['/portfolio/mine']}>
+      <MemoryRouter initialEntries={['/portfolio']}>
         <App />
       </MemoryRouter>,
     )

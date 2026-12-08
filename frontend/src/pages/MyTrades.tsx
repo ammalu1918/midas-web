@@ -6,7 +6,28 @@ import type { PaperAccount, PaperEntry } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { usePreference } from '../preferences'
 import { taxByYear } from '../tax'
-import { PortfolioTabs, Table } from './Portfolio'
+
+function Table({ label, head, rows }: { label: string; head: string[]; rows: React.ReactNode }) {
+  return (
+    <section className="card">
+      <h2>{label}</h2>
+      <div className="table-scroll" role="group" aria-label={`${label} table`} tabIndex={0}>
+        <table className="ranked" aria-label={label}>
+          <thead>
+            <tr>
+              {head.map((h) => (
+                <th scope="col" key={h}>
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>{rows}</tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
 
 const money = (v: number | null) => (v === null ? '–' : v.toLocaleString('en-US', { style: 'currency', currency: 'USD' }))
 const tone = (v: number | null) => (v === null || v === 0 ? undefined : v > 0 ? 'up' : 'down')
@@ -171,7 +192,6 @@ export default function MyTrades() {
   return (
     <div className="page">
       <h1>Paper portfolio</h1>
-      <PortfolioTabs />
       <p className="muted">Your own pretend money and trades. Nothing is bought or sold, and only you see this.</p>
       {error && <p role="alert">{error}</p>}
       <form className="card trade-form" onSubmit={(e) => void submit(e)} aria-label={editing === null ? 'New entry' : 'Edit entry'}>

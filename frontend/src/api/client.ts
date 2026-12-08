@@ -267,6 +267,8 @@ export interface StockPrices {
   configured: boolean
   symbol: string
   closes: { date: string; close: number }[]
+  /** The latest session's delayed price, when it is newer than the closes. */
+  latest?: { date: string; price: number } | null
   stale: boolean
   problem: 'rate_limited' | 'unavailable' | null
 }

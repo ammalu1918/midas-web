@@ -1,5 +1,6 @@
 """Index proxies and daily movers. No network."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -7,6 +8,7 @@ from typing import Any
 import httpx
 from fastapi.testclient import TestClient
 from midas_web.config import Settings
+from midas_web.decisions import _follows
 from midas_web.main import create_app
 from midas_web.market import MarketService
 from test_auth import ENV, FakeVerifier
@@ -136,3 +138,13 @@ def test_nothing_to_show() -> None:
     assert App(configured=False).get()["configured"] is False
     app.client.cookies.clear()
     assert app.client.get("/api/market").status_code == 401
+
+
+def test_a_charts_latest_price_must_follow_its_closes() -> None:
+    http = httpx.AsyncClient(transport=httpx.MockTransport(Polygon()))
+    service = MarketService(KEY, http=http, clock=lambda: datetime(2026, 12, 7, 15, tzinfo=UTC))
+    quote = asyncio.run(service.latest("SPY"))
+    assert quote == {"date": "2026-12-07", "price": 505, "previous_close": 500}
+    assert _follows(quote, {"date": "2026-12-04", "close": 500.0})
+    assert not _follows(quote, {"date": "2026-12-07", "close": 500.0})  # already has that day
+    assert not _follows(quote, {"date": "2026-12-04", "close": 250.0})  # a gap or a split

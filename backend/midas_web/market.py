@@ -55,6 +55,7 @@ class MarketService:
         self._fetched: datetime | None = None
         self._failed: datetime | None = None
         self._stocks: tuple[datetime, frozenset[str]] | None = None
+        self._quotes: dict[str, tuple[datetime, dict[str, Any] | None]] = {}
 
     async def aclose(self) -> None:
         if self._owns_http:
@@ -73,6 +74,32 @@ class MarketService:
                     self._fetched, self._failed = self._clock(), None
             body = self._last or {"as_of": None, "indices": [], "gainers": [], "losers": []}
             return {"configured": True, **body, "stale": self._failed is not None}
+
+    async def latest(self, symbol: str) -> dict[str, Any] | None:
+        """The latest session's price (delayed as the plan is) and the close before it."""
+        now = self._clock()
+        kept = self._quotes.get(symbol)
+        if kept and now - kept[0] < MAX_AGE:
+            return kept[1]
+        try:
+            rows = _rows(await self._get(_SNAPSHOT, {"tickers": symbol}))
+        except _Failed:
+            return None
+        quote = next(
+            (
+                {
+                    "date": r["updated"].astimezone(_MARKET).date().isoformat(),
+                    "price": r["price"],
+                    "previous_close": r["previous"],
+                }
+                for r in rows
+                if r["symbol"] == symbol
+            ),
+            None,
+        )
+        self._quotes = {s: q for s, q in self._quotes.items() if now - q[0] < MAX_AGE}
+        self._quotes[symbol] = (now, quote)
+        return quote
 
     async def _build(self) -> dict[str, Any]:
         wanted = ",".join(symbol for _, symbol in INDICES)
@@ -173,6 +200,7 @@ def _rows(payload: dict[str, Any]) -> list[dict[str, Any]]:
             {
                 "symbol": symbol,
                 "price": round(price, 4),
+                "previous": previous,
                 "change_pct": percent,
                 "dollar_volume": volume,
                 "updated": updated,

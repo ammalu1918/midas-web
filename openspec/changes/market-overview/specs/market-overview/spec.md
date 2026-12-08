@@ -1,8 +1,8 @@
 ## ADDED Requirements
 
 ### Requirement: Index bar
-The app SHALL show, on every signed-in page, the day's percentage change and price of SPY, DIA and
-ONEQ labelled S&P 500, Dow and Nasdaq Composite, SHALL say that these are ETFs, and SHALL show the
+The app SHALL show, on every signed-in page, the day's change (in dollars and percent, green for a rise and red
+for a fall) and price of SPY, DIA and ONEQ labelled S&P 500, Dow and Nasdaq Composite, SHALL say that these are ETFs, and SHALL show the
 time of the data.
 
 #### Scenario: Bar shown

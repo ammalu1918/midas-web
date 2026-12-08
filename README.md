@@ -157,19 +157,17 @@ uv run --project backend uvicorn --factory midas_web.main:create_app_from_env --
 
 uvicorn serves the API and `frontend/dist`.
 
-## Paper portfolio and weekly job
+## Weekly job
 
-The Paper portfolio page follows the saved momentum top 10 with $10,000 of pretend money, from the
-report dated 2026-12-04, under the rules in `openspec/changes/paper-portfolio/design.md`. It places
-no orders. The exit rules repeat `midas/momentum.py`.
-
-So that no week is missed, run this on Saturdays, with the database and the agent server up:
+So that no week is missed on the Weekly page's momentum results, run this on Saturdays, with the database and the agent server up:
 
     uv run --project backend --env-file backend/.env python -m midas_web.weekly_job --midas ../midas
 
 It refreshes the agent's data and saves the momentum top 10, and exits with 1 if either fails.
 
-The My trades tab is each person's own pretend portfolio: cash, buys and sells they enter, holdings,
+## Paper portfolio
+
+The Paper portfolio page is each person's own pretend portfolio: cash, buys and sells they enter, holdings,
 the same deposits in SPY, and an estimated tax on realized gains (US rules, oldest shares first, at
 rates the person enters; wash sales are flagged, not adjusted). Splits are applied; mergers and
 spin-offs are not. It is not tax advice.

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, DEFAULT_WEEKLY, getModels, MAX_SHORTLIST, startWeeklyReport } from '../api/client'
 import type { Mode, ModelChoices, WeeklySettings } from '../api/client'
 import Decisions from '../components/Decisions'
+import MomentumWeek from '../components/MomentumWeek'
 import Progress from '../components/Progress'
 import Report from '../components/Report'
 import { rules } from '../components/results'
@@ -14,19 +15,20 @@ const isSettings = (v: unknown): v is WeeklySettings => {
   return (
     typeof s?.shortlist === 'number' &&
     typeof s.team === 'boolean' &&
-    [undefined, 'balanced', 'momentum', 'long_term_value'].includes(s.mode) &&
+    [undefined, 'balanced', 'momentum'].includes(s.mode) &&
     text(s.model) &&
     text(s.analyst_model)
   )
 }
 
-const ABOUT: Record<Mode, string> = {
+// The earnings-yield screen is no longer offered; its saved reports can still be read.
+const ABOUT: Record<Exclude<Mode, 'long_term_value'>, string> = {
   balanced: "Value, quality, momentum and low volatility pick the names; the agent's research decides each call.",
   momentum:
     'Only stocks that pass every Buy test, strongest recent performers first. Fixed rules from prices, no model. Its backtest passed, but the evidence is modest.',
-  long_term_value:
-    'Earnings yield and return on assets, each the median of up to five years, with at least three years and at most one loss year. Fixed rules, no model, REITs left out. Its backtest failed, so do not rely on it.',
 }
+
+type Offered = Exclude<Mode, 'long_term_value'>
 
 // Balanced is sent without a mode, as before there were any.
 // A model is sent only when one was chosen, and the analyst's only for a team.
@@ -46,7 +48,7 @@ export default function Weekly({ pollMs }: { pollMs?: number }) {
   })
   const [shortlist, setShortlist] = useState(initial.shortlist)
   const [team, setTeam] = useState(initial.team)
-  const [mode, setMode] = useState<Mode>(initial.mode ?? 'balanced')
+  const [mode, setMode] = useState<Offered>((initial.mode as Offered | undefined) ?? 'balanced')
   const [model, setModel] = useState(initial.model ?? '')
   const [analyst, setAnalyst] = useState(initial.analyst_model ?? '')
   const [choices, setChoices] = useState<ModelChoices | null>(null)
@@ -92,16 +94,16 @@ export default function Weekly({ pollMs }: { pollMs?: number }) {
             <legend>Settings</legend>
             <label>
               Strategy
-              <select value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
+              <select value={mode} onChange={(e) => setMode(e.target.value as Offered)}>
                 <option value="balanced">Balanced</option>
                 <option value="momentum">Momentum</option>
-                <option value="long_term_value">Earnings-yield screen</option>
                 <option value="short_term_value" disabled>
                   Short-term value (not available yet)
                 </option>
               </select>
             </label>
             <p className="muted">{ABOUT[mode]}</p>
+            {mode === 'momentum' && <MomentumWeek />}
             <label>
               Shortlist size
               <select value={shortlist} onChange={(e) => setShortlist(Number(e.target.value))}>

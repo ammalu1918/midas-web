@@ -5,7 +5,7 @@ and cash earns nothing.
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any
 
@@ -156,6 +156,56 @@ def _gain(prices: Prices, start: date, end: date) -> float | None:
     return last / first - 1
 
 
+# The momentum backtest's top 10, held for one week.
+SESSIONS_IN_A_WEEK = 5
+
+
+def momentum_reports(reports: Sequence[SavedReport]) -> list[SavedReport]:
+    """Each week's earliest saved momentum top 10, newest week first."""
+    weeks: dict[date, SavedReport] = {}
+    for report in sorted(reports, key=lambda r: (r.completed_at, r.id)):
+        wanted = report.mode == "momentum" and report.shortlist == DEFAULT_SHORTLIST
+        if report.kind == "weekly" and wanted and report.as_of is not None:
+            weeks.setdefault(report.as_of, report)
+    return [weeks[week] for week in sorted(weeks, reverse=True)]
+
+
+def record_picks(report: SavedReport) -> list[Pick] | None:
+    """The Buys in the report's record, in equal parts; None without a usable record."""
+    if report.record is None:
+        return None
+    buys = [n for n in report.record["names"] if n.get("action") == "Buy"]
+    if any(not n.get("price_date") for n in buys):
+        return None
+    return [
+        Pick(str(n["ticker"]).upper(), 1 / len(buys), date.fromisoformat(n["price_date"]))
+        for n in buys
+    ]
+
+
+def one_week_result(
+    report: SavedReport, picks: list[Pick] | None, prices: dict[str, Prices], last_day: date
+) -> dict[str, Any]:
+    """The picks five trading days on; pending until those days have closed."""
+    if picks and BENCHMARK in prices:
+        entry = max(p.entry for p in picks)
+        later = sorted(d for d in prices[BENCHMARK].series.closes if d > entry)
+        if len(later) < SESSIONS_IN_A_WEEK:
+            return {**week_result(report, picks, {}, last_day), "status": "pending"}
+        end = later[SESSIONS_IN_A_WEEK - 1]
+        prices = {
+            symbol: replace(
+                found,
+                series=replace(
+                    found.series,
+                    closes={d: c for d, c in found.series.closes.items() if d <= end},
+                ),
+            )
+            for symbol, found in prices.items()
+        }
+    return week_result(report, picks, prices, last_day)
+
+
 def build_router() -> APIRouter:
     router = APIRouter(prefix="/api")
 
@@ -170,6 +220,21 @@ def build_router() -> APIRouter:
         prices, problem = await service.load(wanted_series(picks), BENCHMARK)
         last_day = service.last_session_day()
         weeks = [week_result(r, p, prices, last_day) for r, p in zip(reports, picks, strict=True)]
+        return {"configured": True, "weeks": weeks, "problem": problem}
+
+    @router.get("/momentum-week")
+    async def momentum_week(request: Request, user: str = Depends(require_user)) -> dict[str, Any]:
+        service: PriceService | None = request.app.state.prices
+        if service is None:
+            return {"configured": False, "weeks": [], "problem": None}
+        saved = await run_in_threadpool(report_store(request).list_visible, user)
+        reports = momentum_reports(saved)
+        picks = [record_picks(r) for r in reports]
+        prices, problem = await service.load(wanted_series(picks), BENCHMARK)
+        last_day = service.last_session_day()
+        weeks = [
+            one_week_result(r, p, prices, last_day) for r, p in zip(reports, picks, strict=True)
+        ]
         return {"configured": True, "weeks": weeks, "problem": problem}
 
     return router

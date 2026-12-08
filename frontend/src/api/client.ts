@@ -283,6 +283,8 @@ export const removeFromWatchlist = (symbol: string) =>
   request<void>(`/api/watchlist/${encodeURIComponent(symbol)}`, 'DELETE')
 
 export const getTrackRecord = () => apiGet<TrackRecord>('/api/track-record')
+/** Saved momentum top 10s, each measured five trading days on. */
+export const getMomentumWeek = () => apiGet<TrackRecord>('/api/momentum-week')
 
 export interface TokenUsage {
   model: string

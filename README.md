@@ -193,6 +193,9 @@ The end-to-end smoke test alone: `uv run --project backend pytest backend/tests/
   stocks that split that day. Data may be delayed by your Polygon plan, and updates every 15
   minutes. After 4 PM Eastern the figures are the official closes; after-hours trades are ignored.
   None of it feeds reports or picks.
+- The momentum strategy shows how it did over one week: fixed backtest figures from midas, and each
+  saved momentum top 10 measured five trading days on (Buys in equal parts, before costs). It is not
+  a forecast. The earnings-yield screen is no longer offered; its saved reports can still be read.
 - Completed reports are saved to PostgreSQL. Jobs still running live in memory and are lost when the
   backend restarts.
 - TLS is not handled here; terminate it in a reverse proxy in front (and use an `https` base URL).

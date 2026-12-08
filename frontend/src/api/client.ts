@@ -282,6 +282,26 @@ export const addToWatchlist = (symbol: string) => apiPost<Watchlist>('/api/watch
 export const removeFromWatchlist = (symbol: string) =>
   request<void>(`/api/watchlist/${encodeURIComponent(symbol)}`, 'DELETE')
 
+export interface Portfolio {
+  configured: boolean
+  status: 'ok' | 'waiting' | 'incomplete'
+  problem: 'rate_limited' | 'unavailable' | null
+  start_value: number
+  trial_weeks: number
+  next_buy?: { date: string; symbols: string[] } | null
+  start?: string
+  end?: string
+  weeks?: number
+  value?: number
+  spy_value?: number
+  worst_fall?: number
+  spy_worst_fall?: number
+  cash?: number
+  holdings?: { symbol: string; bought: string; value: number; return: number; price: number; stop: number; selling: string | null }[]
+  trades?: { symbol: string; bought: string; sold: string; return: number; reason: string }[]
+}
+
+export const getPortfolio = () => apiGet<Portfolio>('/api/portfolio')
 export const getTrackRecord = () => apiGet<TrackRecord>('/api/track-record')
 /** Saved momentum top 10s, each measured five trading days on. */
 export const getMomentumWeek = () => apiGet<TrackRecord>('/api/momentum-week')

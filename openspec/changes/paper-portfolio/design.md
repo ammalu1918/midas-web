@@ -3,7 +3,8 @@
 - **Start:** $10,000 on the buy date of the momentum top 10 dated 2026-12-04.
 - **Buying:** ten equal slots. Each week's Buys not already held fill free slots, best rank first,
   each with a tenth of the portfolio's value or the cash left, whichever is less.
-- **Prices:** daily closes. A buy happens at the close of the report's buy date. A sell happens at
+- **Prices:** daily closes. A buy happens at the close of the report's buy date, or
+  the first close after the report was saved if that is later. A sell happens at
   the close of the day after its rule is met.
 - **Selling**, as the report's plan says:
   - a close at or below the trailing stop (the higher of the first stop and the same distance below

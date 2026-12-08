@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from midas_web.jobs import JobService
 from midas_web.portfolio import COST, START_VALUE, _Missing, followed, simulate
+from midas_web.prices import _closes
 from midas_web.store import SavedReport
 from midas_web.weekly_job import save_momentum
 from test_jobs import FakeClient
@@ -97,3 +98,8 @@ def test_the_weekly_job_says_when_the_agent_cannot_do_it() -> None:
     client.down = True
     problem = asyncio.run(save_momentum(JobService(client), pause=0))
     assert problem is not None and "did not complete" in problem
+
+
+def test_a_bar_stamped_the_evening_before_belongs_to_the_next_day() -> None:
+    bars = [{"t": 1796360400000, "c": 728.08}, {"t": 1796608800000, "c": 721.14}]
+    assert _closes({"results": bars}) == {FRIDAY: 728.08, MONDAY: 721.14}

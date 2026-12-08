@@ -173,5 +173,7 @@ def _closes(payload: Any) -> dict[date, float]:
     for bar in payload.get("results") or []:
         close = float(bar["c"])
         if close > 0:
-            closes[datetime.fromtimestamp(bar["t"] / 1000, _MARKET).date()] = close
+            # A day's bar is stamped at its midnight, or at 9 PM the evening before when it
+            # includes overnight trading: three hours on is the trading day either way.
+            closes[datetime.fromtimestamp(bar["t"] / 1000 + 3 * 3600, _MARKET).date()] = close
     return closes

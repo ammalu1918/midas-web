@@ -1,7 +1,7 @@
 """Endpoints for a person's own pretend portfolio. No orders, and only its owner sees it."""
 
-from collections.abc import Sequence
-from datetime import UTC, date, datetime, timedelta
+from collections.abc import Callable, Sequence
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
@@ -11,7 +11,7 @@ from starlette.concurrency import run_in_threadpool
 
 from midas_web.api import api_error, require_user, require_user_csrf
 from midas_web.decisions import TICKER
-from midas_web.ledger import CASH_KINDS, Entry, Refused, replay
+from midas_web.ledger import CASH_KINDS, Entry, Level, Refused, reached, replay
 from midas_web.market import MarketService
 from midas_web.performance import BENCHMARK
 from midas_web.prices import PriceService
@@ -32,6 +32,17 @@ class EntryRequest(BaseModel):
     symbol: str | None = None
     quantity: float = Field(gt=0, le=1e9, allow_inf_nan=False)
     price: float = Field(default=1.0, gt=0, le=1e7, allow_inf_nan=False)
+
+
+class LevelRequest(BaseModel):
+    stop: float | None = Field(default=None, gt=0, le=1e7, allow_inf_nan=False)
+    target: float | None = Field(default=None, gt=0, le=1e7, allow_inf_nan=False)
+
+
+def first_close() -> date:
+    """The first day whose close is not yet known: levels never act on an earlier one."""
+    now = datetime.now(UTC).astimezone(_MARKET)
+    return now.date() + timedelta(days=1 if now.time() >= time(16) else 0)
 
 
 def _entry(body: EntryRequest, entry_id: int) -> Entry:
@@ -56,8 +67,45 @@ async def _splits(request: Request, symbols: set[str]) -> dict[str, list[tuple[d
     return found
 
 
+def _holds(
+    splits: dict[str, list[tuple[date, float]]],
+) -> Callable[[Sequence[Entry]], None]:
+    def check(entries: Sequence[Entry]) -> None:
+        replay(entries, splits, today())
+
+    return check
+
+
+async def _sell_reached(request: Request, user: str) -> None:
+    """Record the sales that final closes have triggered since the levels were set. A level whose
+    prices cannot be had stays and is looked at again next time."""
+    store = report_store(request)
+    levels = await run_in_threadpool(store.paper_levels, user)
+    for symbol, level in sorted(levels.items()):
+        closes = await _closes(request, symbol, level.since - timedelta(days=14))
+        if not any(day >= level.since for day in closes):
+            continue
+        splits = await _splits(request, {symbol})
+        found = reached(level, closes, splits[symbol])
+        if found is None:
+            continue
+        day, price, why = found
+        entries = await run_in_threadpool(store.paper_entries, user)
+        account = replay([e for e in entries if e.day <= day], splits, day)
+        quantity = sum(lot.quantity for lot in account.lots.get(symbol, []))
+        if quantity <= 0:
+            continue
+        sale = Entry(2**62, "sell", day, symbol, quantity, price, why)
+
+        try:
+            await run_in_threadpool(store.sell_at_level, user, level, sale, _holds(splits))
+        except Refused:  # later entries already dispose of these shares
+            await run_in_threadpool(store.set_paper_level, user, symbol, None)
+
+
 async def _change(request: Request, user: str, entry_id: int | None, new: Entry | None) -> None:
     """Add (no id), replace or delete (no new entry), only if the whole history still holds."""
+    await _sell_reached(request, user)  # what had already happened comes first
     store = report_store(request)
     held = await run_in_threadpool(store.paper_entries, user)
     symbols = {e.symbol for e in (*held, new) if e is not None and e.symbol}
@@ -116,9 +164,14 @@ def build_router() -> APIRouter:
 
     @router.get("")
     async def read(request: Request, user: str = Depends(require_user)) -> dict[str, Any]:
+        await _sell_reached(request, user)
         entries = await run_in_threadpool(report_store(request).paper_entries, user)
+        levels = await run_in_threadpool(report_store(request).paper_levels, user)
         splits = await _splits(request, {e.symbol for e in entries if e.symbol})
         account = replay(entries, splits, today())
+        for symbol in levels:
+            if not account.lots.get(symbol):
+                await run_in_threadpool(report_store(request).set_paper_level, user, symbol, None)
         holdings = []
         total: float | None = account.cash
         for symbol, lots in sorted(account.lots.items()):
@@ -133,6 +186,8 @@ def build_router() -> APIRouter:
             holdings.append({
                 "symbol": symbol, "quantity": quantity, "cost": cost, "price": price,
                 "value": value, "gain": None if value is None else value - cost,
+                "stop": levels[symbol].stop if symbol in levels else None,
+                "target": levels[symbol].target if symbol in levels else None,
             })
         return {
             "cash": account.cash,
@@ -145,10 +200,39 @@ def build_router() -> APIRouter:
                       for s in account.sales[::-1]],
             "entries": [
                 {"id": e.id, "kind": e.kind, "day": e.day.isoformat(), "symbol": e.symbol,
-                 "quantity": e.quantity, "price": e.price}
+                 "quantity": e.quantity, "price": e.price, "note": e.note}
                 for e in sorted(entries, key=lambda e: (e.day, e.id), reverse=True)
             ],
         }
+
+    @router.put("/levels/{symbol}", status_code=204)
+    async def set_level(
+        symbol: str, body: LevelRequest, request: Request,
+        user: str = Depends(require_user_csrf),
+    ) -> None:
+        """Set, change or (with neither price) remove a holding's stop loss and target."""
+        if not TICKER.fullmatch(symbol):
+            raise api_error(422, "VALIDATION_ERROR", "Invalid ticker symbol.")
+        symbol = symbol.upper()
+        await _sell_reached(request, user)
+        store = report_store(request)
+        if body.stop is None and body.target is None:
+            await run_in_threadpool(store.set_paper_level, user, symbol, None)
+            return
+        entries = await run_in_threadpool(store.paper_entries, user)
+        account = replay(entries, await _splits(request, {e.symbol for e in entries if e.symbol}),
+                         today())
+        if not account.lots.get(symbol):
+            raise api_error(409, "REFUSED", f"You hold no {symbol}.")
+        price = await _price(request, symbol)
+        if price is None:
+            raise api_error(503, "UNAVAILABLE", "The latest price could not be had. Try again.")
+        if body.stop is not None and body.stop >= price:
+            raise api_error(409, "REFUSED", f"A stop loss must be below the price, ${price:,.2f}.")
+        if body.target is not None and body.target <= price:
+            raise api_error(409, "REFUSED", f"A target must be above the price, ${price:,.2f}.")
+        level = Level(body.stop, body.target, first_close())
+        await run_in_threadpool(store.set_paper_level, user, symbol, level)
 
     @router.get("/quote/{symbol}")
     async def quote(

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { addPaperEntry, deletePaperEntry, editPaperEntry, getPaper, getPaperQuote } from '../api/client'
+import { addPaperEntry, deletePaperEntry, editPaperEntry, getPaper, getPaperQuote, setPaperLevel } from '../api/client'
 import type { PaperAccount, PaperEntry } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { usePreference } from '../preferences'
@@ -15,6 +15,37 @@ const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/
 const isRate = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 100
 const KINDS = { deposit: 'Add money', withdraw: 'Withdraw money', buy: 'Buy', sell: 'Sell' }
 const blank = () => ({ kind: 'deposit' as PaperEntry['kind'], day: today(), symbol: '', quantity: '', price: '' })
+
+type Holding = PaperAccount['holdings'][number]
+
+/** A level typed as a price, or as a percentage ("-10%") from the average cost. */
+export function levelPrice(text: string, averageCost: number): number | null {
+  const typed = text.trim()
+  if (!typed) return null
+  const value = typed.endsWith('%') ? averageCost * (1 + Number(typed.slice(0, -1)) / 100) : Number(typed.replace('$', ''))
+  return Number.isFinite(value) && value > 0 ? Math.round(value * 100) / 100 : NaN
+}
+
+function Levels({ holding, busy, save }: { holding: Holding; busy: boolean; save: (stop: string, target: string) => void }) {
+  const [stop, setStop] = useState(holding.stop?.toString() ?? '')
+  const [target, setTarget] = useState(holding.target?.toString() ?? '')
+  return (
+    <form
+      className="levels"
+      aria-label={`${holding.symbol} stop loss and target`}
+      onSubmit={(e) => {
+        e.preventDefault()
+        save(stop, target)
+      }}
+    >
+      <input aria-label={`${holding.symbol} stop loss`} placeholder="Stop: 90 or -10%" value={stop} onChange={(e) => setStop(e.target.value)} />
+      <input aria-label={`${holding.symbol} target`} placeholder="Target: 120 or +20%" value={target} onChange={(e) => setTarget(e.target.value)} />
+      <button type="submit" className="secondary" disabled={busy}>
+        Set
+      </button>
+    </form>
+  )
+}
 
 export default function MyTrades() {
   const { state, handleApiError } = useAuth()
@@ -98,6 +129,13 @@ export default function MyTrades() {
   const remove = (entry: PaperEntry) => {
     if (window.confirm(`Delete this entry of ${entry.day}?`)) void change(() => deletePaperEntry(entry.id))
   }
+  const saveLevels = (holding: Holding, stopText: string, targetText: string) => {
+    const average = holding.cost / holding.quantity
+    const stop = levelPrice(stopText, average)
+    const target = levelPrice(targetText, average)
+    if (Number.isNaN(stop) || Number.isNaN(target)) setError('Enter a price, or a percentage such as -10%.')
+    else void change(() => setPaperLevel(holding.symbol, stop, target))
+  }
   const set = (field: keyof ReturnType<typeof blank>) => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, [field]: e.target.value }))
   const years = data ? taxByYear(data.sales, shortRate, longRate) : []
@@ -170,7 +208,7 @@ export default function MyTrades() {
           ) : (
             <Table
               label="My holdings"
-              head={['Ticker', 'Quantity', 'Cost', 'Price', 'Value', 'Gain or loss']}
+              head={['Ticker', 'Quantity', 'Cost', 'Price', 'Value', 'Gain or loss', 'Stop loss and target']}
               rows={data.holdings.map((h) => (
                 <tr key={h.symbol}>
                   <th scope="row">
@@ -181,9 +219,20 @@ export default function MyTrades() {
                   <td>{money(h.price)}</td>
                   <td>{money(h.value)}</td>
                   <td className={tone(h.gain)}>{money(h.gain)}</td>
+                  <td>
+                    {/* Remounted when the saved levels change, so the boxes show what is saved. */}
+                    <Levels key={`${h.stop}-${h.target}`} holding={h} busy={busy} save={(s, t) => saveLevels(h, s, t)} />
+                  </td>
                 </tr>
               ))}
             />
+          )}
+          {data.holdings.length > 0 && (
+            <p className="muted">
+              All your shares of a stock are sold when it closes at or below the stop, or at or above the target, at that
+              closing price. A fall during the day does not count, and an overnight drop can sell well below the stop.
+              Empty both boxes and press Set to remove them.
+            </p>
           )}
           <section className="card" aria-label="Estimated tax">
             <h2>Estimated tax</h2>
@@ -237,7 +286,10 @@ export default function MyTrades() {
               rows={data.entries.map((entry) => (
                 <tr key={entry.id}>
                   <th scope="row">{entry.day}</th>
-                  <td>{KINDS[entry.kind]}</td>
+                  <td>
+                    {KINDS[entry.kind]}
+                    {entry.note && <small> ({entry.note})</small>}
+                  </td>
                   <td>{entry.symbol ?? '–'}</td>
                   <td>{entry.symbol ? shares(entry.quantity) : money(entry.quantity)}</td>
                   <td>{entry.symbol ? money(entry.price) : '–'}</td>

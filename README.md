@@ -173,6 +173,9 @@ The My trades tab is each person's own pretend portfolio: cash, buys and sells t
 the same deposits in SPY, and an estimated tax on realized gains (US rules, oldest shares first, at
 rates the person enters; wash sales are flagged, not adjusted). Splits are applied; mergers and
 spin-offs are not. It is not tax advice.
+A holding may have a stop loss and a target: all its shares are sold at the first final close, after
+the level was set, that reaches one. The sale is recorded when the page is next opened. It adds
+database schema 7; to run older code, remove the `schema_version` rows above its version.
 It adds database schema 6 (`paper_entries`); older code refuses the newer schema until the
 `schema_version` row 6 is removed.
 

@@ -238,3 +238,4 @@ button.link { background: none; border: 0; color: var(--muted); padding: 0.25rem
 .trade-form label { display: grid; gap: 0.25rem; font-size: 0.85rem; }
 .levels { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .levels input { width: 9.5rem; }
+.levels small { flex-basis: 100%; }

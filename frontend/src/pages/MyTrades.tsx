@@ -18,15 +18,23 @@ const blank = () => ({ kind: 'deposit' as PaperEntry['kind'], day: today(), symb
 
 type Holding = PaperAccount['holdings'][number]
 
-/** A level typed as a price, or as a percentage ("-10%") from the average cost. */
-export function levelPrice(text: string, averageCost: number): number | null {
+/**
+ * A level typed as a price, or as a percentage from the average cost. A stop is always that far
+ * below and a target that far above, with or without a sign.
+ */
+export function levelPrice(text: string, averageCost: number, kind: 'stop' | 'target'): number | null {
   const typed = text.trim()
   if (!typed) return null
-  const value = typed.endsWith('%') ? averageCost * (1 + Number(typed.slice(0, -1)) / 100) : Number(typed.replace('$', ''))
+  const away = (Math.abs(Number(typed.slice(0, -1))) / 100) * (kind === 'stop' ? -1 : 1)
+  const value = typed.endsWith('%') ? averageCost * (1 + away) : Number(typed.replace('$', ''))
   return Number.isFinite(value) && value > 0 ? Math.round(value * 100) / 100 : NaN
 }
 
-function Levels({ holding, busy, save }: { holding: Holding; busy: boolean; save: (stop: string, target: string) => void }) {
+function Levels({ holding, busy, save }: { holding: Holding; busy: boolean; save: (stop: string, target: string) => Promise<string | null> }) {
+  const [problem, setProblem] = useState<string | null>(null)
+  const saved = [holding.stop && `stop ${money(holding.stop)}`, holding.target && `target ${money(holding.target)}`]
+    .filter(Boolean)
+    .join(', ')
   const [stop, setStop] = useState(holding.stop?.toString() ?? '')
   const [target, setTarget] = useState(holding.target?.toString() ?? '')
   return (
@@ -35,14 +43,23 @@ function Levels({ holding, busy, save }: { holding: Holding; busy: boolean; save
       aria-label={`${holding.symbol} stop loss and target`}
       onSubmit={(e) => {
         e.preventDefault()
-        save(stop, target)
+        setProblem(null)
+        void save(stop, target).then(setProblem)
       }}
     >
-      <input aria-label={`${holding.symbol} stop loss`} placeholder="Stop: 90 or -10%" value={stop} onChange={(e) => setStop(e.target.value)} />
-      <input aria-label={`${holding.symbol} target`} placeholder="Target: 120 or +20%" value={target} onChange={(e) => setTarget(e.target.value)} />
+      <input aria-label={`${holding.symbol} stop loss`} placeholder="Stop: $90 or 10%" value={stop} onChange={(e) => setStop(e.target.value)} />
+      <input aria-label={`${holding.symbol} target`} placeholder="Target: $120 or 20%" value={target} onChange={(e) => setTarget(e.target.value)} />
       <button type="submit" className="secondary" disabled={busy}>
         Set
       </button>
+      {/* The answer belongs beside the boxes, not at the top of the page. */}
+      {problem ? (
+        <small className="down" role="alert">
+          Not saved. {problem}
+        </small>
+      ) : (
+        <small className="muted">{saved ? `Saved: ${saved}` : 'None saved'}</small>
+      )}
     </form>
   )
 }
@@ -129,12 +146,23 @@ export default function MyTrades() {
   const remove = (entry: PaperEntry) => {
     if (window.confirm(`Delete this entry of ${entry.day}?`)) void change(() => deletePaperEntry(entry.id))
   }
-  const saveLevels = (holding: Holding, stopText: string, targetText: string) => {
+  // Resolves to why nothing was saved, or null.
+  const saveLevels = async (holding: Holding, stopText: string, targetText: string) => {
     const average = holding.cost / holding.quantity
-    const stop = levelPrice(stopText, average)
-    const target = levelPrice(targetText, average)
-    if (Number.isNaN(stop) || Number.isNaN(target)) setError('Enter a price, or a percentage such as -10%.')
-    else void change(() => setPaperLevel(holding.symbol, stop, target))
+    const stop = levelPrice(stopText, average, 'stop')
+    const target = levelPrice(targetText, average, 'target')
+    if (Number.isNaN(stop) || Number.isNaN(target)) return 'Enter a price, or a percentage such as 10%.'
+    setBusy(true)
+    try {
+      await setPaperLevel(holding.symbol, stop, target)
+      await load()
+      return null
+    } catch (err) {
+      handleApiError(err)
+      return err instanceof Error && err.message ? err.message : 'Something went wrong. Please try again.'
+    } finally {
+      setBusy(false)
+    }
   }
   const set = (field: keyof ReturnType<typeof blank>) => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, [field]: e.target.value }))
@@ -231,7 +259,8 @@ export default function MyTrades() {
             <p className="muted">
               All your shares of a stock are sold when it closes at or below the stop, or at or above the target, at that
               closing price. A fall during the day does not count, and an overnight drop can sell well below the stop.
-              Empty both boxes and press Set to remove them.
+              A percentage is measured from your average cost: the stop below it, the target above. Empty both boxes and press Set to
+              remove them.
             </p>
           )}
           <section className="card" aria-label="Estimated tax">

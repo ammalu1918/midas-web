@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { http, HttpResponse } from 'msw'
@@ -23,11 +23,12 @@ describe('my trades', () => {
   })
 
   it('reads a level as a price or a percentage from the average cost', () => {
-    expect(levelPrice('-10%', 200)).toBe(180)
-    expect(levelPrice('+20%', 200)).toBe(240)
-    expect(levelPrice('$95.5', 200)).toBe(95.5)
-    expect(levelPrice('', 200)).toBeNull()
-    expect(levelPrice('soon', 200)).toBeNaN()
+    expect(levelPrice('-10%', 200, 'stop')).toBe(180)
+    expect(levelPrice('10%', 200, 'stop')).toBe(180)
+    expect(levelPrice('20%', 200, 'target')).toBe(240)
+    expect(levelPrice('$95.5', 200, 'stop')).toBe(95.5)
+    expect(levelPrice('', 200, 'stop')).toBeNull()
+    expect(levelPrice('soon', 200, 'target')).toBeNaN()
   })
 
   it('sends a deposit and shows why a buy is refused', async () => {
@@ -54,5 +55,31 @@ describe('my trades', () => {
     await userEvent.type(screen.getByLabelText('Amount ($)'), '9')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Not enough cash.')
+  })
+
+  it('says beside the holding whether a level was saved', async () => {
+    const holding = { symbol: 'AAA', quantity: 5, cost: 500, price: 100, value: 500, gain: 0, stop: null as number | null, target: null }
+    let refuse = true
+    server.use(
+      http.get('/api/me', () => HttpResponse.json({ email: 'a@example.com' })),
+      http.get('/api/paper', () => HttpResponse.json({ ...account, holdings: [holding] })),
+      http.put('/api/paper/levels/AAA', () => {
+        if (refuse) return HttpResponse.json({ error: { code: 'REFUSED', message: 'A stop loss must be below the price.' } }, { status: 409 })
+        holding.stop = 90
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    render(
+      <MemoryRouter initialEntries={['/portfolio/mine']}>
+        <App />
+      </MemoryRouter>,
+    )
+    await userEvent.type(await screen.findByLabelText('AAA stop loss'), '150')
+    await userEvent.click(screen.getByRole('button', { name: 'Set' }))
+    const form = screen.getByRole('form', { name: 'AAA stop loss and target' })
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Not saved. A stop loss must be below the price.')
+    refuse = false
+    await userEvent.click(screen.getByRole('button', { name: 'Set' }))
+    expect(await screen.findByText('Saved: stop $90.00')).toBeInTheDocument()
   })
 })

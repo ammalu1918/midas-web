@@ -20,6 +20,7 @@ from midas_web.jobs import JobService
 from midas_web.market import MarketService
 from midas_web.market import build_router as build_market_router
 from midas_web.performance import build_router as build_performance_router
+from midas_web.portfolio import build_router as build_portfolio_router
 from midas_web.prices import PriceService
 from midas_web.reports import build_router as build_reports_router
 from midas_web.store import ReportStore
@@ -102,6 +103,7 @@ def create_app(
     app.include_router(build_decisions_router())
     app.include_router(build_admin_router())
     app.include_router(build_market_router())
+    app.include_router(build_portfolio_router())
 
     @app.get("/api/health")
     async def health() -> dict[str, str]:

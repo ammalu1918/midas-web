@@ -157,6 +157,18 @@ uv run --project backend uvicorn --factory midas_web.main:create_app_from_env --
 
 uvicorn serves the API and `frontend/dist`.
 
+## Paper portfolio and weekly job
+
+The Paper portfolio page follows the saved momentum top 10 with $10,000 of pretend money, from the
+report dated 2026-12-04, under the rules in `openspec/changes/paper-portfolio/design.md`. It places
+no orders. The exit rules repeat `midas/momentum.py`.
+
+So that no week is missed, run this on Saturdays, with the database and the agent server up:
+
+    uv run --project backend --env-file backend/.env python -m midas_web.weekly_job --midas ../midas
+
+It refreshes the agent's data and saves the momentum top 10, and exits with 1 if either fails.
+
 ## Checks
 
 `make build lint test` (backend: ruff, mypy, pytest; frontend: lint, vitest).

@@ -68,6 +68,10 @@ export default function Shell() {
             <span className="nav-icon" aria-hidden="true">↗</span>
             <span className="label">Track record</span>
           </NavLink>
+          <NavLink to="/portfolio" title="Paper portfolio">
+            <span className="nav-icon" aria-hidden="true">◫</span>
+            <span className="label">Paper portfolio</span>
+          </NavLink>
           <NavLink to="/costs" title="Token costs">
             <span className="nav-icon" aria-hidden="true">$</span>
             <span className="label">Token costs</span>

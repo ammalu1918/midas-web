@@ -307,6 +307,25 @@ export interface UsageReport {
   usage: TokenUsage | null
 }
 
+export interface Quote {
+  symbol: string
+  price: number
+  change_pct: number
+}
+
+export interface MarketOverview {
+  configured: boolean
+  /** When the data is from; null when there is none. */
+  as_of: string | null
+  indices: (Quote & { name: string })[]
+  gainers: Quote[]
+  losers: Quote[]
+  /** True when the last refresh failed. */
+  stale: boolean
+}
+
+export const getMarket = () => apiGet<MarketOverview>('/api/market')
+
 export const getTokenUsage = () => apiGet<{ reports: UsageReport[] }>('/api/token-usage')
 
 export interface AllowedUser {

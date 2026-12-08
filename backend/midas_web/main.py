@@ -17,6 +17,8 @@ from midas_web.auth import GoogleOidcVerifier, OidcVerifier, build_router
 from midas_web.config import Settings
 from midas_web.decisions import build_router as build_decisions_router
 from midas_web.jobs import JobService
+from midas_web.market import MarketService
+from midas_web.market import build_router as build_market_router
 from midas_web.performance import build_router as build_performance_router
 from midas_web.prices import PriceService
 from midas_web.reports import build_router as build_reports_router
@@ -36,6 +38,7 @@ def create_app(
     job_service: JobService | None = None,
     static_dir: Path | None = None,
     prices: PriceService | None = None,
+    market: MarketService | None = None,
 ) -> FastAPI:
     agent: A2AClient | None = None
     if job_service is None:
@@ -53,6 +56,10 @@ def create_app(
     if prices is None and settings.polygon_api_key and jobs.store is not None:
         prices = owned_prices = PriceService(settings.polygon_api_key, jobs.store)
 
+    owned_market: MarketService | None = None
+    if market is None and settings.polygon_api_key:
+        market = owned_market = MarketService(settings.polygon_api_key)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         poller = asyncio.create_task(jobs.run_poller())
@@ -68,6 +75,8 @@ def create_app(
                 await owned.aclose()
             if owned_prices is not None:
                 await owned_prices.aclose()
+            if owned_market is not None:
+                await owned_market.aclose()
             users.close()
 
     app = FastAPI(title="midas-web", lifespan=lifespan)
@@ -75,6 +84,7 @@ def create_app(
     app.state.users = users
     app.state.job_service = job_service
     app.state.prices = prices
+    app.state.market = market
     register_error_handlers(app)
     app.add_middleware(
         SessionMiddleware,
@@ -91,6 +101,7 @@ def create_app(
     app.include_router(build_usage_router())
     app.include_router(build_decisions_router())
     app.include_router(build_admin_router())
+    app.include_router(build_market_router())
 
     @app.get("/api/health")
     async def health() -> dict[str, str]:

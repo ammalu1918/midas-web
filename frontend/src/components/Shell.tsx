@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthContext'
 import { FinishedJobs } from '../hooks/useJob'
 import type { Pending } from '../hooks/useJob'
 import { usePreference } from '../preferences'
+import { IndexBar, MarketProvider } from './Market'
 
 type Theme = 'system' | 'light' | 'dark'
 const isTheme = (v: unknown): v is Theme => v === 'system' || v === 'light' || v === 'dark'
@@ -46,6 +47,10 @@ export default function Shell() {
           <NavLink to="/weekly" title="Weekly top 10">
             <span className="nav-icon" aria-hidden="true">★</span>
             <span className="label">Weekly top 10</span>
+          </NavLink>
+          <NavLink to="/market" title="Market">
+            <span className="nav-icon" aria-hidden="true">⇅</span>
+            <span className="label">Market</span>
           </NavLink>
           <NavLink to="/ticker" title="Ticker">
             <span className="nav-icon" aria-hidden="true">⌕</span>
@@ -97,36 +102,39 @@ export default function Shell() {
           {collapsed ? '›' : '‹'}
         </button>
       </aside>
-      <div className="content">
-        <header className="topbar">
-          <form role="search" onSubmit={search}>
-            <input
-              type="search"
-              aria-label="Search for a ticker"
-              placeholder="Search a ticker, e.g. AAPL"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              autoComplete="off"
-            />
-          </form>
-          <div className="account">
-            <select aria-label="Theme" value={theme} onChange={(e) => setTheme(e.target.value as Theme)}>
-              <option value="system">System theme</option>
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-            </select>
-            <span>{state.status === 'signedIn' ? state.email : ''}</span>
-            <button type="button" className="secondary" onClick={() => void signOut()}>
-              Sign out
-            </button>
-          </div>
-        </header>
-        <main>
-          <FinishedJobs.Provider value={finished}>
-            <Outlet />
-          </FinishedJobs.Provider>
-        </main>
-      </div>
+      <MarketProvider>
+        <div className="content">
+          <IndexBar />
+          <header className="topbar">
+            <form role="search" onSubmit={search}>
+              <input
+                type="search"
+                aria-label="Search for a ticker"
+                placeholder="Search a ticker, e.g. AAPL"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                autoComplete="off"
+              />
+            </form>
+            <div className="account">
+              <select aria-label="Theme" value={theme} onChange={(e) => setTheme(e.target.value as Theme)}>
+                <option value="system">System theme</option>
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+              </select>
+              <span>{state.status === 'signedIn' ? state.email : ''}</span>
+              <button type="button" className="secondary" onClick={() => void signOut()}>
+                Sign out
+              </button>
+            </div>
+          </header>
+          <main>
+            <FinishedJobs.Provider value={finished}>
+              <Outlet />
+            </FinishedJobs.Provider>
+          </main>
+        </div>
+      </MarketProvider>
     </div>
   )
 }

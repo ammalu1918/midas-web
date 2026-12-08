@@ -101,7 +101,7 @@ version.
 1. Take a backup first; the audit rows cannot be recovered otherwise.
 2. Revert the merge and redeploy the previous version.
 3. Reset the schema version, leaving `is_admin` and `access_audit` in place:
-   `DELETE FROM schema_version WHERE version = 5;`
+   `DELETE FROM schema_version WHERE version >= 5;`
    The next deploy re-applies migration 5 cleanly and keeps the roles and the audit.
 4. While the old version runs there is no Admin page, and changes made with its commands are not audited.
 
@@ -168,6 +168,13 @@ So that no week is missed, run this on Saturdays, with the database and the agen
     uv run --project backend --env-file backend/.env python -m midas_web.weekly_job --midas ../midas
 
 It refreshes the agent's data and saves the momentum top 10, and exits with 1 if either fails.
+
+The My trades tab is each person's own pretend portfolio: cash, buys and sells they enter, holdings,
+the same deposits in SPY, and an estimated tax on realized gains (US rules, oldest shares first, at
+rates the person enters; wash sales are flagged, not adjusted). Splits are applied; mergers and
+spin-offs are not. It is not tax advice.
+It adds database schema 6 (`paper_entries`); older code refuses the newer schema until the
+`schema_version` row 6 is removed.
 
 ## Checks
 

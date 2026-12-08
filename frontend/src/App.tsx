@@ -7,6 +7,7 @@ import Admin from './pages/Admin'
 import History from './pages/History'
 import Login from './pages/Login'
 import Market from './pages/Market'
+import MyTrades from './pages/MyTrades'
 import Portfolio from './pages/Portfolio'
 import Stock from './pages/Stock'
 import Ticker from './pages/Ticker'
@@ -42,6 +43,7 @@ export default function App() {
             <Route path="/history" element={<History />} />
             <Route path="/track-record" element={<TrackRecord />} />
             <Route path="/portfolio" element={<Portfolio />} />
+            <Route path="/portfolio/mine" element={<MyTrades />} />
             <Route path="/costs" element={<Costs />} />
             <Route element={<RequireAdmin />}>
               <Route path="/admin" element={<Navigate to="/admin/users" replace />} />

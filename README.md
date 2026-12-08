@@ -101,7 +101,7 @@ version.
 1. Take a backup first; the audit rows cannot be recovered otherwise.
 2. Revert the merge and redeploy the previous version.
 3. Reset the schema version, leaving `is_admin` and `access_audit` in place:
-   `DELETE FROM schema_version WHERE version = 5;`
+   `DELETE FROM schema_version WHERE version >= 5;`
    The next deploy re-applies migration 5 cleanly and keeps the roles and the audit.
 4. While the old version runs there is no Admin page, and changes made with its commands are not audited.
 

@@ -191,7 +191,8 @@ The end-to-end smoke test alone: `uv run --project backend pytest backend/tests/
   no index data: the percentage is close to the index's, the price is the ETF's. Daily gainers and
   losers are US common stocks priced at $5 or more with $20M or more traded that day, leaving out
   stocks that split that day. Data may be delayed by your Polygon plan, and updates every 15
-  minutes. None of it feeds reports or picks.
+  minutes. After 4 PM Eastern the figures are the official closes; after-hours trades are ignored.
+  None of it feeds reports or picks.
 - Completed reports are saved to PostgreSQL. Jobs still running live in memory and are lost when the
   backend restarts.
 - TLS is not handled here; terminate it in a reverse proxy in front (and use an `https` base URL).

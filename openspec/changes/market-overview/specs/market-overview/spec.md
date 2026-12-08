@@ -9,6 +9,14 @@ time of the data.
 - **WHEN** a signed-in person opens any page and market data is available
 - **THEN** the three entries are shown at the top
 
+### Requirement: Official close
+After 4 PM Eastern the prices and changes shown SHALL be the session's official closes, ignoring
+after-hours trades, and SHALL be labelled as closing prices.
+
+#### Scenario: Evening
+- **WHEN** a stock trades after hours at a different price from its close
+- **THEN** the close is shown
+
 ### Requirement: Daily movers
 The Market page SHALL list up to 10 gainers and 10 losers among US common stocks priced at $5 or
 more with $20M or more traded that day, leaving out stocks that split that day.

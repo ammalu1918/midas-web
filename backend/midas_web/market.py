@@ -8,7 +8,7 @@ import asyncio
 import logging
 import math
 from collections.abc import Callable
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
@@ -32,6 +32,7 @@ MIN_DOLLAR_VOLUME = 20_000_000.0
 MOVERS = 10
 MAX_PAGES = 20
 _MARKET = ZoneInfo("America/New_York")
+_CLOSE = time(16)
 _SNAPSHOT = "/v2/snapshot/locale/us/markets/stocks/tickers"
 
 
@@ -72,7 +73,7 @@ class MarketService:
                     self._failed = self._clock()
                 else:
                     self._fetched, self._failed = self._clock(), None
-            body = self._last or {"as_of": None, "indices": [], "gainers": [], "losers": []}
+            body = self._last or {"as_of": None, "closed": False, "indices": [], "gainers": [], "losers": []}
             return {"configured": True, **body, "stale": self._failed is not None}
 
     async def latest(self, symbol: str) -> dict[str, Any] | None:
@@ -91,6 +92,7 @@ class MarketService:
                     "date": r["updated"].astimezone(_MARKET).date().isoformat(),
                     "price": r["price"],
                     "previous_close": r["previous"],
+                    "closed": r["closed"],
                 }
                 for r in rows
                 if r["symbol"] == symbol
@@ -121,6 +123,7 @@ class MarketService:
         movers.sort(key=lambda r: (-r["change_pct"], r["symbol"]))
         return {
             "as_of": as_of.isoformat(),
+            "closed": all(r["closed"] for r in proxies.values()),
             "indices": [
                 {
                     "name": name,
@@ -190,15 +193,20 @@ def _rows(payload: dict[str, Any]) -> list[dict[str, Any]]:
         try:
             previous = float(item["prevDay"]["c"])
             change = float(item["todaysChange"])
-            percent = float(item["todaysChangePerc"])
+            # The regular session's price, which after 4 PM is the official close.
+            session = float(item["day"]["c"])
             volume = float(item["day"]["v"]) * float(item["day"]["vw"])
             updated = datetime.fromtimestamp(float(item["updated"]) / 1e9, UTC)
             symbol = str(item["ticker"])
         except (KeyError, TypeError, ValueError, OverflowError, OSError):
             continue
-        price = previous + change
+        # Before the open there is no session price yet, only the pre-market one.
+        price = session if session > 0 else previous + change
+        if previous <= 0:
+            continue
+        percent = (price / previous - 1) * 100
         numbers = (price, percent, volume)
-        if previous <= 0 or price <= 0 or updated.year < 2000 or not all(map(math.isfinite, numbers)):
+        if price <= 0 or updated.year < 2000 or not all(map(math.isfinite, numbers)):
             continue
         rows.append(
             {
@@ -208,9 +216,14 @@ def _rows(payload: dict[str, Any]) -> list[dict[str, Any]]:
                 "change_pct": percent,
                 "dollar_volume": volume,
                 "updated": updated,
+                "closed": session > 0 and _after_close(updated),
             }
         )
     return rows
+
+
+def _after_close(moment: datetime) -> bool:
+    return moment.astimezone(_MARKET).time() >= _CLOSE
 
 
 def _public(row: dict[str, Any]) -> dict[str, Any]:
@@ -227,6 +240,7 @@ def build_router() -> APIRouter:
             return {
                 "configured": False,
                 "as_of": None,
+                "closed": False,
                 "indices": [],
                 "gainers": [],
                 "losers": [],

@@ -52,6 +52,12 @@ export function Change({ value, amount }: { value: number; amount?: number }) {
 export const asOf = (iso: string) =>
   new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
+/** "at close Dec 7", or the time of the data while the session is running. */
+export const when = (data: { as_of: string; closed?: boolean }) =>
+  data.closed
+    ? `at close ${new Date(data.as_of).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' })}`
+    : `as of ${asOf(data.as_of)}`
+
 export function IndexBar() {
   const { data, failed } = useMarket()
   if (!data?.indices.length) return null
@@ -68,7 +74,7 @@ export function IndexBar() {
         ))}
       </ul>
       <small>
-        ETFs tracking each index{data.as_of && ` · as of ${asOf(data.as_of)}`}
+        ETFs tracking each index{data.as_of && ` · ${when({ ...data, as_of: data.as_of })}`}
         {(failed || data.stale) && ' · could not refresh'}
       </small>
     </section>

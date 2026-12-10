@@ -56,6 +56,10 @@ export default function Shell() {
             <span className="nav-icon" aria-hidden="true">▷</span>
             <span className="label">Next day</span>
           </NavLink>
+          <NavLink to="/day-plan" title="Day plan">
+            <span className="nav-icon" aria-hidden="true">◷</span>
+            <span className="label">Day plan</span>
+          </NavLink>
           <NavLink to="/ticker" title="Ticker">
             <span className="nav-icon" aria-hidden="true">⌕</span>
             <span className="label">Ticker</span>

@@ -5,6 +5,7 @@ Nothing is saved here: the agent works the list out from its own stored data eac
 
 import asyncio
 import time
+from collections.abc import Awaitable, Callable
 from datetime import date
 from typing import Any
 
@@ -67,18 +68,25 @@ def _parse(data: Any) -> dict[str, Any]:
     return body
 
 
-async def _ask(agent: A2AClient, update: bool) -> dict[str, Any]:
-    task_id = await agent.submit_next_day(update)
+async def answered(
+    get: Callable[[str], Awaitable[tuple[str, str | None, Any]]], task_id: str,
+) -> Any:
+    """The data of an agent task, once it has finished."""
     deadline = time.monotonic() + WAIT_SECONDS
     while True:
-        state, message, data = await agent.get_next_day(task_id)
+        state, message, data = await get(task_id)
         if state == "completed":
-            return _parse(data)
+            return data
         if state in ("rejected", "failed", "canceled"):
-            raise api_error(409, "REFUSED", message or "The agent could not make the list.")
+            raise api_error(409, "REFUSED", message or "The agent could not do it.")
         if time.monotonic() >= deadline:
             raise api_error(503, "BUSY", _BUSY)
         await asyncio.sleep(POLL_SECONDS)
+
+
+async def _ask(agent: A2AClient, update: bool) -> dict[str, Any]:
+    task_id = await agent.submit_next_day(update)
+    return _parse(await answered(agent.get_next_day, task_id))
 
 
 def build_router() -> APIRouter:

@@ -24,6 +24,7 @@ ARTIFACTS = frozenset({"weekly-report", "ticker-report"})
 ORDERS_ARTIFACT = "paper-orders"
 RECORD_ARTIFACT = "report-data"
 NEXT_DAY_ARTIFACT = "next-day"
+DAY_PLAN_ARTIFACT = "day-plan"
 _ORDER_TICKER = re.compile(r"[A-Za-z0-9.\-]{1,12}")
 TIMEOUT_SECONDS = 15.0
 _GENERIC = "The report agent is unavailable."
@@ -154,7 +155,16 @@ class A2AClient:
         return _task_id(await self._send({"next_day": "update" if update else "view"}))
 
     async def get_next_day(self, task_id: str) -> tuple[str, str | None, Any]:
-        """(state, the agent's note, the unchecked data) of a next-day task."""
+        return await self._data_task(task_id, NEXT_DAY_ARTIFACT)
+
+    async def submit_day_plan(self, day: str) -> str:
+        return _task_id(await self._send({"day_plan": day}))
+
+    async def get_day_plan(self, task_id: str) -> tuple[str, str | None, Any]:
+        return await self._data_task(task_id, DAY_PLAN_ARTIFACT)
+
+    async def _data_task(self, task_id: str, name: str) -> tuple[str, str | None, Any]:
+        """(state, the agent's note, the unchecked data) of a task that answers with data."""
         result = await self._call("tasks/get", {"id": task_id})
         _task_id(result)
         status = result.get("status")
@@ -165,7 +175,7 @@ class A2AClient:
         data = None
         artifacts = result.get("artifacts")
         for artifact in artifacts if isinstance(artifacts, list) else []:
-            if isinstance(artifact, dict) and artifact.get("name") == NEXT_DAY_ARTIFACT:
+            if isinstance(artifact, dict) and artifact.get("name") == name:
                 parts = artifact.get("parts")
                 for part in parts if isinstance(parts, list) else []:
                     if isinstance(part, dict) and "data" in part:

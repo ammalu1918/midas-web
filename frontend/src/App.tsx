@@ -9,7 +9,6 @@ import History from './pages/History'
 import Login from './pages/Login'
 import Market from './pages/Market'
 import MyTrades from './pages/MyTrades'
-import NextDay from './pages/NextDay'
 import Stock from './pages/Stock'
 import Ticker from './pages/Ticker'
 import Costs from './pages/Costs'
@@ -38,7 +37,6 @@ export default function App() {
             <Route path="/" element={<Navigate to="/weekly" replace />} />
             <Route path="/weekly" element={<Weekly />} />
             <Route path="/market" element={<Market />} />
-            <Route path="/next-day" element={<NextDay />} />
             <Route path="/day-plan" element={<DayPlan />} />
             <Route path="/ticker" element={<TickerRoute />} />
             <Route path="/stocks/:symbol" element={<StockRoute />} />

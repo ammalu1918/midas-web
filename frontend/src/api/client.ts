@@ -332,30 +332,13 @@ export const startAutoTrade = (
 ) => apiPost<void>('/api/paper/auto', plan)
 export const stopAutoTrade = (id: number) => apiDelete<void>(`/api/paper/auto/${id}`)
 
-export interface NextDay {
-  as_of: string | null
-  picks: { ticker: string; close: number; volume_multiple: number }[]
-  record: {
-    from: string
-    days: number
-    trades: number
-    mean: number
-    market: number
-    hit: number
-    rows: { day: string; tickers: string[]; return: number; market: number }[]
-  }
-  problems: string[]
-}
-
-export const getNextDay = () => apiGet<NextDay>('/api/next-day')
-export const updateNextDay = () => apiPost<NextDay>('/api/next-day/update', {})
 export interface DayPlan {
   day: string
   /** The end of the newest bar, Eastern time; null before the open. */
   as_of: string | null
   names: number
   missing: number
-  limits: { account: number; risk_per_trade: number; max_trades: number; daily_loss_limit: number }
+  limits: { account: number; risk_per_trade: number; daily_loss_limit: number }
   watchlist: { ticker: string; price: number; gap: number }[]
   plans: {
     rule: string

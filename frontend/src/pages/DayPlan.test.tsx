@@ -20,7 +20,7 @@ describe('day plan', () => {
       http.get('/api/day-plan', () =>
         HttpResponse.json({
           day: '2026-12-10', as_of: '2026-12-10T09:49:00', names: 100, missing: 0,
-          limits: { account: 10000, risk_per_trade: 50, max_trades: 5, daily_loss_limit: 200 },
+          limits: { account: 10000, risk_per_trade: 50, daily_loss_limit: 200 },
           watchlist: [], plans: [plan, { ...plan, ticker: 'BBB', blocked: 'daily loss limit' }],
         }),
       ),
@@ -50,7 +50,7 @@ describe('day plan', () => {
       http.get('/api/day-plan', () =>
         HttpResponse.json({
           day, as_of: `${day}T09:49:00`, names: 100, missing: 0,
-          limits: { account: 10000, risk_per_trade: 50, max_trades: 5, daily_loss_limit: 200 },
+          limits: { account: 10000, risk_per_trade: 50, daily_loss_limit: 200 },
           watchlist: [], plans: [plan],
         }),
       ),
@@ -88,7 +88,7 @@ describe('day plan', () => {
       http.get('/api/day-plan', () =>
         HttpResponse.json({
           day, as_of: null, names: 100, missing: 0,
-          limits: { account: 10000, risk_per_trade: 50, max_trades: 5, daily_loss_limit: 200 },
+          limits: { account: 10000, risk_per_trade: 50, daily_loss_limit: 200 },
           watchlist: [], plans: [open],
         }),
       ),

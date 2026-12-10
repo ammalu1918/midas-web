@@ -15,7 +15,7 @@ import psycopg
 from psycopg.rows import DictRow, dict_row
 from psycopg_pool import ConnectionPool, PoolTimeout
 
-from midas_web.ledger import Entry, Level
+from midas_web.ledger import AutoTrade, Entry, Level
 
 log = logging.getLogger(__name__)
 
@@ -104,6 +104,37 @@ CREATE TABLE IF NOT EXISTS paper_levels (
     since  date NOT NULL,
     PRIMARY KEY (owner, symbol)
 );
+""",
+    # Levels act on prices during the day, and day plans the app buys and sells by itself.
+    # A level already set keeps its old start: from the close of its first day.
+    """
+ALTER TABLE paper_levels ADD COLUMN IF NOT EXISTS seen timestamptz;
+UPDATE paper_levels SET seen = (since + time '15:59') AT TIME ZONE 'America/New_York'
+    WHERE seen IS NULL;
+ALTER TABLE paper_levels ALTER COLUMN seen SET NOT NULL;
+CREATE TABLE IF NOT EXISTS paper_auto (
+    id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    owner       text NOT NULL,
+    symbol      text NOT NULL,
+    day         date NOT NULL,
+    rule        text NOT NULL,
+    entry_low   double precision NOT NULL CHECK (entry_low > 0),
+    entry_high  double precision NOT NULL CHECK (entry_high > 0),
+    stop        double precision NOT NULL CHECK (stop > 0),
+    target      double precision NOT NULL CHECK (target > 0),
+    shares      integer NOT NULL CHECK (shares > 0),
+    valid_from  timestamptz NOT NULL,
+    valid_until timestamptz NOT NULL,
+    time_exit   timestamptz NOT NULL,
+    armed       timestamptz NOT NULL,
+    status      text NOT NULL DEFAULT 'waiting'
+                CHECK (status IN ('waiting', 'bought', 'closed', 'missed', 'refused', 'cancelled')),
+    note        text NOT NULL DEFAULT '',
+    buy_id      bigint,
+    bought_at   timestamptz
+);
+CREATE UNIQUE INDEX IF NOT EXISTS paper_auto_open ON paper_auto (owner, symbol)
+    WHERE status IN ('waiting', 'bought');
 """,
 )
 SCHEMA_VERSION = len(_MIGRATIONS)
@@ -251,6 +282,22 @@ def _paper(db: psycopg.Connection[DictRow], owner: str) -> list[Entry]:
         (owner,),
     ).fetchall()
     return [Entry(**row) for row in rows]
+
+
+_AUTO = (
+    "id, symbol, day, rule, entry_low, entry_high, stop, target, shares, valid_from,"
+    " valid_until, time_exit, armed, status, note, buy_id, bought_at"
+)
+
+
+def _insert_entry(db: psycopg.Connection[DictRow], owner: str, entry: Entry) -> int:
+    row = db.execute(
+        "INSERT INTO paper_entries (kind, day, symbol, quantity, price, note, owner)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id",
+        (entry.kind, entry.day, entry.symbol, entry.quantity, entry.price, entry.note, owner),
+    ).fetchone()
+    assert row is not None
+    return int(row["id"])
 
 
 def _drop_level(db: psycopg.Connection[DictRow], owner: str, symbol: str | None) -> None:
@@ -512,18 +559,21 @@ class ReportStore:
     def paper_levels(self, owner: str) -> dict[str, Level]:
         with self._db() as db:
             rows = db.execute(
-                "SELECT symbol, stop, target, since FROM paper_levels WHERE owner = %s", (owner,)
+                "SELECT symbol, stop, target, since, seen FROM paper_levels WHERE owner = %s",
+                (owner,),
             ).fetchall()
-        return {r["symbol"]: Level(r["stop"], r["target"], r["since"]) for r in rows}
+        return {
+            r["symbol"]: Level(r["stop"], r["target"], r["since"], r["seen"]) for r in rows
+        }
 
     def set_paper_level(self, owner: str, symbol: str, level: Level | None) -> None:
         with self._db() as db:
             _drop_level(db, owner, symbol)
             if level is not None:
                 db.execute(
-                    "INSERT INTO paper_levels (owner, symbol, stop, target, since)"
-                    " VALUES (%s, %s, %s, %s, %s)",
-                    (owner, symbol, level.stop, level.target, level.since),
+                    "INSERT INTO paper_levels (owner, symbol, stop, target, since, seen)"
+                    " VALUES (%s, %s, %s, %s, %s, %s)",
+                    (owner, symbol, level.stop, level.target, level.since, level.seen),
                 )
 
     def sell_at_level(
@@ -533,18 +583,106 @@ class ReportStore:
         with self._db() as db:
             db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 1))", (owner,))
             row = db.execute(
-                "SELECT stop, target, since FROM paper_levels WHERE owner = %s AND symbol = %s",
+                "SELECT stop, target, since, seen FROM paper_levels"
+                " WHERE owner = %s AND symbol = %s",
                 (owner, sale.symbol),
             ).fetchone()
             if row is None or Level(**row) != level:
                 return
             check([*_paper(db, owner), sale])
-            db.execute(
-                "INSERT INTO paper_entries (kind, day, symbol, quantity, price, note, owner)"
-                " VALUES (%s, %s, %s, %s, %s, %s, %s)",
-                (sale.kind, sale.day, sale.symbol, sale.quantity, sale.price, sale.note, owner),
-            )
+            _insert_entry(db, owner, sale)
             _drop_level(db, owner, sale.symbol)
+
+    def advance_level(self, owner: str, symbol: str, level: Level, seen: datetime) -> None:
+        """The level's prices have been looked at up to ``seen``: nothing if it has changed."""
+        with self._db() as db:
+            db.execute(
+                "UPDATE paper_levels SET seen = %s WHERE owner = %s AND symbol = %s"
+                " AND stop IS NOT DISTINCT FROM %s AND target IS NOT DISTINCT FROM %s"
+                " AND since = %s AND seen = %s",
+                (seen, owner, symbol, level.stop, level.target, level.since, level.seen),
+            )
+
+    def paper_owners(self) -> list[str]:
+        """Whose levels or auto trades are waiting on prices."""
+        with self._db() as db:
+            rows = db.execute(
+                "SELECT owner FROM paper_levels UNION"
+                " SELECT owner FROM paper_auto WHERE status IN ('waiting', 'bought')"
+            ).fetchall()
+        return sorted(r["owner"] for r in rows)
+
+    def auto_trades(self, owner: str) -> list[AutoTrade]:
+        """The open ones and the latest twenty, newest first."""
+        with self._db() as db:
+            rows = db.execute(
+                f"SELECT {_AUTO} FROM paper_auto WHERE owner = %s"
+                " AND (status IN ('waiting', 'bought') OR id IN ("
+                "SELECT id FROM paper_auto WHERE owner = %s ORDER BY id DESC LIMIT 20))"
+                " ORDER BY id DESC",
+                (owner, owner),
+            ).fetchall()
+        return [AutoTrade(**row) for row in rows]
+
+    def add_auto(self, owner: str, trade: AutoTrade) -> bool:
+        """False if the symbol already has an open one."""
+        with self._db() as db:
+            row = db.execute(
+                "INSERT INTO paper_auto (owner, symbol, day, rule, entry_low, entry_high, stop,"
+                " target, shares, valid_from, valid_until, time_exit, armed)"
+                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+                " ON CONFLICT DO NOTHING RETURNING id",
+                (owner, trade.symbol, trade.day, trade.rule, trade.entry_low, trade.entry_high,
+                 trade.stop, trade.target, trade.shares, trade.valid_from, trade.valid_until,
+                 trade.time_exit, trade.armed),
+            ).fetchone()
+        return row is not None
+
+    def end_auto(
+        self, owner: str, trade_id: int, was: tuple[str, ...], status: str, note: str
+    ) -> bool:
+        with self._db() as db:
+            row = db.execute(
+                "UPDATE paper_auto SET status = %s, note = %s"
+                " WHERE owner = %s AND id = %s AND status = ANY(%s) RETURNING id",
+                (status, note, owner, trade_id, list(was)),
+            ).fetchone()
+        return row is not None
+
+    def trade_auto(
+        self,
+        owner: str,
+        trade_id: int,
+        entry: Entry,
+        bought_at: datetime | None,
+        check: Callable[[list[Entry]], None],
+        note: str,
+    ) -> None:
+        """Record a waiting trade's buy (``bought_at`` given) or a bought one's sale, once."""
+        buying = bought_at is not None
+        was = "waiting" if buying else "bought"
+        with self._db() as db:
+            db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 1))", (owner,))
+            row = db.execute(
+                "SELECT status FROM paper_auto WHERE owner = %s AND id = %s FOR UPDATE",
+                (owner, trade_id),
+            ).fetchone()
+            if row is None or row["status"] != was:
+                return
+            check([*_paper(db, owner), entry])
+            entry_id = _insert_entry(db, owner, entry)
+            if buying:
+                _drop_level(db, owner, entry.symbol)  # one left from shares no longer held
+                db.execute(
+                    "UPDATE paper_auto SET status = 'bought', buy_id = %s, bought_at = %s,"
+                    " note = %s WHERE id = %s",
+                    (entry_id, bought_at, note, trade_id),
+                )
+            else:
+                db.execute(
+                    "UPDATE paper_auto SET status = 'closed', note = %s WHERE id = %s",
+                    (note, trade_id),
+                )
 
     def watchlist(self, owner: str) -> list[tuple[str, SavedReport | None]]:
         """The owner's symbols in the order added, each with their latest ticker report."""

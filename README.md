@@ -169,11 +169,15 @@ agent server must be running a midas version with the `next_day` request.
 
 The Day plan page shows one session's pre-market gaps and the plans of four intraday rules: entry
 zone, stop, target, time exit and shares for a $10,000 account. All four rules failed their test
-(midas `docs/validation/day_trading.md`), and the bars are about 15 minutes late. No orders, no
-model, nothing saved. "Stop new plans" hides them in this browser. "Add to portfolio" records a
-running plan of today as a pretend buy at the latest price, with its stop and target; those act on
-daily closes only, and nothing is sold at the end of the day. The agent server must be running
-a midas version with the `day_plan` request.
+(midas `docs/validation/day_trading.md`), and the bars are about 15 minutes late. No orders and no
+model. "Stop new plans" hides the plans in this browser; it does not turn auto trades off.
+
+"Auto trade" buys a plan in the paper portfolio if the price trades in the entry zone before the
+plan runs out, then sells at the stop, the target or the time exit. It acts only on prices not yet
+shown when it was switched on, so it must be switched on before the plan runs out. "Add to
+portfolio" instead records a buy now, at the latest price, with the plan's stop and target; nothing
+sells that at the end of the day. The agent server must be running a midas version with the
+`day_plan` request.
 
 ## Weekly job
 
@@ -189,9 +193,12 @@ The Paper portfolio page is each person's own pretend portfolio: cash, buys and 
 the same deposits in SPY, and an estimated tax on realized gains (US rules, oldest shares first, at
 rates the person enters; wash sales are flagged, not adjusted). Splits are applied; mergers and
 spin-offs are not. It is not tax advice.
-A holding may have a stop loss and a target: all its shares are sold at the first final close, after
-the level was set, that reaches one. The sale is recorded when the page is next opened. It adds
-database schema 7; to run older code, remove the `schema_version` rows above its version.
+A holding may have a stop loss and a target: all its shares are sold when the price reaches one in
+regular trading hours. Prices are 1-minute bars about 15 minutes late (Polygon), and a sale is dated
+and priced as it happened; a minute that opens past a level fills at the open. The app looks every
+minute while it runs, and catches up when it next starts. Auto trades work the same way. Nothing is
+a real order. This adds database schema 8; to run older code, remove the `schema_version` rows above
+its version.
 It adds database schema 6 (`paper_entries`); older code refuses the newer schema until the
 `schema_version` row 6 is removed.
 

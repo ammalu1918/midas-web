@@ -133,6 +133,11 @@ button.collapse { margin: auto 1rem 0 auto; background: transparent; border-colo
 .collapsed .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .collapsed button.collapse { margin-inline: auto; }
 .sidebar nav a.sub { padding-left: 3.5rem; font-size: 0.9rem; }
+.nav-group { display: flex; flex-direction: column; }
+.nav-group + .nav-group { margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px solid rgb(255 255 255 / 14%); }
+.nav-title { padding: 0.4rem 1.5rem 0.2rem calc(1.5rem + 4px); color: #aab3dd; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.sidebar nav .nav-group a { padding-block: 0.6rem; }
+.collapsed .nav-title { display: none; }
 .admin-tabs a { padding: 0.25rem 0.75rem; border-radius: 999px; color: var(--heading-link); text-decoration: none; }
 .admin-tabs a.active { background: var(--blue-soft); font-weight: 600; }
 
@@ -227,6 +232,12 @@ button.link { background: none; border: 0; color: var(--muted); padding: 0.25rem
   .app.collapsed { grid-template-columns: minmax(0, 1fr); }
   button.collapse { display: none; }
   .collapsed .label { position: static; width: auto; height: auto; clip-path: none; }
+}
+@media (max-width: 640px) {
+  .sidebar nav { flex-direction: column; flex-wrap: nowrap; }
+  .nav-group { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .nav-group + .nav-group { margin-top: 0; padding-top: 0; }
+  .nav-title { width: 100%; padding: 0.4rem 0.75rem 0; }
 }
 @media print {
   :root, :root[data-theme] { --ink: #000; --muted: #333; --surface: #fff; --bg: #fff; --blue-soft: #eee; --line: #ccc; --heading-link: #000; }

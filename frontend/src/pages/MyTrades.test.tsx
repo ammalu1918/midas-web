@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { http, HttpResponse } from 'msw'
@@ -55,6 +55,25 @@ describe('my trades', () => {
     await userEvent.type(screen.getByLabelText('Amount ($)'), '9')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Not enough cash.')
+  })
+
+  it('shows a sale made by itself within a minute', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let entries: unknown[] = []
+    server.use(
+      http.get('/api/me', () => HttpResponse.json({ email: 'a@example.com' })),
+      http.get('/api/paper', () => HttpResponse.json({ ...account, entries })),
+    )
+    render(
+      <MemoryRouter initialEntries={['/portfolio']}>
+        <App />
+      </MemoryRouter>,
+    )
+    await screen.findByRole('table', { name: 'Tax by year' })
+    entries = [{ id: 1, kind: 'sell', day: '2026-12-10', symbol: 'AAA', quantity: 1, price: 90, note: 'stop loss' }]
+    await act(() => vi.advanceTimersByTimeAsync(60_000))
+    expect(await screen.findByText('(stop loss)')).toBeInTheDocument()
+    vi.useRealTimers()
   })
 
   it('says beside the holding whether a level was saved', async () => {

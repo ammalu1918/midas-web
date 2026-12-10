@@ -108,6 +108,11 @@ export default function MyTrades() {
   useEffect(() => {
     void load()
   }, [load])
+  useEffect(() => {
+    // Each minute, so that a stop or target sale shows by itself. A missed refresh is not an error to show.
+    const timer = window.setInterval(() => void getPaper().then(setData, handleApiError), 60_000)
+    return () => window.clearInterval(timer)
+  }, [handleApiError])
 
   const change = async (work: () => Promise<void>) => {
     setBusy(true)
@@ -278,7 +283,7 @@ export default function MyTrades() {
           {data.holdings.length > 0 && (
             <p className="muted">
               All your shares of a stock are sold when its price reaches the stop or the target during regular trading hours,
-              recorded about 15 minutes later. A stock that opens past one is sold at that price, so an overnight drop can
+              recorded about 15 minutes later; this page refreshes each minute. A stock that opens past one is sold at that price, so an overnight drop can
               sell well below the stop.
               A percentage is measured from your average cost: the stop below it, the target above. Empty both boxes and press Set to
               remove them.

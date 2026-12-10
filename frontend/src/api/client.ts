@@ -330,6 +330,33 @@ export interface NextDay {
 
 export const getNextDay = () => apiGet<NextDay>('/api/next-day')
 export const updateNextDay = () => apiPost<NextDay>('/api/next-day/update', {})
+export interface DayPlan {
+  day: string
+  /** The end of the newest bar, Eastern time; null before the open. */
+  as_of: string | null
+  names: number
+  missing: number
+  limits: { account: number; risk_per_trade: number; max_trades: number; daily_loss_limit: number }
+  watchlist: { ticker: string; price: number; gap: number }[]
+  plans: {
+    rule: string
+    ticker: string
+    valid_from: string
+    valid_until: string
+    entry_low: number
+    entry_high: number
+    stop: number
+    target: number
+    time_exit: string
+    shares: number
+    blocked: string | null
+    status: 'waiting' | 'not filled' | 'open' | 'stop' | 'target' | 'time'
+    return: number | null
+    last: number
+  }[]
+}
+
+export const getDayPlan = (day: string) => apiGet<DayPlan>(`/api/day-plan?day=${encodeURIComponent(day || 'latest')}`)
 export const getTrackRecord = () => apiGet<TrackRecord>('/api/track-record')
 /** Saved momentum top 10s, each measured five trading days on. */
 export const getMomentumWeek = () => apiGet<TrackRecord>('/api/momentum-week')

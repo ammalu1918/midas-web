@@ -165,6 +165,14 @@ list since 2026-12-08 did the next day. The rule failed its test in midas
 the missing days (complete after 8:15 PM Eastern); no model is used and nothing is saved here. The
 agent server must be running a midas version with the `next_day` request.
 
+## Day plan
+
+The Day plan page shows one session's pre-market gaps and the plans of four intraday rules: entry
+zone, stop, target, time exit and shares for a $10,000 account. All four rules failed their test
+(midas `docs/validation/day_trading.md`), and the bars are about 15 minutes late. No orders, no
+model, nothing saved. "Stop new plans" hides them in this browser. The agent server must be running
+a midas version with the `day_plan` request.
+
 ## Weekly job
 
 So that no week is missed on the Weekly page's momentum results, run this on Saturdays, with the database and the agent server up:

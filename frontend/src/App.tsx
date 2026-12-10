@@ -4,6 +4,7 @@ import RequireAdmin from './components/RequireAdmin'
 import RequireAuth from './components/RequireAuth'
 import Shell from './components/Shell'
 import Admin from './pages/Admin'
+import DayPlan from './pages/DayPlan'
 import History from './pages/History'
 import Login from './pages/Login'
 import Market from './pages/Market'
@@ -38,6 +39,7 @@ export default function App() {
             <Route path="/weekly" element={<Weekly />} />
             <Route path="/market" element={<Market />} />
             <Route path="/next-day" element={<NextDay />} />
+            <Route path="/day-plan" element={<DayPlan />} />
             <Route path="/ticker" element={<TickerRoute />} />
             <Route path="/stocks/:symbol" element={<StockRoute />} />
             <Route path="/watchlist" element={<Watchlist />} />

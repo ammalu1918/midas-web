@@ -15,6 +15,7 @@ from midas_web.admin import build_admin_router
 from midas_web.api import register_error_handlers
 from midas_web.auth import GoogleOidcVerifier, OidcVerifier, build_router
 from midas_web.config import Settings
+from midas_web.day_plan import build_router as build_day_plan_router
 from midas_web.decisions import build_router as build_decisions_router
 from midas_web.jobs import JobService
 from midas_web.market import MarketService
@@ -107,6 +108,7 @@ def create_app(
     app.include_router(build_market_router())
     app.include_router(build_paper_router())
     app.include_router(build_next_day_router())
+    app.include_router(build_day_plan_router())
 
     @app.get("/api/health")
     async def health() -> dict[str, str]:

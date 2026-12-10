@@ -11,11 +11,41 @@ type Theme = 'system' | 'light' | 'dark'
 const isTheme = (v: unknown): v is Theme => v === 'system' || v === 'light' || v === 'dark'
 const isBoolean = (v: unknown): v is boolean => typeof v === 'boolean'
 
+/** The menu by what each page is for: [path, name, icon]. A new page is one line here. */
+const MENU: { title: string; items: [string, string, string][] }[] = [
+  {
+    title: 'Picks',
+    items: [
+      ['/weekly', 'Weekly top 10', '★'],
+      ['/next-day', 'Next day', '▷'],
+      ['/day-plan', 'Day plan', '◷'],
+    ],
+  },
+  {
+    title: 'Research',
+    items: [
+      ['/market', 'Market', '⇅'],
+      ['/ticker', 'Ticker', '⌕'],
+      ['/watchlist', 'Watchlist', '◎'],
+    ],
+  },
+  {
+    title: 'Performance',
+    items: [
+      ['/portfolio', 'Paper portfolio', '◫'],
+      ['/track-record', 'Track record', '↗'],
+      ['/history', 'History', '≡'],
+    ],
+  },
+  { title: 'Account', items: [['/costs', 'Token costs', '$']] },
+]
+
 export default function Shell() {
   const { state, signOut } = useAuth()
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const onAdmin = useLocation().pathname.startsWith('/admin')
+  const admin = state.status === 'signedIn' && state.isAdmin
   const [finished] = useState(() => new Map<string, Pending>())
   const [theme, setTheme] = usePreference<Theme>('midas.theme', 'system', isTheme)
   const [collapsed, setCollapsed] = usePreference('midas.sidebar.collapsed', false, isBoolean)
@@ -44,65 +74,38 @@ export default function Shell() {
           </span>
         </div>
         <nav aria-label="Main">
-          <NavLink to="/weekly" title="Weekly top 10">
-            <span className="nav-icon" aria-hidden="true">★</span>
-            <span className="label">Weekly top 10</span>
-          </NavLink>
-          <NavLink to="/market" title="Market">
-            <span className="nav-icon" aria-hidden="true">⇅</span>
-            <span className="label">Market</span>
-          </NavLink>
-          <NavLink to="/next-day" title="Next day">
-            <span className="nav-icon" aria-hidden="true">▷</span>
-            <span className="label">Next day</span>
-          </NavLink>
-          <NavLink to="/day-plan" title="Day plan">
-            <span className="nav-icon" aria-hidden="true">◷</span>
-            <span className="label">Day plan</span>
-          </NavLink>
-          <NavLink to="/ticker" title="Ticker">
-            <span className="nav-icon" aria-hidden="true">⌕</span>
-            <span className="label">Ticker</span>
-          </NavLink>
-          <NavLink to="/watchlist" title="Watchlist">
-            <span className="nav-icon" aria-hidden="true">◎</span>
-            <span className="label">Watchlist</span>
-          </NavLink>
-          <NavLink to="/history" title="History">
-            <span className="nav-icon" aria-hidden="true">≡</span>
-            <span className="label">History</span>
-          </NavLink>
-          <NavLink to="/track-record" title="Track record">
-            <span className="nav-icon" aria-hidden="true">↗</span>
-            <span className="label">Track record</span>
-          </NavLink>
-          <NavLink to="/portfolio" title="Paper portfolio">
-            <span className="nav-icon" aria-hidden="true">◫</span>
-            <span className="label">Paper portfolio</span>
-          </NavLink>
-          <NavLink to="/costs" title="Token costs">
-            <span className="nav-icon" aria-hidden="true">$</span>
-            <span className="label">Token costs</span>
-          </NavLink>
-          {state.status === 'signedIn' && state.isAdmin && (
-            <>
-              <NavLink to="/admin/users" title="Admin" className={onAdmin ? 'active' : ''}>
-                <span className="nav-icon" aria-hidden="true">⚙</span>
-                <span className="label">Admin</span>
-              </NavLink>
-              {/* No room for a menu when only icons show: the pages link to each other. */}
-              {onAdmin && !collapsed && (
+          {MENU.map(({ title, items }) => (
+            <div className="nav-group" role="group" aria-label={title} key={title}>
+              <div className="nav-title" aria-hidden="true">
+                {title}
+              </div>
+              {items.map(([to, name, icon]) => (
+                <NavLink to={to} title={name} key={to}>
+                  <span className="nav-icon" aria-hidden="true">{icon}</span>
+                  <span className="label">{name}</span>
+                </NavLink>
+              ))}
+              {title === 'Account' && admin && (
                 <>
-                  <NavLink to="/admin/users" className={({ isActive }) => (isActive ? 'sub active' : 'sub')}>
-                    Users
+                  <NavLink to="/admin/users" title="Admin" className={onAdmin ? 'active' : ''}>
+                    <span className="nav-icon" aria-hidden="true">⚙</span>
+                    <span className="label">Admin</span>
                   </NavLink>
-                  <NavLink to="/admin/audit" className={({ isActive }) => (isActive ? 'sub active' : 'sub')}>
-                    Audit
-                  </NavLink>
+                  {/* No room for a menu when only icons show: the pages link to each other. */}
+                  {onAdmin && !collapsed && (
+                    <>
+                      <NavLink to="/admin/users" className={({ isActive }) => (isActive ? 'sub active' : 'sub')}>
+                        Users
+                      </NavLink>
+                      <NavLink to="/admin/audit" className={({ isActive }) => (isActive ? 'sub active' : 'sub')}>
+                        Audit
+                      </NavLink>
+                    </>
+                  )}
                 </>
               )}
-            </>
-          )}
+            </div>
+          ))}
         </nav>
         <button
           type="button"

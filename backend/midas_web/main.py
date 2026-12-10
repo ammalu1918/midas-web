@@ -21,7 +21,6 @@ from midas_web.decisions import build_router as build_decisions_router
 from midas_web.jobs import JobService
 from midas_web.market import MarketService
 from midas_web.market import build_router as build_market_router
-from midas_web.next_day import build_router as build_next_day_router
 from midas_web.paper import build_router as build_paper_router
 from midas_web.performance import build_router as build_performance_router
 from midas_web.prices import PriceService
@@ -115,7 +114,6 @@ def create_app(
     app.include_router(build_admin_router())
     app.include_router(build_market_router())
     app.include_router(build_paper_router())
-    app.include_router(build_next_day_router())
     app.include_router(build_day_plan_router())
 
     @app.get("/api/health")

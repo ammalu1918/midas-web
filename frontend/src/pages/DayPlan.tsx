@@ -190,8 +190,8 @@ function Result({ data, trades, start }: { data: Data; trades: AutoTrade[]; star
         </p>
       )}
       <p className="muted">
-        Limits for a {money(limits.account)} account: {money(limits.risk_per_trade)} at risk a trade, {limits.max_trades}{' '}
-        trades a day, one per stock, {money(limits.daily_loss_limit)} daily loss. Whatever is left is sold at{' '}
+        Limits for a {money(limits.account)} account: {money(limits.risk_per_trade)} at risk a trade, one trade a
+        stock, {money(limits.daily_loss_limit)} daily loss. Whatever is left is sold at{' '}
         {allowed.length ? clock(allowed[0].time_exit) : '5 minutes before the close'}.
         {blocked > 0 && ` ${blocked} more signals were over a limit.`}
       </p>

@@ -2,6 +2,7 @@
 
 import asyncio
 import time
+from collections.abc import Awaitable, Callable
 from datetime import date, datetime
 from typing import Any, Literal
 
@@ -10,15 +11,16 @@ from pydantic import BaseModel, ValidationError
 
 from midas_web.a2a_client import A2AClient, AgentUnavailable
 from midas_web.api import api_error, require_user
-from midas_web.next_day import answered
 
 KEEP_SECONDS = 60.0
+WAIT_SECONDS = 90.0
+POLL_SECONDS = 1.0
+_BUSY = "The agent is busy, probably with a report. Try again in a few minutes."
 
 
 class Limits(BaseModel):
     account: float
     risk_per_trade: float
-    max_trades: int
     daily_loss_limit: float
 
 
@@ -65,6 +67,22 @@ def _parse(data: Any) -> dict[str, Any]:
     for plan in body["plans"]:
         plan["return"] = plan.pop("return_")
     return body
+
+
+async def answered(
+    get: Callable[[str], Awaitable[tuple[str, str | None, Any]]], task_id: str,
+) -> Any:
+    """The data of an agent task, once it has finished."""
+    deadline = time.monotonic() + WAIT_SECONDS
+    while True:
+        state, message, data = await get(task_id)
+        if state == "completed":
+            return data
+        if state in ("rejected", "failed", "canceled"):
+            raise api_error(409, "REFUSED", message or "The agent could not do it.")
+        if time.monotonic() >= deadline:
+            raise api_error(503, "BUSY", _BUSY)
+        await asyncio.sleep(POLL_SECONDS)
 
 
 def build_router() -> APIRouter:

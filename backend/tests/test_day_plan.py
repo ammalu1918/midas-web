@@ -13,7 +13,7 @@ PLAN = {
 }
 ANSWER = {
     "day": "2026-12-10", "as_of": "2026-12-10T09:49:00", "names": 100, "missing": 0,
-    "limits": {"account": 10000.0, "risk_per_trade": 50.0, "max_trades": 5,
+    "limits": {"account": 10000.0, "risk_per_trade": 50.0,
                "daily_loss_limit": 200.0},
     "watchlist": [{"ticker": "AAA", "price": 97.0, "gap": -0.03}], "plans": [PLAN],
 }

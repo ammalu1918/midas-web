@@ -23,7 +23,6 @@ STATES = frozenset(
 ARTIFACTS = frozenset({"weekly-report", "ticker-report"})
 ORDERS_ARTIFACT = "paper-orders"
 RECORD_ARTIFACT = "report-data"
-NEXT_DAY_ARTIFACT = "next-day"
 DAY_PLAN_ARTIFACT = "day-plan"
 _ORDER_TICKER = re.compile(r"[A-Za-z0-9.\-]{1,12}")
 TIMEOUT_SECONDS = 15.0
@@ -150,12 +149,6 @@ class A2AClient:
 
     async def submit_ticker(self, symbol: str) -> str:
         return _task_id(await self._send({"tickers": [symbol]}))
-
-    async def submit_next_day(self, update: bool) -> str:
-        return _task_id(await self._send({"next_day": "update" if update else "view"}))
-
-    async def get_next_day(self, task_id: str) -> tuple[str, str | None, Any]:
-        return await self._data_task(task_id, NEXT_DAY_ARTIFACT)
 
     async def submit_day_plan(self, day: str) -> str:
         return _task_id(await self._send({"day_plan": day}))

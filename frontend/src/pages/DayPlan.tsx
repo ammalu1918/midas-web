@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ApiError, getDayPlan } from '../api/client'
+import { addPaperEntry, ApiError, getDayPlan, getPaper, getPaperQuote, setPaperLevel } from '../api/client'
 import type { DayPlan as Data } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { usePreference } from '../preferences'
@@ -14,6 +14,7 @@ const tone = (v: number | null) => (v === null || v === 0 ? undefined : v > 0 ? 
 const clock = (stamp: string) => stamp.slice(11, 16)
 const stock = (symbol: string) => <Link to={`/stocks/${encodeURIComponent(symbol)}`}>{symbol}</Link>
 const isFlag = (v: unknown): v is boolean => typeof v === 'boolean'
+const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' })
 const STATUS = {
   waiting: 'Waiting for a fill',
   'not filled': 'Not filled',
@@ -56,7 +57,55 @@ function status(p: Plan) {
   )
 }
 
+/** Records the plan as a pretend buy in My trades, at the latest price. */
+function AddToPortfolio({ plan }: { plan: Plan }) {
+  const { handleApiError } = useAuth()
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState('')
+  const [problem, setProblem] = useState('')
+
+  const add = async () => {
+    setBusy(true)
+    setProblem('')
+    try {
+      const { price } = await getPaperQuote(plan.ticker)
+      if (price === null) return setProblem('No price could be had. Try again.')
+      if (price <= plan.stop || price >= plan.target)
+        return setProblem(`Not added: the price, ${money(price)}, is past the stop or target.`)
+      // A stop and target cover a whole holding, so one already held keeps its own.
+      const held = (await getPaper()).holdings.some((h) => h.symbol === plan.ticker)
+      await addPaperEntry({ kind: 'buy', day: today(), symbol: plan.ticker, quantity: plan.shares, price })
+      const bought = `Bought ${plan.shares} at ${money(price)}.`
+      if (held) return setDone(`${bought} Stop and target left as they were.`)
+      try {
+        await setPaperLevel(plan.ticker, plan.stop, plan.target)
+        setDone(`${bought} Stop and target saved.`)
+      } catch (err) {
+        handleApiError(err)
+        setDone(`${bought} Stop and target not saved.`)
+      }
+    } catch (err) {
+      handleApiError(err)
+      setProblem(err instanceof ApiError ? `Not added. ${err.message}` : 'Not added.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (done) return <small role="status">{done}</small>
+  return (
+    <>
+      <button type="button" className="secondary" onClick={() => void add()} disabled={busy} aria-label={`Add ${plan.ticker} to portfolio`}>
+        Add to portfolio
+      </button>
+      {problem && <small role="alert">{problem}</small>}
+    </>
+  )
+}
+
 function Result({ data }: { data: Data }) {
+  // Only a plan of today that is still running: an old one would be bought with hindsight.
+  const addable = (p: Plan) => data.day === today() && p.shares > 0 && (p.status === 'open' || p.status === 'waiting')
   const { limits } = data
   const allowed = data.plans.filter((p) => !p.blocked)
   const blocked = data.plans.length - allowed.length
@@ -83,7 +132,7 @@ function Result({ data }: { data: Data }) {
       {allowed.length ? (
         <Table
           label="Plans"
-          head={['From', 'Ticker', 'Rule', 'Buy between', 'Stop', 'Target', 'Shares', 'Valid until', 'What happened']}
+          head={['From', 'Ticker', 'Rule', 'Buy between', 'Stop', 'Target', 'Shares', 'Valid until', 'What happened', 'Portfolio']}
           rows={allowed.map((p) => (
             <tr key={`${p.ticker}-${p.rule}`}>
               <td>{clock(p.valid_from)}</td>
@@ -97,11 +146,18 @@ function Result({ data }: { data: Data }) {
               <td>{p.shares}</td>
               <td>{clock(p.valid_until)}</td>
               <td>{status(p)}</td>
+              <td>{addable(p) ? <AddToPortfolio plan={p} /> : '–'}</td>
             </tr>
           ))}
         />
       ) : (
         <p role="status">No plan yet. The first can appear at 9:45 Eastern.</p>
+      )}
+      {allowed.some(addable) && (
+        <p className="muted">
+          “Add to portfolio” records a pretend buy at the latest price in <Link to="/portfolio">Paper portfolio</Link>. The
+          stop and target there act on daily closes only, and nothing is sold at the end of the day: sell it yourself.
+        </p>
       )}
       <p className="muted">
         Limits for a {money(limits.account)} account: {money(limits.risk_per_trade)} at risk a trade, {limits.max_trades}{' '}

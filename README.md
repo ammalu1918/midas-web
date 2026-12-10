@@ -157,6 +157,14 @@ uv run --project backend uvicorn --factory midas_web.main:create_app_from_env --
 
 uvicorn serves the API and `frontend/dist`.
 
+## Next day
+
+The Next day page shows S&P 500 stocks that closed near their high on heavy volume, and what each
+list since 2026-12-08 did the next day. The rule failed its test in midas
+(`docs/validation/next_day.md`): they are not recommendations. "Update prices" has the agent fetch
+the missing days (complete after 8:15 PM Eastern); no model is used and nothing is saved here. The
+agent server must be running a midas version with the `next_day` request.
+
 ## Weekly job
 
 So that no week is missed on the Weekly page's momentum results, run this on Saturdays, with the database and the agent server up:

@@ -23,6 +23,7 @@ STATES = frozenset(
 ARTIFACTS = frozenset({"weekly-report", "ticker-report"})
 ORDERS_ARTIFACT = "paper-orders"
 RECORD_ARTIFACT = "report-data"
+NEXT_DAY_ARTIFACT = "next-day"
 _ORDER_TICKER = re.compile(r"[A-Za-z0-9.\-]{1,12}")
 TIMEOUT_SECONDS = 15.0
 _GENERIC = "The report agent is unavailable."
@@ -148,6 +149,28 @@ class A2AClient:
 
     async def submit_ticker(self, symbol: str) -> str:
         return _task_id(await self._send({"tickers": [symbol]}))
+
+    async def submit_next_day(self, update: bool) -> str:
+        return _task_id(await self._send({"next_day": "update" if update else "view"}))
+
+    async def get_next_day(self, task_id: str) -> tuple[str, str | None, Any]:
+        """(state, the agent's note, the unchecked data) of a next-day task."""
+        result = await self._call("tasks/get", {"id": task_id})
+        _task_id(result)
+        status = result.get("status")
+        if not isinstance(status, dict) or status.get("state") not in STATES:
+            raise AgentUnavailable
+        note = status.get("message")
+        message = _text_of(note.get("parts")) if isinstance(note, dict) else None
+        data = None
+        artifacts = result.get("artifacts")
+        for artifact in artifacts if isinstance(artifacts, list) else []:
+            if isinstance(artifact, dict) and artifact.get("name") == NEXT_DAY_ARTIFACT:
+                parts = artifact.get("parts")
+                for part in parts if isinstance(parts, list) else []:
+                    if isinstance(part, dict) and "data" in part:
+                        data = part["data"]
+        return str(status["state"]), message, data
 
     async def get_task(self, task_id: str) -> AgentTask:
         result = await self._call("tasks/get", {"id": task_id})

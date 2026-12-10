@@ -16,6 +16,7 @@ describe('day plan', () => {
   it('shows the warning and the plans, and the stop switch hides them', async () => {
     server.use(
       http.get('/api/me', () => HttpResponse.json({ email: 'a@example.com' })),
+      http.get('/api/paper/auto', () => HttpResponse.json({ trades: [] })),
       http.get('/api/day-plan', () =>
         HttpResponse.json({
           day: '2026-12-10', as_of: '2026-12-10T09:49:00', names: 100, missing: 0,
@@ -45,6 +46,7 @@ describe('day plan', () => {
     const sent: unknown[] = []
     server.use(
       http.get('/api/me', () => HttpResponse.json({ email: 'a@example.com' })),
+      http.get('/api/paper/auto', () => HttpResponse.json({ trades: [] })),
       http.get('/api/day-plan', () =>
         HttpResponse.json({
           day, as_of: `${day}T09:49:00`, names: 100, missing: 0,
@@ -74,5 +76,42 @@ describe('day plan', () => {
       { kind: 'buy', day, symbol: 'AAA', quantity: 19, price: 100.5 },
       { stop: 98, target: 103 },
     ])
+  })
+
+  it('switches auto trade on for a plan still open, and off again', async () => {
+    const day = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' })
+    const open = { ...plan, status: 'waiting', return: null, valid_until: `${day}T23:59` }
+    let trades: unknown[] = []
+    const sent: unknown[] = []
+    server.use(
+      http.get('/api/me', () => HttpResponse.json({ email: 'a@example.com' })),
+      http.get('/api/day-plan', () =>
+        HttpResponse.json({
+          day, as_of: null, names: 100, missing: 0,
+          limits: { account: 10000, risk_per_trade: 50, max_trades: 5, daily_loss_limit: 200 },
+          watchlist: [], plans: [open],
+        }),
+      ),
+      http.get('/api/paper/auto', () => HttpResponse.json({ trades })),
+      http.post('/api/paper/auto', async ({ request }) => {
+        sent.push(await request.json())
+        trades = [{ id: 7, symbol: 'AAA', day, rule: 'gap fade', status: 'waiting', note: '' }]
+        return new HttpResponse(null, { status: 204 })
+      }),
+      http.delete('/api/paper/auto/7', () => {
+        trades = [{ id: 7, symbol: 'AAA', day, rule: 'gap fade', status: 'cancelled', note: 'Turned off' }]
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    render(
+      <MemoryRouter initialEntries={['/day-plan']}>
+        <App />
+      </MemoryRouter>,
+    )
+    await userEvent.click(await screen.findByRole('button', { name: 'Auto trade AAA' }))
+    expect(await screen.findByRole('table', { name: 'Auto trades' })).toHaveTextContent('Waiting to buy')
+    expect(sent).toEqual([expect.objectContaining({ ticker: 'AAA', day, shares: 19, stop: 98 })])
+    await userEvent.click(screen.getByRole('button', { name: 'Turn off AAA' }))
+    expect(await screen.findByRole('button', { name: 'Auto trade AAA' })).toBeInTheDocument()
   })
 })

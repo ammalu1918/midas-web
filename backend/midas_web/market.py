@@ -17,6 +17,7 @@ import httpx
 from fastapi import APIRouter, Depends, Request
 
 from midas_web.api import require_user
+from midas_web.ledger import Bar, close_of
 
 log = logging.getLogger(__name__)
 
@@ -25,6 +26,7 @@ TIMEOUT_SECONDS = 30.0
 # Just under the page's 15 minutes, so each of its refreshes gets new data.
 MAX_AGE = timedelta(minutes=14)
 RETRY_AFTER = timedelta(seconds=60)
+BARS_MAX_AGE = timedelta(seconds=50)
 STOCKS_MAX_AGE = timedelta(hours=24)
 INDICES = (("S&P 500", "SPY"), ("Dow", "DIA"), ("Nasdaq Composite", "ONEQ"))
 MIN_PRICE = 5.0
@@ -33,6 +35,7 @@ MOVERS = 10
 MAX_PAGES = 20
 _MARKET = ZoneInfo("America/New_York")
 _CLOSE = time(16)
+_OPEN = time(9, 30)
 _SNAPSHOT = "/v2/snapshot/locale/us/markets/stocks/tickers"
 
 
@@ -58,6 +61,7 @@ class MarketService:
         self._stocks: tuple[datetime, frozenset[str]] | None = None
         self._quotes: dict[str, tuple[datetime, dict[str, Any] | None]] = {}
         self._splits: dict[str, tuple[datetime, list[tuple[date, float]]]] = {}
+        self._bars: dict[tuple[str, date, date], tuple[datetime, list[Bar]]] = {}
 
     async def aclose(self) -> None:
         if self._owns_http:
@@ -103,6 +107,31 @@ class MarketService:
         self._quotes = {s: q for s, q in self._quotes.items() if now - q[0] < MAX_AGE}
         self._quotes[symbol] = (now, quote)
         return quote
+
+    async def minute_bars(self, symbol: str, start: date, end: date) -> list[Bar] | None:
+        """Regular-session minutes as traded, oldest first, as late as the plan delivers them;
+        None if they cannot be had. A long range is cut short at the far end."""
+        now = self._clock()
+        kept = self._bars.get((symbol, start, end))
+        if kept and now - kept[0] < BARS_MAX_AGE:
+            return kept[1]
+        path = f"/v2/aggs/ticker/{symbol}/range/1/minute/{start.isoformat()}/{end.isoformat()}"
+        try:
+            page = await self._get(path, {"adjusted": "false", "sort": "asc", "limit": "50000"})
+        except _Failed:
+            return None
+        found = []
+        for r in _results(page, "results"):
+            try:
+                at = datetime.fromtimestamp(r["t"] / 1000, _MARKET)
+                bar = Bar(at, float(r["o"]), float(r["h"]), float(r["l"]), float(r["c"]))
+            except (KeyError, TypeError, ValueError, OverflowError, OSError):
+                continue
+            if at.time() >= _OPEN and at < close_of(at.date()) and bar.low > 0:
+                found.append(bar)
+        self._bars = {k: v for k, v in self._bars.items() if now - v[0] < BARS_MAX_AGE}
+        self._bars[(symbol, start, end)] = (now, found)
+        return found
 
     async def splits(self, symbol: str) -> list[tuple[date, float]] | None:
         """The stock's past splits as (ex-date, new shares per old); None if they cannot be had."""

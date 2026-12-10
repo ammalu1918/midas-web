@@ -10,6 +10,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from starlette.middleware.sessions import SessionMiddleware
 
+from midas_web import auto
 from midas_web.a2a_client import A2AClient
 from midas_web.admin import build_admin_router
 from midas_web.api import register_error_handlers
@@ -66,12 +67,19 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         poller = asyncio.create_task(jobs.run_poller())
+        trader = None
+        if market is not None and jobs.store is not None:
+            trader = asyncio.create_task(auto.run(jobs.store, market))
         try:
             yield
         finally:
             poller.cancel()
             with suppress(asyncio.CancelledError):
                 await poller
+            if trader is not None:
+                trader.cancel()
+                with suppress(asyncio.CancelledError):
+                    await trader
             if agent is not None:
                 await agent.aclose()
             if owned is not None:

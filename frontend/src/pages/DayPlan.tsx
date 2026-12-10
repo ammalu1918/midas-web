@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { addPaperEntry, ApiError, getDayPlan, getPaper, getPaperQuote, setPaperLevel } from '../api/client'
-import type { DayPlan as Data } from '../api/client'
+import { addPaperEntry, ApiError, getAutoTrades, getDayPlan, getPaper, getPaperQuote, setPaperLevel, startAutoTrade, stopAutoTrade } from '../api/client'
+import type { AutoTrade, DayPlan as Data } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { usePreference } from '../preferences'
 
@@ -15,6 +15,18 @@ const clock = (stamp: string) => stamp.slice(11, 16)
 const stock = (symbol: string) => <Link to={`/stocks/${encodeURIComponent(symbol)}`}>{symbol}</Link>
 const isFlag = (v: unknown): v is boolean => typeof v === 'boolean'
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' })
+/** The latest Eastern minute the delayed prices can show, as a plan writes its times. */
+const shown = () =>
+  new Date(Date.now() - 15 * 60_000).toLocaleString('sv-SE', { timeZone: 'America/New_York' }).replace(' ', 'T').slice(0, 16)
+const isOn = (t: AutoTrade) => t.status === 'waiting' || t.status === 'bought'
+const AUTO = {
+  waiting: 'Waiting to buy',
+  bought: 'Bought',
+  closed: 'Done',
+  missed: 'Not bought',
+  refused: 'Not bought',
+  cancelled: 'Turned off',
+}
 const STATUS = {
   waiting: 'Waiting for a fill',
   'not filled': 'Not filled',
@@ -103,9 +115,12 @@ function AddToPortfolio({ plan }: { plan: Plan }) {
   )
 }
 
-function Result({ data }: { data: Data }) {
+function Result({ data, trades, start }: { data: Data; trades: AutoTrade[]; start: (p: Plan) => Promise<void> }) {
   // Only a plan of today that is still running: an old one would be bought with hindsight.
   const addable = (p: Plan) => data.day === today() && p.shares > 0 && (p.status === 'open' || p.status === 'waiting')
+  // Auto trade acts only on prices not yet shown, so the plan's window must still be open.
+  const startable = (p: Plan) => addable(p) && p.valid_until.slice(0, 16) > shown()
+  const traded = (p: Plan) => trades.find((t) => t.symbol === p.ticker && t.day === data.day && t.status !== 'cancelled')
   const { limits } = data
   const allowed = data.plans.filter((p) => !p.blocked)
   const blocked = data.plans.length - allowed.length
@@ -146,7 +161,20 @@ function Result({ data }: { data: Data }) {
               <td>{p.shares}</td>
               <td>{clock(p.valid_until)}</td>
               <td>{status(p)}</td>
-              <td>{addable(p) ? <AddToPortfolio plan={p} /> : '–'}</td>
+              <td>
+                {traded(p) ? (
+                  `Auto: ${AUTO[traded(p)!.status].toLowerCase()}`
+                ) : (
+                  <>
+                    {startable(p) && (
+                      <button type="button" onClick={() => void start(p)} aria-label={`Auto trade ${p.ticker}`}>
+                        Auto trade
+                      </button>
+                    )}{' '}
+                    {addable(p) ? <AddToPortfolio plan={p} /> : '–'}
+                  </>
+                )}
+              </td>
             </tr>
           ))}
         />
@@ -155,8 +183,10 @@ function Result({ data }: { data: Data }) {
       )}
       {allowed.some(addable) && (
         <p className="muted">
-          “Add to portfolio” records a pretend buy at the latest price in <Link to="/portfolio">Paper portfolio</Link>. The
-          stop and target there act on daily closes only, and nothing is sold at the end of the day: sell it yourself.
+          “Auto trade” buys in pretend money if the price reaches the entry in time, then sells at the stop, the target or
+          the time exit. “Add to portfolio” records a buy now, at the latest price, in{' '}
+          <Link to="/portfolio">Paper portfolio</Link>; its stop and target sell by themselves, but nothing sells it at the
+          end of the day.
         </p>
       )}
       <p className="muted">
@@ -169,6 +199,37 @@ function Result({ data }: { data: Data }) {
   )
 }
 
+function AutoTrades({ trades, stop }: { trades: AutoTrade[]; stop: (id: number) => Promise<void> }) {
+  return (
+    <>
+      <Table
+        label="Auto trades"
+        head={['Day', 'Ticker', 'Rule', 'State', 'What happened', '']}
+        rows={trades.map((t) => (
+          <tr key={t.id}>
+            <td>{t.day}</td>
+            <th scope="row">{stock(t.symbol)}</th>
+            <td>{t.rule}</td>
+            <td>{AUTO[t.status]}</td>
+            <td>{t.note || '–'}</td>
+            <td>
+              {isOn(t) && (
+                <button type="button" className="secondary" onClick={() => void stop(t.id)} aria-label={`Turn off ${t.symbol}`}>
+                  Turn off
+                </button>
+              )}
+            </td>
+          </tr>
+        ))}
+      />
+      <p className="muted">
+        Trades are recorded about 15 minutes after they happen, at the price and time they happened. Turning one off keeps
+        any shares already bought: sell them yourself.
+      </p>
+    </>
+  )
+}
+
 export default function DayPlan() {
   const { handleApiError } = useAuth()
   const [stopped, setStopped] = usePreference('midas.dayplan.stop', false, isFlag)
@@ -176,6 +237,39 @@ export default function DayPlan() {
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(true)
+  const [trades, setTrades] = useState<AutoTrade[]>([])
+  const [refused, setRefused] = useState('')
+
+  const fetchTrades = useCallback(
+    () => getAutoTrades().then((found) => setTrades(found.trades), handleApiError),
+    [handleApiError],
+  )
+
+  useEffect(() => {
+    // Now and each minute, so that what the app has bought or sold shows by itself.
+    void fetchTrades()
+    const timer = window.setInterval(() => void fetchTrades(), 60_000)
+    return () => window.clearInterval(timer)
+  }, [fetchTrades])
+
+  const change = async (act: () => Promise<void>) => {
+    setRefused('')
+    try {
+      await act()
+    } catch (err) {
+      handleApiError(err)
+      setRefused(err instanceof ApiError ? err.message : 'That did not work.')
+    }
+    await fetchTrades()
+  }
+
+  const start = (p: Plan) =>
+    change(() =>
+      startAutoTrade({
+        ticker: p.ticker, day: data!.day, rule: p.rule, entry_low: p.entry_low, entry_high: p.entry_high, stop: p.stop,
+        target: p.target, shares: p.shares, valid_from: p.valid_from, valid_until: p.valid_until, time_exit: p.time_exit,
+      }),
+    )
 
   const fetchPlans = useCallback(
     (wanted: string) =>
@@ -203,6 +297,7 @@ export default function DayPlan() {
   const show = (event: FormEvent) => {
     event.preventDefault()
     setBusy(true)
+    void fetchTrades()
     void fetchPlans(day)
   }
 
@@ -230,9 +325,11 @@ export default function DayPlan() {
           </form>
           {busy && <p role="status">Working. This takes up to a minute.</p>}
           {error && <p role="alert">{error}</p>}
-          {data && <Result data={data} />}
+          {data && <Result data={data} trades={trades} start={start} />}
         </>
       )}
+      {refused && <p role="alert">{refused}</p>}
+      {trades.length > 0 && <AutoTrades trades={trades} stop={(id) => change(() => stopAutoTrade(id))} />}
     </div>
   )
 }

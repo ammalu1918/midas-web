@@ -1,11 +1,24 @@
 """A person's own pretend trades. No network."""
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
-from midas_web.ledger import Entry, Level, Refused, reached, replay
+from midas_web import auto, paper
+from midas_web.ledger import (
+    AutoTrade,
+    Bar,
+    Entry,
+    Level,
+    Refused,
+    close_of,
+    entry_fill,
+    exit_fill,
+    reached,
+    replay,
+)
 from test_protection import HEADERS
 from test_track_record import App
 
@@ -80,42 +93,190 @@ def test_endpoints_keep_each_persons_entries_apart(tmp_path: Path) -> None:
 
 
 
-def test_a_level_is_reached_by_a_close_from_when_it_was_set() -> None:
-    closes = {D: 80.0, date(2024, 1, 11): 95.0, date(2024, 1, 12): 89.0, date(2024, 1, 15): 130.0}
-    level = Level(90, 120, date(2024, 1, 11))  # the 80 before it does not count
-    assert reached(level, closes, []) == (date(2024, 1, 12), 89.0, "stop loss")
-    assert reached(Level(None, 120, D), closes, []) == (date(2024, 1, 15), 130.0, "target")
-    assert reached(Level(10, 999, D), closes, []) is None
+ET = ZoneInfo("America/New_York")
 
 
-def test_levels_follow_a_split_and_sell_at_the_price_traded_then() -> None:
-    # A 2-for-1 on the 15th: closes arrive halved, the stop of 90 was in old shares.
-    closes = {date(2024, 1, 11): 47.0, date(2024, 1, 12): 44.0, date(2024, 1, 15): 46.0}
-    found = reached(Level(90, None, D), closes, [(date(2024, 1, 15), 2.0)])
-    assert found == (date(2024, 1, 12), 88.0, "stop loss")
+def minute(day: date, clock: str, low: float, high: float, open_: float | None = None) -> Bar:
+    start = datetime.combine(day, time.fromisoformat(clock), ET)
+    return Bar(start, low if open_ is None else open_, high, low, high)
 
 
-def test_a_reached_stop_sells_everything_once(tmp_path: Path) -> None:
-    app = App(tmp_path)
-    today = date.today()
-    bought, hit = today - timedelta(days=20), today - timedelta(days=5)
-    app.now = datetime.now(UTC)
-    app.polygon.closes["AAA"] = {bought: 100.0, hit: 80.0, today - timedelta(days=1): 70.0}
-    app.polygon.closes["SPY"] = dict(app.polygon.closes["AAA"])
-    for entry in (
-        {"kind": "deposit", "day": bought.isoformat(), "quantity": 1000},
-        {"kind": "buy", "day": bought.isoformat(), "symbol": "AAA", "quantity": 5, "price": 100},
-    ):
-        resp = app.client.post("/api/paper/entries", json=entry, headers=HEADERS)
-        assert resp.status_code == 204, resp.text
-    # Set directly with an earlier start: the endpoint only starts from the next unknown close.
-    app.store.set_paper_level("a@x.com", "AAA", Level(90, None, bought + timedelta(days=1)))
+def test_a_level_is_reached_during_the_day_from_when_it_was_set() -> None:
+    bars = [
+        minute(D, "10:00", 80, 81), minute(D, "11:00", 95, 96), minute(D, "11:01", 89, 96, 95),
+        minute(D, "11:02", 70, 71),
+    ]
+    level = Level(90, 120, D, datetime.combine(D, time(10, 30), ET))  # the 10:00 does not count
+    assert reached(level, bars, []) == (bars[2], 90, "stop loss")  # touched: the level
+    assert reached(level, bars[3:], []) == (bars[3], 70, "stop loss")  # opened past: the open
+    jumped = [minute(D, "12:00", 125, 130)]
+    assert reached(level, jumped, []) == (jumped[0], 125, "target")
+    assert reached(Level(10, 999, D, level.seen), bars, []) is None
+
+
+def test_levels_follow_a_split_after_they_were_set() -> None:
+    # A 2-for-1 on the 15th: a stop of 90 set before it is 45 in the new shares.
+    level = Level(90, None, D, datetime.combine(D, time(10), ET))
+    splits = [(date(2024, 1, 15), 2.0)]
+    bars = [minute(date(2024, 1, 15), "10:00", 46, 47), minute(date(2024, 1, 16), "10:00", 44, 47, 46)]
+    assert reached(level, bars, splits) == (bars[1], 45, "stop loss")
+
+
+def trade(**changes: Any) -> AutoTrade:
+    def at(clock: str) -> datetime:
+        return datetime.combine(D, time.fromisoformat(clock), ET)
+
+    values: dict[str, Any] = {
+        "id": 1, "symbol": "AAA", "day": D, "rule": "gap fade", "entry_low": 99.9,
+        "entry_high": 100.1, "stop": 98.0, "target": 103.0, "shares": 5,
+        "valid_from": at("09:45"), "valid_until": at("10:00"), "time_exit": at("15:55"),
+        "armed": at("09:50"), **changes,
+    }
+    return AutoTrade(**values)
+
+
+def test_an_auto_trade_buys_in_its_window_and_sells_at_stop_target_or_time() -> None:
+    bars = [
+        minute(D, "09:47", 99.9, 100.1),  # before it was switched on
+        minute(D, "09:52", 101, 102),  # above the zone
+        minute(D, "09:53", 99.5, 101, 101),
+    ]
+    assert entry_fill(trade(), bars) == (bars[2], 100.1)
+    assert entry_fill(trade(), [minute(D, "10:00", 99, 101)]) is None  # too late
+    bought = trade(status="bought", bought_at=bars[2].start)
+    up = [bars[2], minute(D, "11:00", 102, 104)]
+    assert exit_fill(bought, up) == (up[1], 103, "target")
+    both = [bars[2], minute(D, "11:00", 97, 104, 100)]
+    assert exit_fill(bought, both) == (both[1], 98, "stop loss")
+    late = [bars[2], minute(D, "15:55", 100, 101)]
+    assert exit_fill(bought, late) == (late[1], 100, "time exit")
+    assert exit_fill(bought, bars) is None
+    assert close_of(date(2026, 11, 27)).hour == 13 and close_of(date(2026, 11, 30)).hour == 16
+
+
+class Market:
+    """Prices given by the test, as MarketService hands them out."""
+
+    def __init__(self) -> None:
+        self.bars: list[Bar] = []
+
+    async def minute_bars(self, symbol: str, start: date, end: date) -> list[Bar]:
+        return [b for b in self.bars if start <= b.start.date() <= end]
+
+    async def splits(self, symbol: str) -> list[tuple[date, float]]:
+        return []
+
+    async def latest(self, symbol: str) -> dict[str, Any]:
+        return {"price": 100.0}
+
+
+def paper_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[App, Market, list[datetime]]:
+    app = App(tmp_path, key=False)
+    market = Market()
+    app.client.app.state.market = market  # type: ignore[attr-defined]
+    day = date.today()
+    clock = [datetime.combine(day, time(10, 5), ET)]  # shows prices up to 09:50
+    monkeypatch.setattr(auto, "now", lambda: clock[0])
+    monkeypatch.setattr(paper, "today", lambda: day)
+    cash = {"kind": "deposit", "day": day.isoformat(), "quantity": 1000}
+    assert app.client.post("/api/paper/entries", json=cash, headers=HEADERS).status_code == 204
+    return app, market, clock
+
+
+def test_a_reached_stop_sells_everything_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app, market, clock = paper_app(tmp_path, monkeypatch)
+    day = clock[0].date()
+    buy = {"kind": "buy", "day": day.isoformat(), "symbol": "AAA", "quantity": 5, "price": 100}
+    assert app.client.post("/api/paper/entries", json=buy, headers=HEADERS).status_code == 204
+    market.bars = [minute(day, "09:40", 80, 81)]  # shown before the level was set
+    url = "/api/paper/levels/AAA"
+    assert app.client.put(url, json={"stop": 90}, headers=HEADERS).status_code == 204
+    assert app.client.get("/api/paper").json()["holdings"][0]["stop"] == 90
+    market.bars += [minute(day, "10:00", 89, 91, 91)]
+    clock[0] += timedelta(minutes=20)
     for _ in range(2):
         body = app.client.get("/api/paper").json()
     (sale,) = [e for e in body["entries"] if e["kind"] == "sell"]
     assert (sale["day"], sale["price"], sale["quantity"], sale["note"]) == (
-        hit.isoformat(), 80.0, 5, "stop loss",
+        day.isoformat(), 90, 5, "stop loss",
     )
-    assert body["holdings"] == [] and body["cash"] == 900
-    refused = app.client.put("/api/paper/levels/AAA", json={"stop": 5}, headers=HEADERS)
-    assert refused.status_code == 409
+    assert body["holdings"] == [] and body["cash"] == 950
+    assert app.client.put(url, json={"stop": 5}, headers=HEADERS).status_code == 409
+
+
+def test_a_plan_switched_to_auto_is_bought_and_sold(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app, market, clock = paper_app(tmp_path, monkeypatch)
+    day = clock[0].date()
+    plan = {
+        "ticker": "AAA", "day": day.isoformat(), "rule": "gap fade", "entry_low": 99.9,
+        "entry_high": 100.1, "stop": 98, "target": 103, "shares": 5,
+        "valid_from": f"{day}T09:45:00", "valid_until": f"{day}T10:00:00",
+        "time_exit": f"{day}T15:55:00",
+    }
+
+    def arm(**changes: Any) -> int:
+        return app.client.post("/api/paper/auto", json={**plan, **changes}, headers=HEADERS
+                               ).status_code
+
+    def trades() -> list[dict[str, Any]]:
+        found: list[dict[str, Any]] = app.client.get("/api/paper/auto").json()["trades"]
+        return found
+
+    assert app.client.post("/api/paper/auto", json=plan).status_code == 403  # no CSRF header
+    assert arm(stop=101) == 422
+    assert arm(valid_until=f"{day}T09:48:00") == 409  # over before it was asked for
+    market.bars = [minute(day, "09:47", 99.9, 100.1)]
+    assert arm() == 204 and arm() == 409
+    assert [t["status"] for t in trades()] == ["waiting"]  # 09:47 had already been shown
+    market.bars += [minute(day, "09:55", 100, 100)]
+    clock[0] += timedelta(minutes=10)
+    assert [t["status"] for t in trades()] == ["bought"]
+    body = app.client.get("/api/paper").json()
+    assert body["cash"] == 500 and body["holdings"][0]["quantity"] == 5
+    assert app.store.paper_owners() == ["a@x.com"]
+    market.bars += [minute(day, "11:00", 102, 104, 102)]
+    clock[0] += timedelta(hours=2)
+    for _ in range(2):
+        (done,) = trades()
+    assert done["status"] == "closed" and "target" in done["note"]
+    body = app.client.get("/api/paper").json()
+    assert body["cash"] == 1015 and body["holdings"] == [] and len(body["entries"]) == 3
+    assert [e["note"] for e in body["entries"]][:2] == [
+        "auto: target 11:00", "auto: gap fade 09:55",
+    ]
+    assert app.store.paper_owners() == []
+
+
+def test_an_auto_trade_can_miss_be_turned_off_or_lack_cash(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app, market, clock = paper_app(tmp_path, monkeypatch)
+    day = clock[0].date()
+
+    def arm(ticker: str, shares: int = 5, until: str = "10:00") -> None:
+        plan = {
+            "ticker": ticker, "day": day.isoformat(), "rule": "gap fade", "entry_low": 99.9,
+            "entry_high": 100.1, "stop": 98, "target": 103, "shares": shares,
+            "valid_from": f"{day}T09:45:00", "valid_until": f"{day}T{until}:00",
+            "time_exit": f"{day}T15:55:00",
+        }
+        assert app.client.post("/api/paper/auto", json=plan, headers=HEADERS).status_code == 204
+
+    arm("BIG", shares=500)
+    arm("OFF")
+    off = app.client.get("/api/paper/auto").json()["trades"][0]["id"]
+    assert app.client.delete(f"/api/paper/auto/{off}", headers=HEADERS).status_code == 204
+    assert app.client.delete(f"/api/paper/auto/{off}", headers=HEADERS).status_code == 409
+    market.bars = [minute(day, "09:55", 100, 100)]
+    clock[0] += timedelta(minutes=10)
+    found = {t["symbol"]: t for t in app.client.get("/api/paper/auto").json()["trades"]}
+    assert found["OFF"]["status"] == "cancelled" and found["BIG"]["status"] == "refused"
+    assert "Not enough cash" in found["BIG"]["note"]
+    arm("MISS", until="10:15")
+    market.bars = []
+    clock[0] += timedelta(minutes=30)
+    assert app.client.get("/api/paper/auto").json()["trades"][0]["status"] == "missed"

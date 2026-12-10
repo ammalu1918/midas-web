@@ -277,8 +277,9 @@ export default function MyTrades() {
           )}
           {data.holdings.length > 0 && (
             <p className="muted">
-              All your shares of a stock are sold when it closes at or below the stop, or at or above the target, at that
-              closing price. A fall during the day does not count, and an overnight drop can sell well below the stop.
+              All your shares of a stock are sold when its price reaches the stop or the target during regular trading hours,
+              recorded about 15 minutes later. A stock that opens past one is sold at that price, so an overnight drop can
+              sell well below the stop.
               A percentage is measured from your average cost: the stop below it, the target above. Empty both boxes and press Set to
               remove them.
             </p>

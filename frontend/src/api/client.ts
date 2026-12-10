@@ -313,6 +313,25 @@ export const setPaperLevel = (symbol: string, stop: number | null, target: numbe
   apiPut<void>(`/api/paper/levels/${encodeURIComponent(symbol)}`, { stop, target })
 export const deletePaperEntry = (id: number) => apiDelete<void>(`/api/paper/entries/${id}`)
 
+/** A day plan the app buys and sells by itself, in pretend money. */
+export interface AutoTrade {
+  id: number
+  symbol: string
+  day: string
+  rule: string
+  status: 'waiting' | 'bought' | 'closed' | 'missed' | 'refused' | 'cancelled'
+  note: string
+}
+
+export const getAutoTrades = () => apiGet<{ trades: AutoTrade[] }>('/api/paper/auto')
+export const startAutoTrade = (
+  plan: { ticker: string; day: string } & Pick<
+    DayPlan['plans'][number],
+    'rule' | 'entry_low' | 'entry_high' | 'stop' | 'target' | 'shares' | 'valid_from' | 'valid_until' | 'time_exit'
+  >,
+) => apiPost<void>('/api/paper/auto', plan)
+export const stopAutoTrade = (id: number) => apiDelete<void>(`/api/paper/auto/${id}`)
+
 export interface NextDay {
   as_of: string | null
   picks: { ticker: string; close: number; volume_multiple: number }[]

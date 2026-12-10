@@ -170,7 +170,9 @@ agent server must be running a midas version with the `next_day` request.
 The Day plan page shows one session's pre-market gaps and the plans of four intraday rules: entry
 zone, stop, target, time exit and shares for a $10,000 account. All four rules failed their test
 (midas `docs/validation/day_trading.md`), and the bars are about 15 minutes late. No orders, no
-model, nothing saved. "Stop new plans" hides them in this browser. The agent server must be running
+model, nothing saved. "Stop new plans" hides them in this browser. "Add to portfolio" records a
+running plan of today as a pretend buy at the latest price, with its stop and target; those act on
+daily closes only, and nothing is sold at the end of the day. The agent server must be running
 a midas version with the `day_plan` request.
 
 ## Weekly job

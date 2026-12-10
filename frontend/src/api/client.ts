@@ -313,6 +313,23 @@ export const setPaperLevel = (symbol: string, stop: number | null, target: numbe
   apiPut<void>(`/api/paper/levels/${encodeURIComponent(symbol)}`, { stop, target })
 export const deletePaperEntry = (id: number) => apiDelete<void>(`/api/paper/entries/${id}`)
 
+export interface NextDay {
+  as_of: string | null
+  picks: { ticker: string; close: number; volume_multiple: number }[]
+  record: {
+    from: string
+    days: number
+    trades: number
+    mean: number
+    market: number
+    hit: number
+    rows: { day: string; tickers: string[]; return: number; market: number }[]
+  }
+  problems: string[]
+}
+
+export const getNextDay = () => apiGet<NextDay>('/api/next-day')
+export const updateNextDay = () => apiPost<NextDay>('/api/next-day/update', {})
 export const getTrackRecord = () => apiGet<TrackRecord>('/api/track-record')
 /** Saved momentum top 10s, each measured five trading days on. */
 export const getMomentumWeek = () => apiGet<TrackRecord>('/api/momentum-week')

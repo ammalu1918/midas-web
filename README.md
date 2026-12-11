@@ -220,7 +220,8 @@ The end-to-end smoke test alone: `uv run --project backend pytest backend/tests/
 - A weekly report is dated the last Friday before today (UTC) and reused until the next Friday is
   over. Refresh the agent's data after Friday's close before the first request, or the report is
   saved without Friday's prices.
-- Watchlists hold up to 20 symbols per user. Viewing one never starts a report.
+- Watchlists hold up to 20 symbols per user, each with its price and change on the day (about 15
+  minutes late). "Analyze" there, or on a stock's page, starts a ticker report; viewing never does.
 - The track record compares each week's first default report's buy picks with SPY, using
   split-adjusted Polygon closes up to the previous day. It leaves out dividends, costs and stop-loss
   exits, so it is not a trading result. Check your Polygon plan's limits and terms.

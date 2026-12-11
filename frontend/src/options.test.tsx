@@ -61,41 +61,7 @@ describe('layout options', () => {
     renderApp('/weekly')
     await userEvent.click(await screen.findByRole('button', { name: 'Collapse menu' }))
     expect(screen.getByRole('button', { name: 'Expand menu' })).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getByRole('link', { name: 'Ticker' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Watchlist' })).toBeInTheDocument()
   })
 })
 
-describe('recent tickers', () => {
-  const start = http.post('/api/reports/ticker', () =>
-    HttpResponse.json({ id: 't1', kind: 'ticker', status: 'rejected', message: 'no' }, { status: 202 }),
-  )
-
-  it('remembers symbols per user, refills the box without starting, and clears', async () => {
-    let started = 0
-    server.use(signedIn(), start)
-    server.events.on('request:start', ({ request }) => {
-      if (request.method === 'POST') started++
-    })
-    const first = renderApp('/ticker')
-    const box = await screen.findByLabelText('Ticker symbol')
-    await userEvent.type(box, 'aapl')
-    await userEvent.click(screen.getByRole('button', { name: 'Get report' }))
-    await userEvent.clear(box)
-    await userEvent.click(screen.getByRole('button', { name: 'AAPL' }))
-    expect(box).toHaveValue('AAPL')
-    expect(started).toBe(1)
-    first.unmount()
-
-    server.use(signedIn('b@example.com'))
-    const other = renderApp('/ticker')
-    await screen.findByText('b@example.com')
-    expect(screen.queryByRole('button', { name: 'AAPL' })).not.toBeInTheDocument()
-    other.unmount()
-
-    server.use(signedIn())
-    renderApp('/ticker')
-    await userEvent.click(await screen.findByRole('button', { name: 'Clear recent' }))
-    expect(screen.queryByRole('button', { name: 'AAPL' })).not.toBeInTheDocument()
-    server.events.removeAllListeners()
-  })
-})

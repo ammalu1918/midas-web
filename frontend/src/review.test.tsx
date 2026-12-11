@@ -46,25 +46,6 @@ describe('leaving a page while a report runs', () => {
     expect(window.sessionStorage.length).toBe(0)
   })
 
-  it('retries the symbol that failed, not what has been typed since', async () => {
-    const sent: unknown[] = []
-    server.use(
-      signedIn,
-      http.post('/api/reports/ticker', async ({ request }) => {
-        sent.push(await request.json())
-        return HttpResponse.json({ id: 't', kind: 'ticker', status: 'rejected', message: 'no' })
-      }),
-    )
-    renderApp('/ticker')
-    const box = await screen.findByLabelText('Ticker symbol')
-    await userEvent.type(box, 'aapl')
-    await userEvent.click(screen.getByRole('button', { name: 'Get report' }))
-    await screen.findByRole('button', { name: 'Try again' })
-    await userEvent.clear(box)
-    await userEvent.type(box, 'msft')
-    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
-    await vi.waitFor(() => expect(sent).toEqual([{ ticker: 'AAPL' }, { ticker: 'AAPL' }]))
-  })
 })
 
 describe('remembered preferences', () => {

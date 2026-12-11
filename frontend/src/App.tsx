@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom'
+import { Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthContext'
 import RequireAdmin from './components/RequireAdmin'
 import RequireAuth from './components/RequireAuth'
@@ -10,17 +10,10 @@ import Login from './pages/Login'
 import Market from './pages/Market'
 import MyTrades from './pages/MyTrades'
 import Stock from './pages/Stock'
-import Ticker from './pages/Ticker'
 import Costs from './pages/Costs'
 import TrackRecord from './pages/TrackRecord'
 import Watchlist from './pages/Watchlist'
 import Weekly from './pages/Weekly'
-
-function TickerRoute() {
-  const [params] = useSearchParams()
-  const { key } = useLocation()
-  return <Ticker initialSymbol={params.get('symbol') ?? ''} searchId={key} />
-}
 
 function StockRoute() {
   const { symbol = '' } = useParams()
@@ -38,7 +31,6 @@ export default function App() {
             <Route path="/weekly" element={<Weekly />} />
             <Route path="/market" element={<Market />} />
             <Route path="/day-plan" element={<DayPlan />} />
-            <Route path="/ticker" element={<TickerRoute />} />
             <Route path="/stocks/:symbol" element={<StockRoute />} />
             <Route path="/watchlist" element={<Watchlist />} />
             <Route path="/history" element={<History />} />

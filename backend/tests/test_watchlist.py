@@ -110,3 +110,21 @@ def test_database_from_the_first_version_is_upgraded_without_losing_reports(tmp_
     assert upgraded.watch(ALICE, "AAPL", NOW, MAX_SYMBOLS)
     old = upgraded.get_visible("w1", ALICE)
     assert old is not None and (old.shortlist, old.team) == (10, False)
+
+
+class Quotes:
+    async def quotes(self, symbols: list[str]) -> dict[str, dict[str, float]]:
+        return {s: {"price": 10.0, "change_pct": 2.0} for s in symbols if s == "AAPL"}
+
+
+def test_quotes_are_for_the_watched_symbols_only(tmp_path: Path) -> None:
+    client, verifier, _, _ = api(tmp_path)
+    client.app.state.market = Quotes()  # type: ignore[attr-defined]
+    client.app.state.prices = None  # type: ignore[attr-defined]
+    assert client.get("/api/watchlist/quotes").status_code == 401
+    sign_in(client, verifier, ALICE)
+    add(client, "AAPL")
+    add(client, "MSFT")
+    assert client.get("/api/watchlist/quotes").json() == {
+        "quotes": {"AAPL": {"price": 10.0, "change_pct": 2.0}}
+    }

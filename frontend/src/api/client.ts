@@ -278,6 +278,8 @@ export const getStockPrices = (symbol: string, years = 1) =>
 export const getStock = (symbol: string) => apiGet<StockHistory>(`/api/stocks/${encodeURIComponent(symbol)}`)
 
 export const getWatchlist = () => apiGet<Watchlist>('/api/watchlist')
+/** Latest prices, about 15 minutes late; a symbol without one is left out. */
+export const getWatchlistQuotes = () => apiGet<{ quotes: Record<string, { price: number; change_pct: number }> }>('/api/watchlist/quotes')
 export const addToWatchlist = (symbol: string) => apiPost<Watchlist>('/api/watchlist', { symbol })
 export const removeFromWatchlist = (symbol: string) =>
   request<void>(`/api/watchlist/${encodeURIComponent(symbol)}`, 'DELETE')

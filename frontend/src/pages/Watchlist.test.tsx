@@ -39,9 +39,24 @@ describe('watchlist', () => {
     expect(await screen.findByText('Saved body')).toBeInTheDocument()
     expect(screen.getByText('No report yet')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Open MSFT report' })).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('link', { name: 'Analyze MSFT' }))
-    expect(await screen.findByLabelText('Ticker symbol')).toHaveValue('MSFT')
     expect(posts).toEqual([])
+  })
+
+  it('shows prices and analyzes a symbol where it is', async () => {
+    server.use(
+      http.get('/api/watchlist/quotes', () =>
+        HttpResponse.json({ quotes: { AAPL: { price: 210.5, change_pct: -1.25 } } }),
+      ),
+      http.post('/api/reports/ticker', () =>
+        HttpResponse.json({ id: 't1', kind: 'ticker', status: 'completed', report: { markdown: 'Fresh body' } }, { status: 202 }),
+      ),
+    )
+    setup(watched('AAPL'), watched('MSFT'))
+    expect(await screen.findByText('-1.25%')).toHaveClass('down')
+    expect(screen.getByText('$210.50')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Analyze AAPL' }))
+    expect(await screen.findByText('Fresh body')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'AAPL analysis' })).toBeInTheDocument()
   })
 
   it('adds and removes symbols', async () => {

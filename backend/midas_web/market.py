@@ -27,6 +27,7 @@ TIMEOUT_SECONDS = 30.0
 MAX_AGE = timedelta(minutes=14)
 RETRY_AFTER = timedelta(seconds=60)
 BARS_MAX_AGE = timedelta(seconds=50)
+QUOTES_MAX_AGE = timedelta(seconds=55)
 STOCKS_MAX_AGE = timedelta(hours=24)
 INDICES = (("S&P 500", "SPY"), ("Dow", "DIA"), ("Nasdaq Composite", "ONEQ"))
 MIN_PRICE = 5.0
@@ -62,6 +63,7 @@ class MarketService:
         self._quotes: dict[str, tuple[datetime, dict[str, Any] | None]] = {}
         self._splits: dict[str, tuple[datetime, list[tuple[date, float]]]] = {}
         self._bars: dict[tuple[str, date, date], tuple[datetime, list[Bar]]] = {}
+        self._watched: dict[str, tuple[datetime, dict[str, dict[str, float]]]] = {}
 
     async def aclose(self) -> None:
         if self._owns_http:
@@ -107,6 +109,25 @@ class MarketService:
         self._quotes = {s: q for s, q in self._quotes.items() if now - q[0] < MAX_AGE}
         self._quotes[symbol] = (now, quote)
         return quote
+
+    async def quotes(self, symbols: list[str]) -> dict[str, dict[str, float]]:
+        """Each symbol's latest price and change on the day, delayed as the plan is. A symbol
+        with neither, or all of them when the source fails, is left out."""
+        wanted = ",".join(sorted(symbols))
+        if not wanted:
+            return {}
+        now = self._clock()
+        kept = self._watched.get(wanted)
+        if kept and now - kept[0] < QUOTES_MAX_AGE:
+            return kept[1]
+        try:
+            rows = _rows(await self._get(_SNAPSHOT, {"tickers": wanted}))
+        except _Failed:
+            return {}
+        found = {r["symbol"]: {"price": r["price"], "change_pct": r["change_pct"]} for r in rows}
+        self._watched = {k: v for k, v in self._watched.items() if now - v[0] < QUOTES_MAX_AGE}
+        self._watched[wanted] = (now, found)
+        return found
 
     async def minute_bars(self, symbol: str, start: date, end: date) -> list[Bar] | None:
         """Regular-session minutes as traded, oldest first, as late as the plan delivers them;

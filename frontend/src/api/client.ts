@@ -382,6 +382,35 @@ export interface CorePlan {
 
 export const getCorePlan = (active: number) => apiGet<CorePlan>(`/api/plan?active=${active}`)
 export const applyCorePlan = (active: number) => apiPost<void>('/api/plan/apply', { active })
+/** What moved last week and what is scheduled. Changes are percent unless said otherwise. */
+export interface Outlook {
+  configured: boolean
+  events: { day: string; name: string }[]
+  /** The saved event dates end within the span shown. */
+  events_short: boolean
+  market: {
+    week_to: string | null
+    spy: number | null
+    dollar: number | null
+    /** Changes in percentage points. */
+    yields: { as_of: string; rates: { name: string; value: number; change: number }[] } | null
+    inflation: { month: string; all: number; core: number } | null
+    breadth: { up: number; down: number } | null
+    sectors: { symbol: string; name: string; change: number | null }[]
+  } | null
+  holdings: {
+    symbol: string
+    price: number | null
+    stop: number | null
+    target: number | null
+    at_risk: number | null
+    value: number | null
+    headlines: { title: string; url: string; day: string }[]
+  }[]
+  picks: { as_of: string; symbols: string[] } | null
+}
+
+export const getOutlook = () => apiGet<Outlook>('/api/outlook')
 export const getDayPlan = (day: string) => apiGet<DayPlan>(`/api/day-plan?day=${encodeURIComponent(day || 'latest')}`)
 export const getTrackRecord = () => apiGet<TrackRecord>('/api/track-record')
 /** Saved momentum top 10s, each measured five trading days on. */

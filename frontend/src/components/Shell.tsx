@@ -23,6 +23,7 @@ const MENU: { title: string; items: [string, string, string][] }[] = [
   {
     title: 'Research',
     items: [
+      ['/week-ahead', 'Week ahead', '▤'],
       ['/market', 'Market', '⇅'],
       ['/watchlist', 'Watchlist', '◎'],
     ],

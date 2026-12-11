@@ -129,6 +129,20 @@ class MarketService:
         self._watched[wanted] = (now, found)
         return found
 
+    async def results(self, path: str, params: dict[str, str]) -> list[dict[str, Any]] | None:
+        """The rows of one answer from the price source; None if it cannot be had."""
+        try:
+            return _results(await self._get(path, params), "results")
+        except _Failed:
+            return None
+
+    async def stocks(self) -> frozenset[str] | None:
+        """US-listed common stocks; None if the list cannot be had."""
+        try:
+            return await self._common_stocks()
+        except _Failed:
+            return None
+
     async def minute_bars(self, symbol: str, start: date, end: date) -> list[Bar] | None:
         """Regular-session minutes as traded, oldest first, as late as the plan delivers them;
         None if they cannot be had. A long range is cut short at the far end."""

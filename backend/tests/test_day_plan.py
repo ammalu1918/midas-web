@@ -1,8 +1,11 @@
 """The day-plan endpoint, against a stand-in agent. No network."""
 
+import asyncio
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from midas_web.day_plan import DayPlans, slot
 from test_track_record import App
 
 PLAN = {
@@ -32,7 +35,7 @@ class Agent:
         return "completed", None, self.data
 
 
-def test_the_plans_are_passed_on_and_kept_for_a_minute(tmp_path: Path) -> None:
+def test_the_plans_are_passed_on_and_kept(tmp_path: Path) -> None:
     app, agent = App(tmp_path), Agent()
     app.client.app.state.agent = agent  # type: ignore[attr-defined]
     assert app.client.get("/api/day-plan").json() == ANSWER
@@ -43,3 +46,26 @@ def test_the_plans_are_passed_on_and_kept_for_a_minute(tmp_path: Path) -> None:
     assert app.client.get("/api/day-plan?day=2026-12-09").status_code == 503
     app.client.cookies.clear()
     assert app.client.get("/api/day-plan").status_code == 401
+
+
+def test_a_refresh_replaces_what_requests_are_answered_with(tmp_path: Path) -> None:
+    app, agent = App(tmp_path), Agent()
+    app.client.app.state.agent = agent  # type: ignore[attr-defined]
+    plans: DayPlans = app.client.app.state.day_plans  # type: ignore[attr-defined]
+    asyncio.run(plans.refresh(agent))  # type: ignore[arg-type]
+    agent.data = {**ANSWER, "names": 99}
+    assert app.client.get("/api/day-plan").json() == ANSWER  # at once, without asking
+    assert app.client.get("/api/day-plan?day=2026-12-10").json() == ANSWER  # the same day
+    assert agent.asked == ["latest"]
+    asyncio.run(plans.refresh(agent))  # type: ignore[arg-type]
+    assert app.client.get("/api/day-plan").json()["names"] == 99
+
+
+def test_refreshes_fall_two_minutes_past_each_half_hour() -> None:
+    def due(hour: int, minute: int) -> tuple[int, int]:
+        found = slot(datetime(2026, 12, 10, hour, minute, 30, tzinfo=UTC))
+        return found.hour, found.minute
+
+    assert [due(10, 1), due(10, 2), due(10, 31), due(10, 32)] == [
+        (9, 30), (10, 0), (10, 0), (10, 30),
+    ]

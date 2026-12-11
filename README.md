@@ -164,6 +164,10 @@ zone, stop, target, time exit and shares for a $10,000 account. All four rules f
 (midas `docs/validation/day_trading.md`), and the bars are about 15 minutes late. No orders and no
 model. "Stop new plans" hides the plans in this browser; it does not turn auto trades off.
 
+The app asks the agent for the latest day at start and at two minutes past each half hour, keeps
+it in memory and answers the page from there, so a plan can be up to half an hour old on top of the
+delay. A day asked for by date is kept for half an hour.
+
 "Auto trade" buys a plan in the paper portfolio if the price trades in the entry zone before the
 plan runs out, then sells at the stop, the target or the time exit. It acts only on prices not yet
 shown when it was switched on, so it must be switched on before the plan runs out. "Add to

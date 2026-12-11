@@ -16,6 +16,7 @@ from midas_web.admin import build_admin_router
 from midas_web.api import register_error_handlers
 from midas_web.auth import GoogleOidcVerifier, OidcVerifier, build_router
 from midas_web.config import Settings
+from midas_web.day_plan import DayPlans
 from midas_web.day_plan import build_router as build_day_plan_router
 from midas_web.decisions import build_router as build_decisions_router
 from midas_web.jobs import JobService
@@ -63,12 +64,15 @@ def create_app(
     if market is None and settings.polygon_api_key:
         market = owned_market = MarketService(settings.polygon_api_key)
 
+    day_plans = DayPlans()
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         poller = asyncio.create_task(jobs.run_poller())
         trader = None
         if market is not None and jobs.store is not None:
             trader = asyncio.create_task(auto.run(jobs.store, market))
+        planner = None if agent is None else asyncio.create_task(day_plans.run(agent))
         try:
             yield
         finally:
@@ -79,6 +83,10 @@ def create_app(
                 trader.cancel()
                 with suppress(asyncio.CancelledError):
                     await trader
+            if planner is not None:
+                planner.cancel()
+                with suppress(asyncio.CancelledError):
+                    await planner
             if agent is not None:
                 await agent.aclose()
             if owned is not None:
@@ -96,6 +104,7 @@ def create_app(
     app.state.prices = prices
     app.state.market = market
     app.state.agent = agent
+    app.state.day_plans = day_plans
     register_error_handlers(app)
     app.add_middleware(
         SessionMiddleware,

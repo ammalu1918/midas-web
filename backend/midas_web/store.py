@@ -556,6 +556,18 @@ class ReportStore:
                 )
         return True
 
+    def add_paper(
+        self, owner: str, new: list[Entry], check: Callable[[list[Entry]], None]
+    ) -> None:
+        """Add several entries, in order, only if `check` accepts them all together."""
+        with self._db() as db:
+            db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 1))", (owner,))
+            check([*_paper(db, owner), *new])
+            for entry in new:
+                _insert_entry(db, owner, entry)
+                if entry.kind == "sell":
+                    _drop_level(db, owner, entry.symbol)
+
     def paper_levels(self, owner: str) -> dict[str, Level]:
         with self._db() as db:
             rows = db.execute(

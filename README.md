@@ -175,6 +175,15 @@ portfolio" instead records a buy now, at the latest price, with the plan's stop 
 sells that at the end of the day. The agent server must be running a midas version with the
 `day_plan` request.
 
+## My plan
+
+The My plan page splits the paper portfolio into an index core (SPY) and a momentum part of 0 to
+50%, 20% to begin with. The momentum part follows the newest saved momentum report: an equal slot
+for each place on its shortlist, and a slot with no Buy stays in cash. Holdings not on the list are
+sold, except ones an auto trade is working on. The page shows the trades; they are recorded only
+when asked, all together, and only from a report at most 10 days old. The mix as a whole has not
+been backtested.
+
 ## Weekly job
 
 So that no week is missed on the Weekly page's momentum results, run this on Saturdays, with the database and the agent server up:

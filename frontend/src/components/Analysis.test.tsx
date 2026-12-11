@@ -61,7 +61,8 @@ describe('analysis of one symbol', () => {
     )
     renderPage()
     await submit()
-    expect(await screen.findByText('Queued…')).toBeInTheDocument()
+    // "Queued" is gone within one poll: the next stage is what can be waited for.
+    expect(await screen.findByText('Researching, this can take a few minutes…')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Analyze' })).toBeDisabled()
     expect(await screen.findByRole('heading', { name: 'AAPL report' })).toBeInTheDocument()
     expect(received).toEqual([{ ticker: 'AAPL' }])

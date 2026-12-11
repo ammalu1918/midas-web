@@ -360,6 +360,28 @@ export interface DayPlan {
   }[]
 }
 
+/** An index core plus a capped momentum part of the paper portfolio. */
+export interface CorePlan {
+  active: number
+  /** The date of the momentum report followed; null when there is none. */
+  as_of: string | null
+  stale: boolean
+  total: number | null
+  rows: {
+    symbol: string
+    part: 'core' | 'momentum' | 'off the list'
+    price: number
+    value: number
+    target: number
+    action: 'buy' | 'sell' | null
+    quantity: number
+  }[]
+  /** Symbols an auto trade is working on, which the plan does not touch. */
+  left_alone: string[]
+}
+
+export const getCorePlan = (active: number) => apiGet<CorePlan>(`/api/plan?active=${active}`)
+export const applyCorePlan = (active: number) => apiPost<void>('/api/plan/apply', { active })
 export const getDayPlan = (day: string) => apiGet<DayPlan>(`/api/day-plan?day=${encodeURIComponent(day || 'latest')}`)
 export const getTrackRecord = () => apiGet<TrackRecord>('/api/track-record')
 /** Saved momentum top 10s, each measured five trading days on. */

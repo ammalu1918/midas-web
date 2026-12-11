@@ -30,6 +30,7 @@ const MENU: { title: string; items: [string, string, string][] }[] = [
   {
     title: 'Performance',
     items: [
+      ['/plan', 'My plan', '◈'],
       ['/portfolio', 'Paper portfolio', '◫'],
       ['/track-record', 'Track record', '↗'],
       ['/history', 'History', '≡'],

@@ -1,11 +1,11 @@
 """The index core and momentum part of the paper portfolio. No network."""
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
-from midas_web import plan
+from midas_web import auto, plan
 from midas_web.plan import Picks, trades
 from test_protection import HEADERS
 from test_track_record import App
@@ -61,6 +61,11 @@ def test_the_newest_momentum_report_is_traded_once_asked(
     assert client.get("/api/plan").json()["stale"]
     assert client.post("/api/plan/apply", json=apply, headers=HEADERS).status_code == 409
     chosen[0] = Picks(today, 1, ["AAA"])
+    evening = datetime(2026, 12, 10, 3, 0, tzinfo=UTC)
+    monkeypatch.setattr(auto, "now", lambda: evening)
+    refused = client.post("/api/plan/apply", json=apply, headers=HEADERS)
+    assert refused.status_code == 409 and "market is open" in refused.json()["error"]["message"]
+    monkeypatch.setattr(auto, "now", lambda: datetime(2026, 12, 10, 16, 0, tzinfo=UTC))
     assert client.get("/api/plan?active=60").status_code == 422
     assert client.post("/api/plan/apply", json=apply).status_code == 403  # no CSRF header
     assert client.post("/api/plan/apply", json=apply, headers=HEADERS).status_code == 204

@@ -7,13 +7,14 @@ page shows the trades, and they are recorded when the person asks.
 
 import math
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+from midas_web import auto
 from midas_web.api import api_error, require_user, require_user_csrf
 from midas_web.ledger import Entry, Refused, replay
 from midas_web.paper import MAX_ENTRIES, _act, _price, _splits, today
@@ -27,6 +28,8 @@ STALE = timedelta(days=10)  # an older momentum report is not traded on
 SMALL = 0.01  # of the total: a difference under this, or under $50, is left alone
 SMALL_DOLLARS = 50.0
 _NEW = 2**62  # sorts last on its day until the database numbers it
+# Eastern. Outside these hours the latest price can be an earlier day's: no trading on it.
+FIRST_PRICE, CLOSE = time(9, 45), time(16)
 
 
 @dataclass(frozen=True)
@@ -150,6 +153,11 @@ def build_router() -> APIRouter:
         body: ApplyRequest, request: Request, user: str = Depends(require_user_csrf)
     ) -> None:
         """Record the plan's trades at the latest prices, all of them or none."""
+        now = auto.eastern(auto.now())
+        if now.weekday() >= 5 or not FIRST_PRICE <= now.time() < CLOSE:
+            raise api_error(
+                409, "REFUSED", "Record these while the market is open, 9:45 AM to 4 PM Eastern."
+            )
         plan = await _plan(request, user, body.active)
         if plan["as_of"] is None or plan["stale"]:
             raise api_error(409, "REFUSED", "Run a new momentum report first.")

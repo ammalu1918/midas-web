@@ -181,7 +181,7 @@ The My plan page splits the paper portfolio into an index core (SPY) and a momen
 50%, 20% to begin with. The momentum part follows the newest saved momentum report: an equal slot
 for each place on its shortlist, and a slot with no Buy stays in cash. Holdings not on the list are
 sold, except ones an auto trade is working on. The page shows the trades; they are recorded only
-when asked, all together, and only from a report at most 10 days old. The mix as a whole has not
+when asked, all together, only from a report at most 10 days old, and only while the market is open. The mix as a whole has not
 been backtested.
 
 ## Weekly job

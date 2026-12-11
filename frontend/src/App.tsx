@@ -14,6 +14,7 @@ import Stock from './pages/Stock'
 import Costs from './pages/Costs'
 import TrackRecord from './pages/TrackRecord'
 import Watchlist from './pages/Watchlist'
+import WeekAhead from './pages/WeekAhead'
 import Weekly from './pages/Weekly'
 
 function StockRoute() {
@@ -32,6 +33,7 @@ export default function App() {
             <Route path="/weekly" element={<Weekly />} />
             <Route path="/market" element={<Market />} />
             <Route path="/day-plan" element={<DayPlan />} />
+            <Route path="/week-ahead" element={<WeekAhead />} />
             <Route path="/stocks/:symbol" element={<StockRoute />} />
             <Route path="/watchlist" element={<Watchlist />} />
             <Route path="/history" element={<History />} />

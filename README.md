@@ -184,6 +184,18 @@ sold, except ones an auto trade is working on. The page shows the trades; they a
 when asked, all together, only from a report at most 10 days old, and only while the market is open. The mix as a whole has not
 been backtested.
 
+## Week ahead
+
+The Week ahead page shows what moved in the last five sessions and what is scheduled: 2- and
+10-year Treasury yields, consumer prices over a year, a dollar fund (UUP), how many liquid stocks
+rose and fell, the eleven sector funds, each holding's stop, target and possible loss, its latest
+headlines, and the newest momentum picks. No model and no forecast. Earnings dates are not
+included (the price plan has none). The Fed and CPI dates are a list in `outlook.py`, taken from
+federalreserve.gov and bls.gov; add a year to it when the page says it is running out.
+
+With `MIDAS_WEB_MIDAS_DIR` set to the midas checkout, the app does the weekly job below by itself:
+each weekend, or when it next starts, it refreshes the agent's data and saves the momentum top 10.
+
 ## Weekly job
 
 So that no week is missed on the Weekly page's momentum results, run this on Saturdays, with the database and the agent server up:

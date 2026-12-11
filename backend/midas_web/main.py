@@ -10,7 +10,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from starlette.middleware.sessions import SessionMiddleware
 
-from midas_web import auto
+from midas_web import auto, saturday
 from midas_web.a2a_client import A2AClient
 from midas_web.admin import build_admin_router
 from midas_web.api import register_error_handlers
@@ -22,6 +22,7 @@ from midas_web.decisions import build_router as build_decisions_router
 from midas_web.jobs import JobService
 from midas_web.market import MarketService
 from midas_web.market import build_router as build_market_router
+from midas_web.outlook import build_router as build_outlook_router
 from midas_web.paper import build_router as build_paper_router
 from midas_web.performance import build_router as build_performance_router
 from midas_web.plan import build_router as build_plan_router
@@ -74,6 +75,10 @@ def create_app(
         if market is not None and jobs.store is not None:
             trader = asyncio.create_task(auto.run(jobs.store, market))
         planner = None if agent is None else asyncio.create_task(day_plans.run(agent))
+        weekly = None
+        if agent is not None and jobs.store is not None and settings.midas_dir:
+            weekly = asyncio.create_task(
+                saturday.run(jobs.store, jobs, Path(settings.midas_dir)))
         try:
             yield
         finally:
@@ -88,6 +93,10 @@ def create_app(
                 planner.cancel()
                 with suppress(asyncio.CancelledError):
                     await planner
+            if weekly is not None:
+                weekly.cancel()
+                with suppress(asyncio.CancelledError):
+                    await weekly
             if agent is not None:
                 await agent.aclose()
             if owned is not None:
@@ -125,6 +134,7 @@ def create_app(
     app.include_router(build_market_router())
     app.include_router(build_paper_router())
     app.include_router(build_plan_router())
+    app.include_router(build_outlook_router())
     app.include_router(build_day_plan_router())
 
     @app.get("/api/health")

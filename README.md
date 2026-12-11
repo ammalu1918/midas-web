@@ -164,12 +164,25 @@ zone, stop, target, time exit and shares for a $10,000 account. All four rules f
 (midas `docs/validation/day_trading.md`), and the bars are about 15 minutes late. No orders and no
 model. "Stop new plans" hides the plans in this browser; it does not turn auto trades off.
 
+The app asks the agent for the latest day at start and at two minutes past each half hour, keeps
+it in memory and answers the page from there, so a plan can be up to half an hour old on top of the
+delay. A day asked for by date is kept for half an hour.
+
 "Auto trade" buys a plan in the paper portfolio if the price trades in the entry zone before the
 plan runs out, then sells at the stop, the target or the time exit. It acts only on prices not yet
 shown when it was switched on, so it must be switched on before the plan runs out. "Add to
 portfolio" instead records a buy now, at the latest price, with the plan's stop and target; nothing
 sells that at the end of the day. The agent server must be running a midas version with the
 `day_plan` request.
+
+## My plan
+
+The My plan page splits the paper portfolio into an index core (SPY) and a momentum part of 0 to
+50%, 20% to begin with. The momentum part follows the newest saved momentum report: an equal slot
+for each place on its shortlist, and a slot with no Buy stays in cash. Holdings not on the list are
+sold, except ones an auto trade is working on. The page shows the trades; they are recorded only
+when asked, all together, only from a report at most 10 days old, and only while the market is open. The mix as a whole has not
+been backtested.
 
 ## Weekly job
 
@@ -220,7 +233,8 @@ The end-to-end smoke test alone: `uv run --project backend pytest backend/tests/
 - A weekly report is dated the last Friday before today (UTC) and reused until the next Friday is
   over. Refresh the agent's data after Friday's close before the first request, or the report is
   saved without Friday's prices.
-- Watchlists hold up to 20 symbols per user. Viewing one never starts a report.
+- Watchlists hold up to 20 symbols per user, each with its price and change on the day (about 15
+  minutes late). "Analyze" there, or on a stock's page, starts a ticker report; viewing never does.
 - The track record compares each week's first default report's buy picks with SPY, using
   split-adjusted Polygon closes up to the previous day. It leaves out dividends, costs and stop-loss
   exits, so it is not a trading result. Check your Polygon plan's limits and terms.

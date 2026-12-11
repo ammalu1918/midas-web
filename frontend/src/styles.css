@@ -251,3 +251,4 @@ button.link { background: none; border: 0; color: var(--muted); padding: 0.25rem
 .levels { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .levels input { width: 9.5rem; }
 .levels small { flex-basis: 100%; }
+.history-list .quote { margin-left: 0.5rem; font-variant-numeric: tabular-nums; }

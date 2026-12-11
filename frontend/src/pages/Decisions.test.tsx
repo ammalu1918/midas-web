@@ -40,6 +40,7 @@ function setup(path: string, answer: object = decisions) {
     http.get('/api/reports', () => HttpResponse.json({ reports: [report] })),
     http.get('/api/reports/w', () => HttpResponse.json({ ...report, markdown: 'Body text' })),
     http.get('/api/reports/w/decisions', () => HttpResponse.json(answer)),
+    http.get('/api/watchlist', () => HttpResponse.json({ symbols: [{ symbol: 'TOP', latest: null }], limit: 20 })),
     http.get('/api/stocks/TOP', () =>
       HttpResponse.json({
         symbol: 'TOP',
@@ -106,7 +107,7 @@ describe('decision view', () => {
 
   it.each([
     ['/weekly', /^Get the weekly/],
-    ['/ticker', 'Get report'],
+    ['/watchlist', 'Analyze TOP'],
   ])('keeps the report on %s after visiting a stock page and going back', async (path, button) => {
     const job = { id: 'w', kind: 'weekly', status: 'completed', report: { markdown: 'Body text' } }
     server.use(
@@ -114,11 +115,10 @@ describe('decision view', () => {
       http.get('/api/jobs/w', () => HttpResponse.json(job)),
     )
     setup(path)
-    if (path === '/ticker') await userEvent.type(await screen.findByLabelText('Ticker symbol'), 'TOP')
     await userEvent.click(await screen.findByRole('button', { name: button }))
     await userEvent.click(within(await screen.findByRole('table', { name: 'Buy' })).getByRole('link', { name: 'TOP' }))
     await screen.findByRole('heading', { level: 1, name: 'TOP' })
-    await userEvent.click(screen.getByRole('link', { name: path === '/ticker' ? 'Ticker' : /Weekly top 10/ }))
+    await userEvent.click(screen.getByRole('link', { name: path === '/watchlist' ? 'Watchlist' : /Weekly top 10/ }))
     expect(await screen.findByText('Body text')).toBeInTheDocument()
     expect(await screen.findByRole('region', { name: 'Ranked results' })).toBeInTheDocument()
   })
@@ -272,7 +272,7 @@ describe('decision view', () => {
     expect(screen.queryByText('Cited figures')).not.toBeInTheDocument()
     const dates = screen.getAllByRole('rowheader', { name: /2026-/ }).map((c) => c.textContent)
     expect(dates).toEqual(['2026-11-30', '2026-11-23'])
-    expect(screen.getByRole('link', { name: 'Analyze TOP' })).toHaveAttribute('href', '/ticker?symbol=TOP')
+    expect(screen.getByRole('button', { name: 'Analyze TOP' })).toBeEnabled()
   })
 
   it('shows the screen facts of each call and the names the sector cap passed over', async () => {

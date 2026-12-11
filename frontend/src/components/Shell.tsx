@@ -24,13 +24,13 @@ const MENU: { title: string; items: [string, string, string][] }[] = [
     title: 'Research',
     items: [
       ['/market', 'Market', '⇅'],
-      ['/ticker', 'Ticker', '⌕'],
       ['/watchlist', 'Watchlist', '◎'],
     ],
   },
   {
     title: 'Performance',
     items: [
+      ['/plan', 'My plan', '◈'],
       ['/portfolio', 'Paper portfolio', '◫'],
       ['/track-record', 'Track record', '↗'],
       ['/history', 'History', '≡'],
@@ -53,13 +53,13 @@ export default function Shell() {
     document.documentElement.dataset.theme = theme
   }, [theme])
 
-  // Only fills in the ticker page: a report costs agent time, so the user still starts it.
+  // Only opens the stock's page: a report costs agent time, so the user still starts it.
   const search = (e: FormEvent) => {
     e.preventDefault()
     const symbol = query.trim()
     if (!symbol) return
     setQuery('')
-    void navigate(`/ticker?symbol=${encodeURIComponent(symbol)}`)
+    void navigate(`/stocks/${encodeURIComponent(symbol.toUpperCase())}`)
   }
 
   return (

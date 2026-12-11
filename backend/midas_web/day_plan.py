@@ -1,9 +1,10 @@
 """The agent's day-trade plans, from rules that failed their test. Nothing is saved here."""
 
 import asyncio
+import logging
 import time
 from collections.abc import Awaitable, Callable
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -12,7 +13,14 @@ from pydantic import BaseModel, ValidationError
 from midas_web.a2a_client import A2AClient, AgentUnavailable
 from midas_web.api import api_error, require_user
 
-KEEP_SECONDS = 60.0
+log = logging.getLogger(__name__)
+
+# The latest day is asked for at two minutes past each half hour, so that the first plans, of
+# 9:45, are in at 10:02 Eastern while they can still be switched to auto trade.
+PAST = timedelta(minutes=2)
+RETRY_SECONDS = 300.0
+LOOK_SECONDS = 20.0
+KEEP_SECONDS = 1800.0  # a day asked for by date
 WAIT_SECONDS = 90.0
 POLL_SECONDS = 1.0
 _BUSY = "The agent is busy, probably with a report. Try again in a few minutes."
@@ -85,10 +93,67 @@ async def answered(
         await asyncio.sleep(POLL_SECONDS)
 
 
+def slot(moment: datetime) -> datetime:
+    """The half hour whose refresh is the latest one due."""
+    due = moment - PAST
+    return due.replace(minute=due.minute // 30 * 30, second=0, microsecond=0)
+
+
+async def _ask(agent: A2AClient, day: str) -> dict[str, Any]:
+    task_id = await agent.submit_day_plan(day)
+    return _parse(await answered(agent.get_day_plan, task_id))
+
+
+class DayPlans:
+    """The latest day's plans, kept in memory and refreshed behind the page."""
+
+    def __init__(self) -> None:
+        self._latest: dict[str, Any] | None = None
+        self._dated: dict[str, tuple[float, dict[str, Any]]] = {}
+        self._lock = asyncio.Lock()  # one question to the agent at a time
+
+    async def refresh(self, agent: A2AClient) -> None:
+        async with self._lock:
+            self._latest = await _ask(agent, "latest")
+
+    async def get(self, agent: A2AClient | None, day: str) -> dict[str, Any]:
+        """What is kept, at once; the agent is only asked when there is nothing for the day."""
+        if self._latest and day in ("latest", self._latest["day"]):
+            return self._latest
+        async with self._lock:
+            if self._latest and day == "latest":
+                return self._latest
+            found = self._dated.get(day)
+            if found and time.monotonic() - found[0] < KEEP_SECONDS:
+                return found[1]
+            if agent is None:
+                raise AgentUnavailable
+            body = await _ask(agent, day)
+            if day == "latest":
+                self._latest = body
+            else:
+                if len(self._dated) >= 20:
+                    self._dated.clear()
+                self._dated[day] = (time.monotonic(), body)
+            return body
+
+    async def run(self, agent: A2AClient) -> None:
+        """At start, then each half hour. A failure keeps what there was and tries again."""
+        done = None
+        while True:
+            due = slot(datetime.now(UTC))
+            if due != done:
+                try:
+                    await self.refresh(agent)
+                    done = due
+                except Exception as exc:  # noqa: BLE001 - tried again shortly
+                    log.warning("The day plan could not be refreshed: %s", type(exc).__name__)
+                    await asyncio.sleep(RETRY_SECONDS)
+            await asyncio.sleep(LOOK_SECONDS)
+
+
 def build_router() -> APIRouter:
     router = APIRouter(prefix="/api")
-    lock = asyncio.Lock()
-    kept: dict[str, tuple[float, dict[str, Any]]] = {}
 
     @router.get("/day-plan")
     async def day_plan(
@@ -96,21 +161,10 @@ def build_router() -> APIRouter:
         day: str = Query("latest", pattern=r"^(latest|\d{4}-\d{2}-\d{2})$"),
         user: str = Depends(require_user),
     ) -> dict[str, Any]:
-        agent: A2AClient | None = request.app.state.agent
-        async with lock:
-            found = kept.get(day)
-            if found and time.monotonic() - found[0] < KEEP_SECONDS:
-                return found[1]
-            try:
-                if agent is None:
-                    raise AgentUnavailable
-                task_id = await agent.submit_day_plan(day)
-                body = _parse(await answered(agent.get_day_plan, task_id))
-            except AgentUnavailable as e:
-                raise api_error(503, "AGENT_UNAVAILABLE", str(e)) from None
-            if len(kept) >= 20:
-                kept.clear()
-            kept[day] = (time.monotonic(), body)
-            return body
+        plans: DayPlans = request.app.state.day_plans
+        try:
+            return await plans.get(request.app.state.agent, day)
+        except AgentUnavailable as e:
+            raise api_error(503, "AGENT_UNAVAILABLE", str(e)) from None
 
     return router

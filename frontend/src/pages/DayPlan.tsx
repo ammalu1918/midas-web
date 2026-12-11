@@ -234,6 +234,7 @@ export default function DayPlan() {
   const { handleApiError } = useAuth()
   const [stopped, setStopped] = usePreference('midas.dayplan.stop', false, isFlag)
   const [day, setDay] = useState('')
+  const [asked, setAsked] = useState('')
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(true)
@@ -294,10 +295,21 @@ export default function DayPlan() {
     if (!stopped) void fetchPlans('')
   }, [stopped, fetchPlans])
 
+  useEffect(() => {
+    // The server keeps the latest day ready: read it each minute. A missed read changes nothing.
+    if (stopped || asked) return
+    const timer = window.setInterval(
+      () => void getDayPlan('').then((found) => { setData(found); setError('') }, handleApiError),
+      60_000,
+    )
+    return () => window.clearInterval(timer)
+  }, [stopped, asked, handleApiError])
+
   const show = (event: FormEvent) => {
     event.preventDefault()
     setBusy(true)
     void fetchTrades()
+    setAsked(day)
     void fetchPlans(day)
   }
 
@@ -323,6 +335,7 @@ export default function DayPlan() {
               Refresh
             </button>
           </form>
+          <p className="muted">The latest day is worked out each half hour, at :02 and :32, and shows by itself.</p>
           {busy && <p role="status">Working. This takes up to a minute.</p>}
           {error && <p role="alert">{error}</p>}
           {data && <Result data={data} trades={trades} start={start} />}

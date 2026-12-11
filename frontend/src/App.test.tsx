@@ -60,7 +60,7 @@ describe('auth flow', () => {
     renderAt('/weekly')
     expect(await screen.findByText('a@example.com')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Weekly top 10' })).toHaveAttribute('href', '/weekly')
-    expect(screen.getByRole('link', { name: 'Ticker' })).toHaveAttribute('href', '/ticker')
+    expect(screen.getByRole('link', { name: 'Watchlist' })).toHaveAttribute('href', '/watchlist')
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     await waitFor(() => expect(called).toBe(true))
     expect(header).toBe('midas-web')

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { getStock } from '../api/client'
 import type { NameResult, StockEntry, StockHistory } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
+import { AnalysisResult, useAnalysis } from '../components/Analysis'
 import { PriceCard } from '../components/PriceChart'
 import { Badges, hasUnconfirmed, notValidated, reportName, rules, runScores, score, UNCONFIRMED_NOTE, UnconfirmedHeadlines } from '../components/results'
 
@@ -65,6 +65,8 @@ export default function Stock({ symbol }: { symbol: string }) {
   const { handleApiError } = useAuth()
   const [history, setHistory] = useState<StockHistory | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const analysis = useAnalysis()
+  const finished = analysis.state.phase === 'completed'
 
   useEffect(() => {
     let current = true
@@ -80,7 +82,7 @@ export default function Stock({ symbol }: { symbol: string }) {
     return () => {
       current = false
     }
-  }, [symbol, handleApiError])
+  }, [symbol, handleApiError, finished])
 
   const shown = history?.symbol ?? symbol.toUpperCase()
 
@@ -126,10 +128,12 @@ export default function Stock({ symbol }: { symbol: string }) {
             </table>
           </div>
         )}
-        <Link className="button" to={`/ticker?symbol=${encodeURIComponent(shown)}`}>
+        <button type="button" disabled={analysis.running} onClick={() => analysis.run(shown)}>
           Analyze {shown}
-        </Link>
+        </button>
+        {analysis.running && analysis.symbol !== shown && <p className="muted">{analysis.symbol} is being analyzed.</p>}
       </div>
+      {analysis.symbol === shown && <AnalysisResult analysis={analysis} />}
       {history?.latest && <Latest asOf={history.latest.as_of} name={history.latest.name} mode={history.latest.mode} />}
     </section>
   )

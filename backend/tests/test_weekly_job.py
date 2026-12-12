@@ -3,9 +3,9 @@
 import asyncio
 from datetime import date
 
-from midas_web.jobs import JobService
-from midas_web.prices import _closes
-from midas_web.weekly_job import save_momentum
+from midas_web.market.prices import _closes
+from midas_web.reporting.jobs import JobService
+from midas_web.reporting.weekly_job import save_momentum
 from test_jobs import FakeClient
 
 FRIDAY = date(2026, 12, 4)

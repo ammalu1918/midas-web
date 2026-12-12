@@ -7,12 +7,12 @@ from pathlib import Path
 from conftest import database_url, make_store
 from fastapi.testclient import TestClient
 from legacy_sqlite import SCRIPTS
-from midas_web.config import Settings
-from midas_web.import_sqlite import copy
-from midas_web.jobs import JobService
+from midas_web.core.config import Settings
+from midas_web.core.import_sqlite import copy
+from midas_web.core.store import ReportStore
 from midas_web.main import create_app
-from midas_web.store import ReportStore
-from midas_web.watchlist import MAX_SYMBOLS
+from midas_web.market.watchlist import MAX_SYMBOLS
+from midas_web.reporting.jobs import JobService
 from test_auth import ENV, FakeVerifier
 from test_history import NOW, saved
 from test_jobs import FakeClient

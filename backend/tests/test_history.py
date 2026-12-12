@@ -11,17 +11,17 @@ import psycopg
 import pytest
 from conftest import database_url, make_store
 from fastapi.testclient import TestClient
-from midas_web.a2a_client import A2AClient, AgentTask, AgentUnavailable
-from midas_web.config import Settings
-from midas_web.jobs import OUTAGE_LIMIT, JobService, TooManyJobs
-from midas_web.main import create_app
-from midas_web.store import (
+from midas_web.core.config import Settings
+from midas_web.core.store import (
     SCHEMA_VERSION,
     ReportStore,
     SavedReport,
     StoreError,
     StoreUnavailable,
 )
+from midas_web.main import create_app
+from midas_web.reporting.a2a_client import A2AClient, AgentTask, AgentUnavailable
+from midas_web.reporting.jobs import OUTAGE_LIMIT, JobService, TooManyJobs
 from test_auth import ENV, FakeVerifier
 from test_jobs import ALICE, BOB, FakeClient
 from test_reports_api import HEADERS, sign_in

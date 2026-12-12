@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from midas_web.config import Settings
+from midas_web.core.config import Settings
 from midas_web.main import create_app
 from test_auth import FakeVerifier, start
 

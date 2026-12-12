@@ -8,10 +8,10 @@ from typing import Any
 import httpx
 from conftest import make_store
 from fastapi.testclient import TestClient
-from midas_web.a2a_client import A2AClient
-from midas_web.config import Settings
-from midas_web.jobs import JobService
+from midas_web.core.config import Settings
 from midas_web.main import create_app
+from midas_web.reporting.a2a_client import A2AClient
+from midas_web.reporting.jobs import JobService
 from test_auth import ENV, FakeVerifier, start
 
 HEADERS = {"X-Requested-With": "midas-web"}

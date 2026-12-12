@@ -2,8 +2,8 @@ import asyncio
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
-from midas_web.a2a_client import AgentTask, AgentUnavailable
-from midas_web.jobs import OUTAGE_LIMIT, JobNotFound, JobService, TooManyJobs
+from midas_web.reporting.a2a_client import AgentTask, AgentUnavailable
+from midas_web.reporting.jobs import OUTAGE_LIMIT, JobNotFound, JobService, TooManyJobs
 
 ALICE = "alice@example.com"
 BOB = "bob@example.com"

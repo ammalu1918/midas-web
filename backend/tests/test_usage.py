@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from midas_web.record import parse_record
+from midas_web.reporting.record import parse_record
 from test_decisions import app, name, parsed, record
 from test_history import saved
 from test_reports_api import sign_in

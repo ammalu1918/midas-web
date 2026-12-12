@@ -6,9 +6,9 @@ from typing import Any
 
 import pytest
 from conftest import make_store
-from midas_web.jobs import JobService
-from midas_web.performance import first_default_reports
-from midas_web.record import parse_record
+from midas_web.reporting.jobs import JobService
+from midas_web.reporting.performance import first_default_reports
+from midas_web.reporting.record import parse_record
 from test_decisions import LAST, THIS, app, name, parsed, record
 from test_history import NOW, saved
 from test_jobs import ALICE, FakeClient

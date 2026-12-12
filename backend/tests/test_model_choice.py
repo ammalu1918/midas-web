@@ -9,10 +9,10 @@ import httpx
 import pytest
 from conftest import make_store
 from fastapi.testclient import TestClient
-from midas_web.a2a_client import A2AClient, ModelInfo, parse_models
-from midas_web.config import Settings
-from midas_web.jobs import JobService, UnknownModel
+from midas_web.core.config import Settings
 from midas_web.main import create_app
+from midas_web.reporting.a2a_client import A2AClient, ModelInfo, parse_models
+from midas_web.reporting.jobs import JobService, UnknownModel
 from test_auth import ENV, FakeVerifier
 from test_history import NOW, saved
 from test_jobs import FakeClient

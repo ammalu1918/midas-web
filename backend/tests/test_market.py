@@ -7,10 +7,10 @@ from typing import Any
 
 import httpx
 from fastapi.testclient import TestClient
-from midas_web.config import Settings
-from midas_web.decisions import _follows
+from midas_web.core.config import Settings
 from midas_web.main import create_app
-from midas_web.market import MarketService, _rows
+from midas_web.market.market import MarketService, _rows
+from midas_web.reporting.decisions import _follows
 from test_auth import ENV, FakeVerifier
 from test_protection import sign_in
 

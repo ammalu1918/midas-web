@@ -5,8 +5,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from midas_web import auto, plan
-from midas_web.plan import Picks, trades
+from midas_web.trading import auto, plan
+from midas_web.trading.plan import Picks, trades
 from test_protection import HEADERS
 from test_track_record import App
 

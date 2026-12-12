@@ -6,8 +6,8 @@ from collections.abc import Callable
 import psycopg
 import pytest
 from conftest import database_url, make_store
-from midas_web import store as store_module
-from midas_web.store import (
+from midas_web.core import store as store_module
+from midas_web.core.store import (
     SCHEMA_VERSION,
     AccessError,
     AllowedUser,

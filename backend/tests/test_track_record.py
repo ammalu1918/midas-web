@@ -9,10 +9,10 @@ import httpx
 import pytest
 from conftest import make_store
 from fastapi.testclient import TestClient
-from midas_web.config import Settings
-from midas_web.jobs import JobService
+from midas_web.core.config import Settings
 from midas_web.main import create_app
-from midas_web.prices import RATE_LIMIT_PAUSE, REFUSED_PAUSE, PriceService
+from midas_web.market.prices import RATE_LIMIT_PAUSE, REFUSED_PAUSE, PriceService
+from midas_web.reporting.jobs import JobService
 from test_auth import ENV, FakeVerifier
 from test_history import saved
 from test_jobs import FakeClient

@@ -18,11 +18,11 @@
    the limit.
 7. **Allow list:** table `allowed_users` (lower-case email, added time). Checked at sign-in and on
    every request; no caching.
-8. **Management:** `python -m midas_web.users add|remove|list`. Whoever can run it already controls the
+8. **Management:** `python -m midas_web.core.users add|remove|list`. Whoever can run it already controls the
    database, so it adds no new access path.
 9. **Failing closed:** if the database cannot be reached, nobody is authorised; requests get 503 and
    no email is logged. `/api/health` still answers.
-10. **Import:** `python -m midas_web.import_sqlite <file>` reads the SQLite file read-only, requires
+10. **Import:** `python -m midas_web.core.import_sqlite <file>` reads the SQLite file read-only, requires
     empty report, watchlist and price tables, copies everything in one transaction and takes the allow list from
     `MIDAS_WEB_ALLOWED_EMAILS`. It is the only remaining SQLite code.
 11. **Empty list:** startup succeeds with a warning that nobody can sign in. The environment variable is

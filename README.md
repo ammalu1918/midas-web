@@ -196,6 +196,17 @@ federalreserve.gov and bls.gov; add a year to it when the page says it is runnin
 With `MIDAS_WEB_MIDAS_DIR` set to the midas checkout, the app does the weekly job below by itself:
 each weekend, or when it next starts, it refreshes the agent's data and saves the momentum top 10.
 
+## Weekly review
+
+The **Weekly review** page (`GET /api/review`) reads the saved momentum reports and the paper portfolio and
+stores nothing of its own. It shows alerts, what changed against the previous week's report (names added or dropped,
+label, score and flag changes), a card for each Buy (why it screened, the plan labelled as a plan and not a forecast,
+what would change the view, the stored evidence, flags), the paper holdings against the screen with sector and
+position concentration, and a scorecard of every finished week against SPY, with a note while fewer than 26 weeks
+exist. Alerts are worked out from state each time, so a condition shows once and goes when it clears: a stop reached
+or within 3%, a review date that has come, a held Buy that left the list, and a missing or stale report or old prices.
+It is research only; a PDF, e-mail, CSV import and correlation between holdings are not built.
+
 ## Weekly job
 
 So that no week is missed on the Weekly page's momentum results, run this on Saturdays, with the database and the agent server up:

@@ -28,6 +28,7 @@ from midas_web.performance import build_router as build_performance_router
 from midas_web.plan import build_router as build_plan_router
 from midas_web.prices import PriceService
 from midas_web.reports import build_router as build_reports_router
+from midas_web.review import build_router as build_review_router
 from midas_web.store import ReportStore
 from midas_web.usage import build_router as build_usage_router
 from midas_web.watchlist import build_router as build_watchlist_router
@@ -135,6 +136,7 @@ def create_app(
     app.include_router(build_paper_router())
     app.include_router(build_plan_router())
     app.include_router(build_outlook_router())
+    app.include_router(build_review_router())
     app.include_router(build_day_plan_router())
 
     @app.get("/api/health")

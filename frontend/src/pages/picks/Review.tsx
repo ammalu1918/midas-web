@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ApiError, getMomentumWeek, getReview } from '../../api/client'
-import type { Review as ReviewData, ReviewCard, TrackRecord } from '../../api/client'
+import { ApiError, getMomentumWeek, getMonthlyOutlook, getReview } from '../../api/client'
+import type { MonthlyOutlook, MonthlyOutlooks, Review as ReviewData, ReviewCard, TrackRecord } from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
 import { MIN_WEEKS, scorecard } from '../../scorecard'
 
@@ -74,7 +74,64 @@ function Alerts({ data }: { data: ReviewData }) {
   )
 }
 
-function Card({ c }: { c: ReviewCard }) {
+function RangeBar({ o }: { o: MonthlyOutlook }) {
+  const { p5, p16, p84, p95 } = o.band
+  const low = Math.min(p5, o.base.worst_month, 0)
+  const high = Math.max(p95, 0)
+  const at = (v: number) => `${(((v - low) / (high - low)) * 100).toFixed(1)}%`
+  const text = `One-month range: 68% of past months fell between ${pct(p16)} and ${pct(p84)}; 90% between ${pct(p5)} and ${pct(p95)}.`
+  return (
+    <div role="img" aria-label={text} style={{ position: 'relative', height: 14, background: 'var(--border, #ddd)', borderRadius: 7, margin: '0.5rem 0' }}>
+      <div style={{ position: 'absolute', top: 0, bottom: 0, left: at(p5), width: `calc(${at(p95)} - ${at(p5)})`, background: '#9db8d9', borderRadius: 7 }} />
+      <div style={{ position: 'absolute', top: 0, bottom: 0, left: at(p16), width: `calc(${at(p84)} - ${at(p16)})`, background: '#3b6ea8', borderRadius: 7 }} />
+      <div title="no change" style={{ position: 'absolute', top: -3, bottom: -3, left: at(0), width: 2, background: '#222' }} />
+    </div>
+  )
+}
+
+function OutlookBlock({ o }: { o: MonthlyOutlook | undefined }) {
+  if (!o) return <p className="muted">No monthly outlook: too little price history.</p>
+  const b = o.base
+  return (
+    <>
+      <h4>Monthly outlook ({o.label.replace(/\.$/, '').toLowerCase()})</h4>
+      <RangeBar o={o} />
+      <p>
+        The range of ordinary months, from {o.method === 'empirical' ? 'this name’s own past 21-day returns' : 'its volatility, scaled'}: 68% of
+        months {pct(o.band.p16)} to {pct(o.band.p84)}, 90% {pct(o.band.p5)} to {pct(o.band.p95)}. Dark band 68%, light band 90%, line at no change.
+      </p>
+      <p>
+        Base rates over {b.months} months ({b.from} to {b.to}): up in {pct(b.up, false)}, average {pct(b.mean)}, median {pct(b.median)}, typical
+        drawdown {pct(b.typical_drawdown)}, worst drawdown {pct(b.worst_drawdown)}, worst month {pct(b.worst_month)}.
+      </p>
+      {o.flags.length > 0 && <p>Flags: {o.flags.join(', ')}.</p>}
+    </>
+  )
+}
+
+function Calibration({ data }: { data: MonthlyOutlooks | null }) {
+  const c = data?.calibration
+  if (!c) return null
+  return (
+    <section className="card" aria-label="How the ranges held up">
+      <h2>How the monthly ranges held up</h2>
+      {c.months === 0 ? (
+        <p className="muted">No stated range has had its month yet. Each range is saved when this page is first opened and scored 21 sessions later.</p>
+      ) : (
+        <p>
+          {c.months} scored months: {pct(c.share68, false)} landed inside the 68% range (expected 68%) and {pct(c.share90, false)} inside the 90% range
+          (expected 90%).
+        </p>
+      )}
+      {c.months < c.needed && (
+        <p role="note">Too few scored months to judge the ranges: {c.needed} are needed first.</p>
+      )}
+      <p className="muted">{c.probabilities ? 'The ranges have held up well enough that probability statements could be shown.' : 'No probability statements are shown.'} {c.note}</p>
+    </section>
+  )
+}
+
+function Card({ c, outlook }: { c: ReviewCard; outlook: MonthlyOutlook | undefined }) {
   return (
     <article className="card" aria-label={`Card for ${c.symbol}`}>
       <h3>
@@ -128,6 +185,7 @@ function Card({ c }: { c: ReviewCard }) {
       ) : (
         <p className="muted">No plan was saved for this name.</p>
       )}
+      <OutlookBlock o={outlook} />
       <h4>Evidence</h4>
       {c.evidence.length === 0 ? (
         <p className="muted">No stored facts are cited. The reason above comes from fixed rules on prices.</p>
@@ -239,6 +297,7 @@ export default function Review() {
   const { handleApiError } = useAuth()
   const [data, setData] = useState<ReviewData | null>(null)
   const [record, setRecord] = useState<TrackRecord | null>(null)
+  const [monthly, setMonthly] = useState<MonthlyOutlooks | null>(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -247,6 +306,7 @@ export default function Review() {
       setError(err instanceof ApiError ? err.message : 'The review could not be loaded.')
     })
     getMomentumWeek().then(setRecord, () => setRecord(null))
+    getMonthlyOutlook().then(setMonthly, () => setMonthly(null))
   }, [handleApiError])
 
   return (
@@ -271,10 +331,11 @@ export default function Review() {
           <Alerts data={data} />
           <Changes data={data} />
           {data.cards.map((c) => (
-            <Card key={c.symbol} c={c} />
+            <Card key={c.symbol} c={c} outlook={monthly?.outlooks[c.symbol]} />
           ))}
           <Holdings data={data} />
           <Scorecard record={record} validated={data.validated} />
+          <Calibration data={monthly} />
         </>
       )}
     </div>

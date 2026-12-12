@@ -216,6 +216,17 @@ exist. Alerts are worked out from state each time, so a condition shows once and
 or within 3%, a review date that has come, a held Buy that left the list, and a missing or stale report or old prices.
 It is research only; a PDF, e-mail, CSV import and correlation between holdings are not built.
 
+## Monthly outlook
+
+`GET /api/monthly-outlook` (shown on each Buy card of the Weekly review) gives a range of ordinary 21-session
+outcomes from the name's own past returns, or from scaled volatility when under two years of closes exist, plus
+base rates over non-overlapping months (share up, average, median, typical and worst drawdown, worst month) and
+flags (low evidence, fat tails, not validated). It is labelled "outlook, not a forecast": no predicted price, no
+target. Each outlook is stored once per name, day and method version in the insert-only `outlook_records` table
+(schema 9). After 21 sessions it is scored, and the page shows how often the 68% and 90% ranges held;
+probability statements stay off until 30 scored months agree with the stated ranges. Not built: the scenario
+agent, the catalyst calendar (Polygon has no earnings dates), implied volatility and score-bucket base rates.
+
 ## Weekly job
 
 So that no week is missed on the Weekly page's momentum results, run this on Saturdays, with the database and the agent server up:

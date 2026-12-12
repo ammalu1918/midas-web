@@ -62,3 +62,43 @@ export interface Review {
 }
 
 export const getReview = () => apiGet<Review>('/api/review')
+
+/** One name's range of ordinary outcomes over 21 sessions. Returns are fractions. */
+export interface MonthlyOutlook {
+  as_of: string
+  method: string
+  band: { p5: number; p16: number; p84: number; p95: number }
+  volatility: Record<string, number>
+  base: {
+    months: number
+    from: string
+    to: string
+    up: number
+    mean: number
+    median: number
+    typical_drawdown: number
+    worst_drawdown: number
+    worst_month: number
+  }
+  flags: string[]
+  label: string
+}
+
+export interface OutlookCalibration {
+  months: number
+  share68: number | null
+  share90: number | null
+  names: Record<string, { months: number; in68: number; in90: number }>
+  needed: number
+  probabilities: boolean
+  note: string
+}
+
+export interface MonthlyOutlooks {
+  configured: boolean
+  label: string
+  outlooks: Record<string, MonthlyOutlook>
+  calibration: OutlookCalibration | null
+}
+
+export const getMonthlyOutlook = () => apiGet<MonthlyOutlooks>('/api/monthly-outlook')

@@ -18,6 +18,16 @@ describe('weekly review', () => {
             spy_return: 0.01, difference: 0.01, picks: [{ symbol: 'AAA', weight: 1, entry_date: '2026-12-07', return: 0.02 }] }],
         }),
       ),
+      http.get('/api/monthly-outlook', () =>
+        HttpResponse.json({
+          configured: true, label: 'Outlook, not a forecast.',
+          outlooks: { AAA: { as_of: '2026-12-10', method: 'empirical', band: { p5: -0.2, p16: -0.1, p84: 0.12, p95: 0.2 }, volatility: {},
+            base: { months: 36, from: '2023-12-01', to: '2026-12-10', up: 0.58, mean: 0.01, median: 0.012, typical_drawdown: -0.05, worst_drawdown: -0.3, worst_month: -0.25 },
+            flags: ['fat tails'], label: 'Outlook, not a forecast.' } },
+          calibration: { months: 0, share68: null, share90: null, names: {}, needed: 30, probabilities: false,
+            note: 'Probability statements are shown only once the stated ranges have held up.' },
+        }),
+      ),
       http.get('/api/review', () =>
         HttpResponse.json({
           disclosure: 'Research only, not investment advice.',
@@ -50,6 +60,14 @@ describe('weekly review', () => {
     expect(screen.getByText(/AAA is 80% of what is held/)).toBeInTheDocument()
     expect(await screen.findByText(/Too few weeks to conclude anything/)).toBeInTheDocument()
     expect(screen.getByText(/not investment advice/)).toBeInTheDocument()
+    expect(await screen.findByText(/Monthly outlook \(outlook, not a forecast\)/)).toBeInTheDocument()
+    expect(screen.getByText(/Base rates over 36 months/)).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /68% of past months fell between -10.00% and \+12.00%/ })).toBeInTheDocument()
+    expect(screen.getByText(/Too few scored months to judge the ranges: 30 are needed first/)).toBeInTheDocument()
+    expect(screen.getByText(/No probability statements are shown/)).toBeInTheDocument()
+    for (const phrase of ['predicted price', 'price target', 'will rise', 'guaranteed']) {
+      expect(document.body.textContent?.toLowerCase()).not.toContain(phrase)
+    }
     expect(screen.getByText(/it lagged SPY/)).toBeInTheDocument()
     expect(screen.getByText(/The latest month is left out on purpose/)).toBeInTheDocument()
   })

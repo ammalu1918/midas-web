@@ -36,6 +36,15 @@ describe('weekly review', () => {
           body: { scenarios: { bull: c, base: c, bear: c, assumptions: [], data_gaps: ['no earnings date'] },
             inputs: { evidence: [{ id: 'E1', text: 'Screen: returned 80%' }], catalysts: [] }, passed: 2, runs: 3 } })
       }),
+      http.get('/api/prediction', () =>
+        HttpResponse.json({
+          as_of: '2026-12-11', made: '2026-12-12', validated: false,
+          label: 'Not validated: this model failed its test. Research only, not a forecast.',
+          picks: [{ rank: 1, ticker: 'PPP', score: 0.1, stop_pct: 0.09, price: 50, stop_at: 45.5 }],
+          rules: { buy: 'the first session after the signal Friday', stop: 'sell after a close at or below the stop', time: 'sell after 8 weeks at the latest' },
+          study: { result: 'not passed', cohorts: 35, needed_t: 2.24, t_28_days: 0.7, t_timing_rules: 1.31 },
+        }),
+      ),
       http.get('/api/review', () =>
         HttpResponse.json({
           disclosure: 'Research only, not investment advice.',
@@ -73,6 +82,10 @@ describe('weekly review', () => {
     expect(screen.getByRole('img', { name: /68% of past months fell between -10.00% and \+12.00%/ })).toBeInTheDocument()
     expect(screen.getByText(/Too few scored months to judge the ranges: 30 are needed first/)).toBeInTheDocument()
     expect(screen.getByText(/No probability statements are shown/)).toBeInTheDocument()
+    expect(await screen.findByText(/Not validated: this model failed its test/)).toBeInTheDocument()
+    expect(screen.getByText(/t-statistic of 0.7 \(sell after 28 days\) and 1.31/)).toBeInTheDocument()
+    expect(screen.getByText('$45.50')).toBeInTheDocument()
+    expect(screen.getByText(/Buy: the first session after the signal Friday/)).toBeInTheDocument()
     expect(screen.getByText(/No scenarios written yet/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Write scenarios' }))
     expect((await screen.findAllByText(/Momentum keeps working, E1\./)).length).toBe(3)

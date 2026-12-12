@@ -30,6 +30,14 @@ def refresh(midas: Path, per_minute: int) -> bool:
     return subprocess.run(command, cwd=midas, env=env, check=False).returncode == 0
 
 
+def predict(midas: Path) -> bool:
+    """Make the next-month prediction list (about ten minutes); the agent then serves it."""
+    env = {k: v for k, v in os.environ.items() if k not in ("POLYGON_API_KEY", "VIRTUAL_ENV")}
+    command = ["uv", "run", "--env-file", ".env", "python", "scripts/predict_latest.py",
+               "--db", "picks.duckdb"]
+    return subprocess.run(command, cwd=midas, env=env, check=False).returncode == 0
+
+
 async def save_momentum(service: JobService, pause: float = 10.0) -> str | None:
     """None when the report is saved, else what went wrong."""
     job = await service.start_weekly(OWNER, DEFAULT_SHORTLIST, mode="momentum")

@@ -24,6 +24,7 @@ ARTIFACTS = frozenset({"weekly-report", "ticker-report"})
 ORDERS_ARTIFACT = "paper-orders"
 RECORD_ARTIFACT = "report-data"
 SCENARIO_ARTIFACT = "scenario"
+PREDICT_ARTIFACT = "predict"
 DAY_PLAN_ARTIFACT = "day-plan"
 _ORDER_TICKER = re.compile(r"[A-Za-z0-9.\-]{1,12}")
 TIMEOUT_SECONDS = 15.0
@@ -153,6 +154,12 @@ class A2AClient:
 
     async def submit_day_plan(self, day: str) -> str:
         return _task_id(await self._send({"day_plan": day}))
+
+    async def submit_predict(self) -> str:
+        return _task_id(await self._send({"predict": "latest"}))
+
+    async def get_predict(self, task_id: str) -> tuple[str, str | None, Any]:
+        return await self._data_task(task_id, PREDICT_ARTIFACT)
 
     async def submit_scenario(self, ticker: str, inputs: dict[str, Any]) -> str:
         return _task_id(await self._send({"scenario": {"ticker": ticker, "inputs": inputs}}))

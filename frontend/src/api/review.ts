@@ -1,4 +1,4 @@
-import { apiGet } from './http'
+import { apiGet, apiPost } from './http'
 
 /** The weekly review: changes since last week, a card for each Buy, alerts and the holdings check. */
 export interface ReviewCard {
@@ -62,3 +62,69 @@ export interface Review {
 }
 
 export const getReview = () => apiGet<Review>('/api/review')
+
+/** One name's range of ordinary outcomes over 21 sessions. Returns are fractions. */
+export interface MonthlyOutlook {
+  as_of: string
+  method: string
+  band: { p5: number; p16: number; p84: number; p95: number }
+  volatility: Record<string, number>
+  base: {
+    months: number
+    from: string
+    to: string
+    up: number
+    mean: number
+    median: number
+    typical_drawdown: number
+    worst_drawdown: number
+    worst_month: number
+  }
+  flags: string[]
+  label: string
+}
+
+export interface OutlookCalibration {
+  months: number
+  share68: number | null
+  share90: number | null
+  names: Record<string, { months: number; in68: number; in90: number }>
+  needed: number
+  probabilities: boolean
+  note: string
+}
+
+export interface MonthlyOutlooks {
+  configured: boolean
+  label: string
+  outlooks: Record<string, MonthlyOutlook>
+  calibration: OutlookCalibration | null
+}
+
+export const getMonthlyOutlook = () => apiGet<MonthlyOutlooks>('/api/monthly-outlook')
+
+export interface ScenarioCase {
+  driver: string
+  evidence: string[]
+  catalysts: string[]
+  confirms: string[]
+  invalidates: string[]
+}
+
+/** Text the agent wrote from the inputs it was sent; every number and evidence id was checked. */
+export interface StoredScenario {
+  symbol?: string
+  as_of: string
+  unstable: boolean
+  written?: boolean
+  body: {
+    scenarios: { bull: ScenarioCase; base: ScenarioCase; bear: ScenarioCase; assumptions?: string[]; data_gaps?: string[] }
+    inputs: { evidence: { id: string; text: string }[]; catalysts: { id: string; text: string }[] }
+    passed: number | null
+    runs: number | null
+  }
+}
+
+export const getScenarios = () => apiGet<{ scenarios: Record<string, StoredScenario> }>('/api/monthly-outlook/scenarios')
+export const writeScenarios = (symbol: string) =>
+  apiPost<StoredScenario>(`/api/monthly-outlook/${encodeURIComponent(symbol)}/scenarios`)

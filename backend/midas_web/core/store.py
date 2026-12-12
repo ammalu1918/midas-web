@@ -136,6 +136,45 @@ CREATE TABLE IF NOT EXISTS paper_auto (
 CREATE UNIQUE INDEX IF NOT EXISTS paper_auto_open ON paper_auto (owner, symbol)
     WHERE status IN ('waiting', 'bought');
 """,
+    # Each monthly outlook as it was stated, so it can be scored later. Insert-only.
+    """
+CREATE TABLE IF NOT EXISTS outlook_records (
+    id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    symbol     text NOT NULL,
+    as_of      date NOT NULL,
+    version    integer NOT NULL,
+    method     text NOT NULL,
+    horizon    integer NOT NULL,
+    bands      jsonb NOT NULL,
+    inputs     jsonb NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    UNIQUE (symbol, as_of, version)
+);
+CREATE OR REPLACE FUNCTION outlook_records_insert_only() RETURNS trigger AS $$
+BEGIN RAISE EXCEPTION 'outlook_records is insert-only'; END $$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS outlook_records_rows ON outlook_records;
+CREATE TRIGGER outlook_records_rows BEFORE UPDATE OR DELETE ON outlook_records
+    FOR EACH ROW EXECUTE FUNCTION outlook_records_insert_only();
+""",
+    # The scenario text written for an outlook, kept as written. Insert-only.
+    """
+CREATE TABLE IF NOT EXISTS outlook_scenarios (
+    id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    symbol     text NOT NULL,
+    as_of      date NOT NULL,
+    version    integer NOT NULL,
+    body       jsonb NOT NULL,
+    unstable   boolean NOT NULL,
+    usage      jsonb,
+    created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    UNIQUE (symbol, as_of, version)
+);
+CREATE OR REPLACE FUNCTION outlook_scenarios_insert_only() RETURNS trigger AS $$
+BEGIN RAISE EXCEPTION 'outlook_scenarios is insert-only'; END $$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS outlook_scenarios_rows ON outlook_scenarios;
+CREATE TRIGGER outlook_scenarios_rows BEFORE UPDATE OR DELETE ON outlook_scenarios
+    FOR EACH ROW EXECUTE FUNCTION outlook_scenarios_insert_only();
+""",
 )
 SCHEMA_VERSION = len(_MIGRATIONS)
 _VISIBLE = "(kind = 'weekly' OR owner = %s)"
@@ -749,6 +788,62 @@ class ReportStore:
             )
             for row in rows
         ]
+
+    def add_outlooks(self, records: list[dict[str, Any]]) -> None:
+        """Stores each outlook once for its symbol, day and method version; never changes one."""
+        with self._db() as db:
+            for r in records:
+                db.execute(
+                    "INSERT INTO outlook_records (symbol, as_of, version, method, horizon, bands,"
+                    " inputs) VALUES (%s, %s, %s, %s, %s, %s, %s)"
+                    " ON CONFLICT (symbol, as_of, version) DO NOTHING",
+                    (r["symbol"], r["as_of"], r["version"], r["method"], r["horizon"],
+                     json.dumps(r["band"]),
+                     json.dumps({k: r[k] for k in ("volatility", "base", "kurtosis", "flags")})),
+                )
+
+    def outlook_records(self) -> list[dict[str, Any]]:
+        with self._db() as db:
+            rows = db.execute(
+                "SELECT symbol, as_of, version, method, horizon, bands FROM outlook_records"
+                " ORDER BY as_of, symbol"
+            ).fetchall()
+        return [
+            {"symbol": r["symbol"], "as_of": r["as_of"].isoformat(), "version": r["version"],
+             "method": r["method"], "horizon": r["horizon"],
+             "band": r["bands"] if isinstance(r["bands"], dict) else json.loads(r["bands"])}
+            for r in rows
+        ]
+
+    def add_scenario(
+        self, symbol: str, as_of: date, version: int, body: dict[str, Any], unstable: bool,
+        usage: dict[str, Any] | None,
+    ) -> bool:
+        """Keeps the first scenario text for a name, day and method version; True when stored."""
+        with self._db() as db:
+            row = db.execute(
+                "INSERT INTO outlook_scenarios (symbol, as_of, version, body, unstable, usage)"
+                " VALUES (%s, %s, %s, %s, %s, %s)"
+                " ON CONFLICT (symbol, as_of, version) DO NOTHING RETURNING id",
+                (symbol, as_of, version, json.dumps(body), unstable,
+                 json.dumps(usage) if usage else None),
+            ).fetchone()
+        return row is not None
+
+    def latest_scenarios(self) -> dict[str, dict[str, Any]]:
+        """Each name's newest scenario text, with the day it was written for."""
+        with self._db() as db:
+            rows = db.execute(
+                "SELECT DISTINCT ON (symbol) symbol, as_of, body, unstable FROM outlook_scenarios"
+                " ORDER BY symbol, as_of DESC, id DESC"
+            ).fetchall()
+        return {
+            r["symbol"]: {
+                "as_of": r["as_of"].isoformat(), "unstable": bool(r["unstable"]),
+                "body": r["body"] if isinstance(r["body"], dict) else json.loads(r["body"]),
+            }
+            for r in rows
+        }
 
     def price_series(self, symbol: str) -> PriceSeries | None:
         if "\x00" in symbol:

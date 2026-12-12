@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { http, HttpResponse } from 'msw'
 import { server } from '../../test/server'
@@ -18,6 +19,23 @@ describe('weekly review', () => {
             spy_return: 0.01, difference: 0.01, picks: [{ symbol: 'AAA', weight: 1, entry_date: '2026-12-07', return: 0.02 }] }],
         }),
       ),
+      http.get('/api/monthly-outlook', () =>
+        HttpResponse.json({
+          configured: true, label: 'Outlook, not a forecast.',
+          outlooks: { AAA: { as_of: '2026-12-10', method: 'empirical', band: { p5: -0.2, p16: -0.1, p84: 0.12, p95: 0.2 }, volatility: {},
+            base: { months: 36, from: '2023-12-01', to: '2026-12-10', up: 0.58, mean: 0.01, median: 0.012, typical_drawdown: -0.05, worst_drawdown: -0.3, worst_month: -0.25 },
+            flags: ['fat tails'], label: 'Outlook, not a forecast.' } },
+          calibration: { months: 0, share68: null, share90: null, names: {}, needed: 30, probabilities: false,
+            note: 'Probability statements are shown only once the stated ranges have held up.' },
+        }),
+      ),
+      http.get('/api/monthly-outlook/scenarios', () => HttpResponse.json({ scenarios: {} })),
+      http.post('/api/monthly-outlook/AAA/scenarios', () => {
+        const c = { driver: 'Momentum keeps working, E1.', evidence: ['E1'], catalysts: ['CPI release 2027-01-13'], confirms: ['stays in range'], invalidates: ['a close below the stop'] }
+        return HttpResponse.json({ symbol: 'AAA', as_of: '2026-12-10', unstable: true, written: true,
+          body: { scenarios: { bull: c, base: c, bear: c, assumptions: [], data_gaps: ['no earnings date'] },
+            inputs: { evidence: [{ id: 'E1', text: 'Screen: returned 80%' }], catalysts: [] }, passed: 2, runs: 3 } })
+      }),
       http.get('/api/review', () =>
         HttpResponse.json({
           disclosure: 'Research only, not investment advice.',
@@ -50,6 +68,20 @@ describe('weekly review', () => {
     expect(screen.getByText(/AAA is 80% of what is held/)).toBeInTheDocument()
     expect(await screen.findByText(/Too few weeks to conclude anything/)).toBeInTheDocument()
     expect(screen.getByText(/not investment advice/)).toBeInTheDocument()
+    expect(await screen.findByText(/Monthly outlook \(outlook, not a forecast\)/)).toBeInTheDocument()
+    expect(screen.getByText(/Base rates over 36 months/)).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /68% of past months fell between -10.00% and \+12.00%/ })).toBeInTheDocument()
+    expect(screen.getByText(/Too few scored months to judge the ranges: 30 are needed first/)).toBeInTheDocument()
+    expect(screen.getByText(/No probability statements are shown/)).toBeInTheDocument()
+    expect(screen.getByText(/No scenarios written yet/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Write scenarios' }))
+    expect((await screen.findAllByText(/Momentum keeps working, E1\./)).length).toBe(3)
+    expect(screen.getAllByText(/Unstable: the repeated runs relied on different evidence/)).toHaveLength(1)
+    expect(screen.getByText(/2 of 3 runs passed/)).toBeInTheDocument()
+    expect(screen.getByText('E1: Screen: returned 80%')).toBeInTheDocument()
+    for (const phrase of ['predicted price', 'price target', 'will rise', 'guaranteed']) {
+      expect(document.body.textContent?.toLowerCase()).not.toContain(phrase)
+    }
     expect(screen.getByText(/it lagged SPY/)).toBeInTheDocument()
     expect(screen.getByText(/The latest month is left out on purpose/)).toBeInTheDocument()
   })

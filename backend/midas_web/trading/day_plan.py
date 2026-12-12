@@ -79,9 +79,10 @@ def _parse(data: Any) -> dict[str, Any]:
 
 async def answered(
     get: Callable[[str], Awaitable[tuple[str, str | None, Any]]], task_id: str,
+    wait: float = WAIT_SECONDS,
 ) -> Any:
     """The data of an agent task, once it has finished."""
-    deadline = time.monotonic() + WAIT_SECONDS
+    deadline = time.monotonic() + wait
     while True:
         state, message, data = await get(task_id)
         if state == "completed":

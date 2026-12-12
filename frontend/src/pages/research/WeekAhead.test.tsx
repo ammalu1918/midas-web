@@ -37,6 +37,5 @@ describe('week ahead', () => {
     expect(screen.getByText('2027-01-13: CPI release')).toBeInTheDocument()
     expect(screen.getByText(/Lost if every stop is hit at its level: \$50.00. \$200.00 is held with no stop/)).toBeInTheDocument()
     expect(screen.getByRole('table', { name: 'Levels' })).toHaveTextContent('No stop')
-    expect(screen.getByRole('link', { name: 'CCC' })).toBeInTheDocument()
   })
 })

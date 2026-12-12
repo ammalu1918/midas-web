@@ -34,8 +34,6 @@ const MENU: { title: string; items: [string, string, string][] }[] = [
     items: [
       ['/plan', 'My plan', '◈'],
       ['/portfolio', 'Paper portfolio', '◫'],
-      ['/track-record', 'Track record', '↗'],
-      ['/history', 'History', '≡'],
     ],
   },
   { title: 'Account', items: [['/costs', 'Token costs', '$']] },

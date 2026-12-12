@@ -26,7 +26,7 @@ function setup(reports: object[] = all) {
     ),
   )
   render(
-    <MemoryRouter initialEntries={['/history']}>
+    <MemoryRouter initialEntries={['/weekly?past=1']}>
       <App />
     </MemoryRouter>,
   )

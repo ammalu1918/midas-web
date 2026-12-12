@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { http, HttpResponse } from 'msw'
 import { server } from '../../test/server'
 import { AuthProvider, useAuth } from '../../auth/AuthContext'
@@ -14,10 +15,12 @@ function Probe() {
 function renderPage(pollMs = 10) {
   server.use(http.get('/api/me', () => HttpResponse.json({ email: 'a@example.com' })))
   return render(
-    <AuthProvider>
-      <Probe />
-      <Weekly pollMs={pollMs} />
-    </AuthProvider>,
+    <MemoryRouter>
+      <AuthProvider>
+        <Probe />
+        <Weekly pollMs={pollMs} />
+      </AuthProvider>
+    </MemoryRouter>,
   )
 }
 

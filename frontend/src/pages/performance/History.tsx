@@ -33,7 +33,7 @@ function Changes({ older, newer }: { older: SavedReport; newer: SavedReport }) {
   )
 }
 
-export default function History() {
+export default function History({ embedded = false }: { embedded?: boolean }) {
   const { handleApiError } = useAuth()
   const [reports, setReports] = useState<SavedSummary[] | null>(null)
   const [chosen, setChosen] = useState<string[]>([])
@@ -106,8 +106,8 @@ export default function History() {
   const [first, second] = shown
 
   return (
-    <section className="page history">
-      <h1>History</h1>
+    <section className={embedded ? 'history' : 'page history'}>
+      {embedded ? <h2>Saved reports</h2> : <h1>History</h1>}
       {error && <p role="alert">{error}</p>}
       <div className="card history-index">
         {reports === null ? (

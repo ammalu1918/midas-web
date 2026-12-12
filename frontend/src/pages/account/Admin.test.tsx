@@ -674,7 +674,7 @@ describe('admin link follows /api/me', () => {
         HttpResponse.json({ error: { code: 'FORBIDDEN', message: 'Weekly reports cannot be deleted.' } }, { status: 403 }),
       ),
     )
-    renderAt('/history')
+    renderAt('/weekly?past=1')
     expect(await screen.findByRole('link', { name: /Admin/ })).toBeInTheDocument()
     await userEvent.click(await screen.findByRole('button', { name: /^Delete MSFT analysis/ }))
     expect(await screen.findByText('Weekly reports cannot be deleted.')).toBeInTheDocument()

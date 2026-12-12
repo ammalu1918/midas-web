@@ -17,6 +17,7 @@ const MENU: { title: string; items: [string, string, string][] }[] = [
     title: 'Picks',
     items: [
       ['/weekly', 'Weekly top 10', '★'],
+      ['/review', 'Weekly review', '✓'],
       ['/day-plan', 'Day plan', '◷'],
     ],
   },

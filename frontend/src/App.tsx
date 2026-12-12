@@ -10,6 +10,7 @@ import Login from './pages/Login'
 import Market from './pages/Market'
 import MyPlan from './pages/MyPlan'
 import MyTrades from './pages/MyTrades'
+import Review from './pages/Review'
 import Stock from './pages/Stock'
 import Costs from './pages/Costs'
 import TrackRecord from './pages/TrackRecord'
@@ -32,6 +33,7 @@ export default function App() {
             <Route path="/" element={<Navigate to="/weekly" replace />} />
             <Route path="/weekly" element={<Weekly />} />
             <Route path="/market" element={<Market />} />
+            <Route path="/review" element={<Review />} />
             <Route path="/day-plan" element={<DayPlan />} />
             <Route path="/week-ahead" element={<WeekAhead />} />
             <Route path="/stocks/:symbol" element={<StockRoute />} />

@@ -496,6 +496,8 @@ export interface ReviewCard {
   price_date: string | null
   sector: string | null
   reason: string | null
+  /** The last 21 sessions against SPY over the same days; null when prices are missing. */
+  month: { from: string; to: string; return: number; spy: number } | null
   bull: string | null
   bear: string | null
   /** False: nothing stored backs the claims, so they are shown as unverified. */

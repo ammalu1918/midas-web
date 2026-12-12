@@ -1,6 +1,6 @@
 """The weekly review: changes, cards, alerts and the holdings check. No network."""
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -102,3 +102,13 @@ def test_the_page_reads_with_no_reports(tmp_path: Path, monkeypatch: pytest.Monk
     assert body["as_of"] is None and body["cards"] == []
     assert body["alerts"][0]["kind"] == "data gap"
     assert "not investment advice" in body["disclosure"]
+
+
+def test_last_month_is_measured_over_the_same_sessions_as_spy() -> None:
+    days = [date(2026, 11, 1) + timedelta(days=i) for i in range(30)]
+    spy = {d: 100.0 + i for i, d in enumerate(days)}
+    stock = {d: 50.0 - i * 0.5 for i, d in enumerate(days)}
+    found = review.last_month({"SPY": spy, "AAA": stock})
+    assert found["AAA"]["from"] == days[-22].isoformat() and found["AAA"]["to"] == days[-1].isoformat()
+    assert found["AAA"]["return"] < 0 < found["AAA"]["spy"]
+    assert review.last_month({"SPY": {days[0]: 1.0}}) == {}

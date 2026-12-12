@@ -25,7 +25,7 @@ describe('weekly review', () => {
           changes: { previous: '2026-12-04', added: [{ symbol: 'AAA', was: null }], dropped: [{ symbol: 'BBB', now: 'Hold', reason: 'fell' }],
             labels: [], scores: [], flags: [] },
           alerts: [{ kind: 'stop', symbol: 'CCC', text: 'CCC is at or below its stop of 9.00.' }],
-          cards: [{ symbol: 'AAA', action: 'Buy', score: 2.5, price: 20, price_date: '2026-12-10', sector: 'Tech', reason: 'returned 80%',
+          cards: [{ symbol: 'AAA', action: 'Buy', score: 2.5, price: 20, price_date: '2026-12-10', sector: 'Tech', reason: 'returned 80%', month: { from: '2026-11-10', to: '2026-12-11', return: -0.079, spy: -0.06 },
             bull: null, bear: null, verified: false, evidence: [],
             plan: { stop: 16, target: null, buy_date: '2026-12-14', review_date: '2027-01-11', exits: ['close below the 200-day average'],
               note: 'A plan from fixed rules, not a forecast.' }, flags: ['not validated'] }],
@@ -50,5 +50,7 @@ describe('weekly review', () => {
     expect(screen.getByText(/AAA is 80% of what is held/)).toBeInTheDocument()
     expect(await screen.findByText(/Too few weeks to conclude anything/)).toBeInTheDocument()
     expect(screen.getByText(/not investment advice/)).toBeInTheDocument()
+    expect(screen.getByText(/it lagged SPY/)).toBeInTheDocument()
+    expect(screen.getByText(/The latest month is left out on purpose/)).toBeInTheDocument()
   })
 })

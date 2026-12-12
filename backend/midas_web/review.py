@@ -102,7 +102,28 @@ def changes(now: Week, before: Week | None) -> dict[str, Any]:
     return body
 
 
-def card(name: dict[str, Any], validated: bool | None) -> dict[str, Any]:
+MONTH = 21  # sessions
+
+
+def last_month(closes: dict[str, dict[date, float]]) -> dict[str, dict[str, Any]]:
+    """Each symbol's return over the last 21 sessions of SPY's, with SPY's own over the same days."""
+    spy = closes.get(BENCHMARK, {})
+    days = sorted(spy)
+    if len(days) <= MONTH:
+        return {}
+    first, last = days[-1 - MONTH], days[-1]
+    found: dict[str, dict[str, Any]] = {}
+    for symbol, series in closes.items():
+        if first in series and last in series:
+            found[symbol] = {"from": first.isoformat(), "to": last.isoformat(),
+                             "return": series[last] / series[first] - 1,
+                             "spy": spy[last] / spy[first] - 1}
+    return found
+
+
+def card(
+    name: dict[str, Any], validated: bool | None, month: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """One name: why it screened, the plan and the stored evidence behind it."""
     evidence = [
         {k: c.get(k) for k in ("source_id", "metric", "value", "period_date", "available_at")}
@@ -117,6 +138,7 @@ def card(name: dict[str, Any], validated: bool | None) -> dict[str, Any]:
         "price_date": name.get("price_date"),
         "sector": name.get("sector"),
         "reason": name.get("reason"),
+        "month": month,
         # A claim with no stored evidence behind it is shown as unverified, never as fact.
         "bull": name.get("bull_case"), "bear": name.get("bear_case"),
         "verified": bool(evidence),
@@ -239,13 +261,21 @@ def build_router() -> APIRouter:
                 prices[symbol] = await _price(request, symbol)
         values = {s: q * p for s, q in quantity.items() if (p := prices[s]) is not None}
         validated = now.report.record.get("validated") if now and now.report.record else None
+        buys = [str(n["ticker"]).upper() for n in (now.names.values() if now else ())
+                if label(n) == "Buy"]
+        months: dict[str, dict[str, Any]] = {}
+        service = request.app.state.prices
+        if service is not None and buys:
+            start = today() - timedelta(days=60)
+            found_prices, _ = await service.load({s: start for s in {BENCHMARK, *buys}}, BENCHMARK)
+            months = last_month({s: dict(p.series.closes) for s, p in found_prices.items()})
         return {
             "disclosure": RESEARCH_ONLY,
             "as_of": now.report.as_of.isoformat() if now and now.report.as_of else None,
             "validated": validated,
             "changes": changes(now, before) if now else None,
             "cards": [
-                card(n, validated) for n in (now.names.values() if now else ())
+                card(n, validated, months.get(str(n["ticker"]).upper())) for n in (now.names.values() if now else ())
                 if label(n) == "Buy"
             ],
             "buys": sum(1 for n in (now.names.values() if now else ()) if label(n) == "Buy"),

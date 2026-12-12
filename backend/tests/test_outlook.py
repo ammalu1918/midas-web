@@ -62,6 +62,7 @@ def test_the_report_is_made_once_after_fridays_prices_are_in(
 
     monkeypatch.setattr(saturday, "refresh", lambda midas, per_minute: True)
     monkeypatch.setattr(saturday, "save_momentum", save)
+    monkeypatch.setattr(saturday, "prediction_due", lambda midas, week: None)
     store = Store()
 
     def due(day: int, hour: int) -> str:

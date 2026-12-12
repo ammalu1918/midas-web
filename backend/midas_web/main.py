@@ -27,6 +27,7 @@ from midas_web.reporting.decisions import build_router as build_decisions_router
 from midas_web.reporting.jobs import JobService
 from midas_web.reporting.monthly import build_router as build_monthly_router
 from midas_web.reporting.performance import build_router as build_performance_router
+from midas_web.reporting.prediction import build_router as build_prediction_router
 from midas_web.reporting.reports import build_router as build_reports_router
 from midas_web.reporting.review import build_router as build_review_router
 from midas_web.reporting.scenarios import build_router as build_scenarios_router
@@ -142,6 +143,7 @@ def create_app(
     app.include_router(build_review_router())
     app.include_router(build_monthly_router())
     app.include_router(build_scenarios_router())
+    app.include_router(build_prediction_router())
     app.include_router(build_day_plan_router())
 
     @app.get("/api/health")

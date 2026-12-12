@@ -234,6 +234,14 @@ bull, base and bear text three times; the text is kept only if every number and 
 sent, and the name is flagged unstable when the runs cite different evidence. It uses the AI model (a few cents),
 runs only when asked, and is kept once for each name and day (schema 10, insert-only).
 
+## Next-month prediction
+
+The Weekly review ends with a **Next-month prediction (not validated)** card: the top 10 of a walk-forward model
+with its stop levels and the rules for when to buy and sell (buy the first session after the signal Friday; sell after a
+close at or below the stop, after a Friday below place 30 on the list, or after 8 weeks). It is always labelled
+not validated, because its study did not pass (t-statistics 0.70 and 1.31, 2.24 needed); there is no probability and no
+forecast price. The Saturday job makes the list with midas `scripts/predict_latest.py` (about ten minutes, once a
+week, after the momentum report) and the agent serves the saved file, so the page costs nothing to open.
 ## Day plan log
 
 Every plan the Day plan page sees is logged in the insert-only `day_plan_log` table (schema 11): once when it is

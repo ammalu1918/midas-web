@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ApiError, getMomentumWeek, getMonthlyOutlook, getReview, getScenarios, writeScenarios } from '../../api/client'
-import type { MonthlyOutlook, MonthlyOutlooks, Review as ReviewData, ReviewCard, StoredScenario, TrackRecord } from '../../api/client'
+import { ApiError, getMomentumWeek, getMonthlyOutlook, getPrediction, getReview, getScenarios, writeScenarios } from '../../api/client'
+import type { MonthlyOutlook, MonthlyOutlooks, Prediction, Review as ReviewData, ReviewCard, StoredScenario, TrackRecord } from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
 import { MIN_WEEKS, scorecard } from '../../scorecard'
 
@@ -180,6 +180,60 @@ function ScenarioBlock({ symbol, found, onWritten }: { symbol: string; found: St
       {!found && <span className="muted"> Uses the AI model: three runs, a few cents.</span>}
       {error && <p role="alert">{error}</p>}
     </>
+  )
+}
+
+function PredictionCard({ data, missing }: { data: Prediction | null; missing: boolean }) {
+  if (missing) {
+    return (
+      <section className="card" aria-label="Next-month prediction">
+        <h2>Next-month prediction (not validated)</h2>
+        <p className="muted">No prediction list has been made yet. The weekend job makes one after Friday&apos;s close, and it takes about ten minutes.</p>
+      </section>
+    )
+  }
+  if (!data) return null
+  const t = data.study
+  return (
+    <section className="card" aria-label="Next-month prediction">
+      <h2>Next-month prediction (not validated)</h2>
+      <p role="note">
+        <strong>{data.label}</strong>
+        {t.result ? ` In its test over ${t.cohorts ?? '?'} months it ${t.result}: the lead over SPY had a t-statistic of ${t.t_28_days ?? '?'} (sell after 28 days) and ${t.t_timing_rules ?? '?'} (sell by the rules below), where ${t.needed_t ?? '?'} was needed. Treat it as an experiment, not a pick.` : ''}
+      </p>
+      <p className="muted">List made from the close of {data.as_of}. It gives no probability figure and no forecast price.</p>
+      <div className="table-scroll" role="group" aria-label="Prediction table" tabIndex={0}>
+        <table className="ranked" aria-label="Prediction list">
+          <thead>
+            <tr>
+              {['#', 'Stock', 'Price', 'Sell if it closes at or below', 'Stop distance'].map((h) => (
+                <th scope="col" key={h}>
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {data.picks.map((p) => (
+              <tr key={p.ticker}>
+                <th scope="row">{p.rank}</th>
+                <td>{stock(p.ticker)}</td>
+                <td>{money(p.price)}</td>
+                <td>{money(p.stop_at)}</td>
+                <td>{pct(p.stop_pct, false)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <h3>When to buy and when to sell</h3>
+      <ul>
+        {data.rules.buy && <li>Buy: {data.rules.buy}.</li>}
+        {data.rules.stop && <li>Stop: {data.rules.stop}. The level above uses today&apos;s price; recompute it from your own buy price.</li>}
+        {data.rules.rank && <li>List: {data.rules.rank}.</li>}
+        {data.rules.time && <li>Time: {data.rules.time}.</li>}
+      </ul>
+    </section>
   )
 }
 
@@ -374,6 +428,8 @@ export default function Review() {
   const [record, setRecord] = useState<TrackRecord | null>(null)
   const [monthly, setMonthly] = useState<MonthlyOutlooks | null>(null)
   const [scenarios, setScenarios] = useState<Record<string, StoredScenario>>({})
+  const [prediction, setPrediction] = useState<Prediction | null>(null)
+  const [noPrediction, setNoPrediction] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -383,6 +439,7 @@ export default function Review() {
     })
     getMomentumWeek().then(setRecord, () => setRecord(null))
     getMonthlyOutlook().then(setMonthly, () => setMonthly(null))
+    getPrediction().then(setPrediction, () => setNoPrediction(true))
     getScenarios().then((r) => setScenarios(r.scenarios), () => setScenarios({}))
   }, [handleApiError])
 
@@ -413,6 +470,7 @@ export default function Review() {
           <Holdings data={data} />
           <Scorecard record={record} validated={data.validated} />
           <Calibration data={monthly} />
+          <PredictionCard data={prediction} missing={noPrediction} />
         </>
       )}
     </div>

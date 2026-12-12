@@ -128,3 +128,16 @@ export interface StoredScenario {
 export const getScenarios = () => apiGet<{ scenarios: Record<string, StoredScenario> }>('/api/monthly-outlook/scenarios')
 export const writeScenarios = (symbol: string) =>
   apiPost<StoredScenario>(`/api/monthly-outlook/${encodeURIComponent(symbol)}/scenarios`)
+
+/** The next-month list from a model that failed its test: always shown as not validated. */
+export interface Prediction {
+  as_of: string
+  made: string
+  validated: false
+  label: string
+  picks: { rank: number; ticker: string; score: number; stop_pct: number; price: number | null; stop_at: number | null }[]
+  rules: { buy?: string; stop?: string; rank?: string; time?: string }
+  study: { result?: string; cohorts?: number; needed_t?: number; t_28_days?: number; t_timing_rules?: number }
+}
+
+export const getPrediction = () => apiGet<Prediction>('/api/prediction')

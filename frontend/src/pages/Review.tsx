@@ -87,6 +87,20 @@ function Card({ c }: { c: ReviewCard }) {
       {c.flags.length > 0 && <p>Flags: {c.flags.join(', ')}.</p>}
       <h4>Why it screened</h4>
       <p>{c.reason ?? 'No reason was saved.'}</p>
+      <p className="muted">
+        Ranked on the return from 12 months to 1 month ago. The latest month is left out on purpose, so a name can be down lately.
+      </p>
+      <p>
+        {c.month ? (
+          <>
+            Last month ({c.month.from} to {c.month.to}):{' '}
+            <span className={c.month.return < 0 ? 'down' : 'up'}>{pct(c.month.return)}</span>, SPY {pct(c.month.spy)}
+            {c.month.return < c.month.spy ? ': it lagged SPY.' : ': it beat SPY.'}
+          </>
+        ) : (
+          'Last month: prices not available.'
+        )}
+      </p>
       {(c.bull || c.bear) && (
         <ul>
           {c.bull && <li>Bull: {c.bull}{!c.verified && ' (unverified: nothing stored backs this)'}</li>}

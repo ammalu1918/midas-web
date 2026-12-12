@@ -1,4 +1,4 @@
-import { apiGet } from './http'
+import { apiGet, apiPost } from './http'
 
 /** The weekly review: changes since last week, a card for each Buy, alerts and the holdings check. */
 export interface ReviewCard {
@@ -102,3 +102,29 @@ export interface MonthlyOutlooks {
 }
 
 export const getMonthlyOutlook = () => apiGet<MonthlyOutlooks>('/api/monthly-outlook')
+
+export interface ScenarioCase {
+  driver: string
+  evidence: string[]
+  catalysts: string[]
+  confirms: string[]
+  invalidates: string[]
+}
+
+/** Text the agent wrote from the inputs it was sent; every number and evidence id was checked. */
+export interface StoredScenario {
+  symbol?: string
+  as_of: string
+  unstable: boolean
+  written?: boolean
+  body: {
+    scenarios: { bull: ScenarioCase; base: ScenarioCase; bear: ScenarioCase; assumptions?: string[]; data_gaps?: string[] }
+    inputs: { evidence: { id: string; text: string }[]; catalysts: { id: string; text: string }[] }
+    passed: number | null
+    runs: number | null
+  }
+}
+
+export const getScenarios = () => apiGet<{ scenarios: Record<string, StoredScenario> }>('/api/monthly-outlook/scenarios')
+export const writeScenarios = (symbol: string) =>
+  apiPost<StoredScenario>(`/api/monthly-outlook/${encodeURIComponent(symbol)}/scenarios`)

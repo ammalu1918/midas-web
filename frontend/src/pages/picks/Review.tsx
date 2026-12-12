@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ApiError, getMomentumWeek, getMonthlyOutlook, getReview } from '../../api/client'
-import type { MonthlyOutlook, MonthlyOutlooks, Review as ReviewData, ReviewCard, TrackRecord } from '../../api/client'
+import { ApiError, getMomentumWeek, getMonthlyOutlook, getReview, getScenarios, writeScenarios } from '../../api/client'
+import type { MonthlyOutlook, MonthlyOutlooks, Review as ReviewData, ReviewCard, StoredScenario, TrackRecord } from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
 import { MIN_WEEKS, scorecard } from '../../scorecard'
 
@@ -109,6 +109,80 @@ function OutlookBlock({ o }: { o: MonthlyOutlook | undefined }) {
   )
 }
 
+function ScenarioBlock({ symbol, found, onWritten }: { symbol: string; found: StoredScenario | undefined; onWritten: (s: StoredScenario) => void }) {
+  const { handleApiError } = useAuth()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const write = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      onWritten(await writeScenarios(symbol))
+    } catch (err) {
+      handleApiError(err)
+      setError(err instanceof ApiError ? err.message : 'The scenarios could not be written.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const shown = found?.body
+  const text = new Map([...(shown?.inputs.evidence ?? []), ...(shown?.inputs.catalysts ?? [])].map((e) => [e.id, e.text]))
+  return (
+    <>
+      <h4>Scenarios (outlook, not a forecast)</h4>
+      {shown && found ? (
+        <>
+          <p className="muted">
+            Written for {found.as_of} by the agent from the figures above and the evidence below. Every number and evidence id was
+            checked against what it was given; {shown.passed ?? '?'} of {shown.runs ?? '?'} runs passed.
+          </p>
+          {found.unstable && <p role="note">Unstable: the repeated runs relied on different evidence, so read these with care.</p>}
+          {(['bull', 'base', 'bear'] as const).map((k) => {
+            const c = shown.scenarios[k]
+            return (
+              <div key={k}>
+                <p>
+                  <strong>{k[0].toUpperCase() + k.slice(1)}:</strong> {c.driver} <span className="muted">({c.evidence.join(', ') || 'no evidence'})</span>
+                </p>
+                <ul>
+                  {c.catalysts.map((x) => (
+                    <li key={`c${x}`}>Catalyst: {x}</li>
+                  ))}
+                  {c.confirms.map((x) => (
+                    <li key={`o${x}`}>Playing out if: {x}</li>
+                  ))}
+                  {c.invalidates.map((x) => (
+                    <li key={`i${x}`}>Invalidated by: {x}</li>
+                  ))}
+                </ul>
+              </div>
+            )
+          })}
+          {(shown.scenarios.assumptions?.length ?? 0) > 0 && <p>Assumptions: {shown.scenarios.assumptions?.join('; ')}.</p>}
+          {(shown.scenarios.data_gaps?.length ?? 0) > 0 && <p>Gaps: {shown.scenarios.data_gaps?.join('; ')}.</p>}
+          <details>
+            <summary>Evidence the scenarios cite</summary>
+            <ul>
+              {[...text].map(([id, t]) => (
+                <li key={id}>
+                  {id}: {t}
+                </li>
+              ))}
+            </ul>
+          </details>
+        </>
+      ) : (
+        <p className="muted">No scenarios written yet.</p>
+      )}
+      <button type="button" onClick={write} disabled={busy}>
+        {busy ? 'Writing, about a minute…' : found ? 'Write again tomorrow' : 'Write scenarios'}
+      </button>
+      {!found && <span className="muted"> Uses the AI model: three runs, a few cents.</span>}
+      {error && <p role="alert">{error}</p>}
+    </>
+  )
+}
+
 function Calibration({ data }: { data: MonthlyOutlooks | null }) {
   const c = data?.calibration
   if (!c) return null
@@ -131,7 +205,7 @@ function Calibration({ data }: { data: MonthlyOutlooks | null }) {
   )
 }
 
-function Card({ c, outlook }: { c: ReviewCard; outlook: MonthlyOutlook | undefined }) {
+function Card({ c, outlook, scenario, onWritten }: { c: ReviewCard; outlook: MonthlyOutlook | undefined; scenario: StoredScenario | undefined; onWritten: (s: StoredScenario) => void }) {
   return (
     <article className="card" aria-label={`Card for ${c.symbol}`}>
       <h3>
@@ -186,6 +260,7 @@ function Card({ c, outlook }: { c: ReviewCard; outlook: MonthlyOutlook | undefin
         <p className="muted">No plan was saved for this name.</p>
       )}
       <OutlookBlock o={outlook} />
+      {outlook && <ScenarioBlock symbol={c.symbol} found={scenario} onWritten={onWritten} />}
       <h4>Evidence</h4>
       {c.evidence.length === 0 ? (
         <p className="muted">No stored facts are cited. The reason above comes from fixed rules on prices.</p>
@@ -298,6 +373,7 @@ export default function Review() {
   const [data, setData] = useState<ReviewData | null>(null)
   const [record, setRecord] = useState<TrackRecord | null>(null)
   const [monthly, setMonthly] = useState<MonthlyOutlooks | null>(null)
+  const [scenarios, setScenarios] = useState<Record<string, StoredScenario>>({})
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -307,6 +383,7 @@ export default function Review() {
     })
     getMomentumWeek().then(setRecord, () => setRecord(null))
     getMonthlyOutlook().then(setMonthly, () => setMonthly(null))
+    getScenarios().then((r) => setScenarios(r.scenarios), () => setScenarios({}))
   }, [handleApiError])
 
   return (
@@ -331,7 +408,7 @@ export default function Review() {
           <Alerts data={data} />
           <Changes data={data} />
           {data.cards.map((c) => (
-            <Card key={c.symbol} c={c} outlook={monthly?.outlooks[c.symbol]} />
+            <Card key={c.symbol} c={c} outlook={monthly?.outlooks[c.symbol]} scenario={scenarios[c.symbol]} onWritten={(s) => setScenarios((all) => ({ ...all, [c.symbol]: s }))} />
           ))}
           <Holdings data={data} />
           <Scorecard record={record} validated={data.validated} />

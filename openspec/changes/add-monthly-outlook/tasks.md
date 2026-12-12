@@ -9,9 +9,9 @@
 - [ ] 2.2 Test: an earnings date announced after as_of is not used.
 
 ## 3. Scenarios
-- [ ] 3.1 Add the scenario-outlook skill for the agent (bull, base, bear, catalysts, invalidation, evidence ids only).
-- [ ] 3.2 Verification: every number in the text matches an input value; unresolved evidence ids fail the run.
-- [ ] 3.3 Repeatability: run several times, flag scenarios whose direction or ordering differs materially.
+- [x] 3.1 Add the scenario-outlook skill for the agent (bull, base, bear, catalysts, invalidation, evidence ids only). (as the agent's prompt in midas `midas/agents/scenarios.py`)
+- [x] 3.2 Verification: every number in the text matches an input value; unresolved evidence ids fail the run.
+- [x] 3.3 Repeatability: run several times, flag scenarios whose direction or ordering differs materially. (three runs; unstable when the base case cites different evidence)
 
 ## 4. Calibration
 - [x] 4.1 Persist each outlook append-only with method version and inputs. (symbol, day, method version, bands and inputs; no scenario text yet)
@@ -20,9 +20,9 @@
 - [x] 4.4 Show results on the scorecard. (on the Weekly review page)
 
 ## 5. Presentation
-- [x] 5.1 Range bar and scenario block on the name card, labelled "outlook, not a forecast". (range bar and base rates; no scenario block yet)
+- [x] 5.1 Range bar and scenario block on the name card, labelled "outlook, not a forecast". (range bar, base rates and the scenario block)
 - [x] 5.2 Forbidden phrases test: "predicted price", "will rise", "guaranteed", "price target". (module and rendered page)
-- [x] 5.3 Flags for low evidence, unstable, fat tails and not validated. (low evidence, fat tails, not validated; unstable needs the scenario agent)
+- [x] 5.3 Flags for low evidence, unstable, fat tails and not validated. (low evidence, fat tails, not validated, unstable)
 
 ## 6. Verify
 - [ ] 6.1 `uv run pytest -q`; run the point-in-time-check, corporate-actions and backtest-validation skills.

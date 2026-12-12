@@ -225,7 +225,14 @@ flags (low evidence, fat tails, not validated). It is labelled "outlook, not a f
 target. Each outlook is stored once per name, day and method version in the insert-only `outlook_records` table
 (schema 9). After 21 sessions it is scored, and the page shows how often the 68% and 90% ranges held;
 probability statements stay off until 30 scored months agree with the stated ranges. Not built: the scenario
-agent, the catalyst calendar (Polygon has no earnings dates), implied volatility and score-bucket base rates.
+agent's earnings dates (Polygon has none), a stored catalyst calendar (Fed and CPI dates come from the Week ahead
+lists), implied volatility and score-bucket base rates.
+
+Scenarios: **Write scenarios** on a Buy card sends the agent the computed range, base rates, plan, last month,
+Fed and CPI dates inside the month and up to three unconfirmed headlines, each with an id. The agent writes
+bull, base and bear text three times; the text is kept only if every number and cited id comes from what it was
+sent, and the name is flagged unstable when the runs cite different evidence. It uses the AI model (a few cents),
+runs only when asked, and is kept once for each name and day (schema 10, insert-only).
 
 ## Weekly job
 

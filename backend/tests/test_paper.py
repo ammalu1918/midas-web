@@ -6,8 +6,8 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
-from midas_web import auto, paper
-from midas_web.ledger import (
+from midas_web.trading import auto, paper
+from midas_web.trading.ledger import (
     AutoTrade,
     Bar,
     Entry,

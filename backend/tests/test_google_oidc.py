@@ -7,8 +7,8 @@ from urllib.parse import parse_qs, urlparse
 import httpx
 import pytest
 from authlib.jose import JsonWebKey, JsonWebToken
-from midas_web.auth import JWKS_URI, TOKEN_ENDPOINT, GoogleOidcVerifier, OidcError
-from midas_web.config import Settings
+from midas_web.core.auth import JWKS_URI, TOKEN_ENDPOINT, GoogleOidcVerifier, OidcError
+from midas_web.core.config import Settings
 
 CLIENT_ID = "client-123.apps.googleusercontent.com"
 REDIRECT = "https://midas.example.com/auth/callback"

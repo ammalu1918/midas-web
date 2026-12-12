@@ -3,7 +3,7 @@
 import psycopg
 import pytest
 from conftest import database_url, make_store
-from midas_web import users
+from midas_web.core import users
 
 LAST_ADMIN = "There must be at least one administrator. (LAST_ADMIN)"
 NOT_AN_EMAIL = "That is not an email address. (INVALID_EMAIL)"

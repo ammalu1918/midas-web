@@ -4,7 +4,7 @@ from typing import Any
 
 import httpx
 import pytest
-from midas_web.a2a_client import A2AClient, AgentTask, AgentUnavailable
+from midas_web.reporting.a2a_client import A2AClient, AgentTask, AgentUnavailable
 
 TOKEN = "s3cr3t-token-value"
 URL = "http://agent.internal:9999/"

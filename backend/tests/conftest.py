@@ -11,7 +11,7 @@ import pytest
 import test_app_wiring
 import test_auth
 import test_health
-from midas_web.store import ReportStore
+from midas_web.core.store import ReportStore
 
 SERVER = os.environ.get(
     "MIDAS_WEB_TEST_DATABASE_URL", "postgresql://midas:midas-test@127.0.0.1:5433/midas_test"

@@ -1,7 +1,7 @@
 """Why the agent refused a report, in this app's own words."""
 
 import pytest
-from midas_web.a2a_client import AgentTask
+from midas_web.reporting.a2a_client import AgentTask
 from test_jobs import ALICE, make
 
 

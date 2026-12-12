@@ -6,8 +6,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from midas_web import saturday
-from midas_web.outlook import _inflation, _yields, events, week_change
+from midas_web.market.outlook import _inflation, _yields, events, week_change
+from midas_web.reporting import saturday
 from test_track_record import App
 
 

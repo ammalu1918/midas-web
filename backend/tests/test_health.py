@@ -1,6 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
-from midas_web.config import ConfigError, Settings
+from midas_web.core.config import ConfigError, Settings
 from midas_web.main import create_app
 
 ENV = {

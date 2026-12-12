@@ -10,14 +10,14 @@ import pytest
 from conftest import database_url, make_store
 from fastapi.testclient import TestClient
 from legacy_sqlite import SCRIPTS
-from midas_web.a2a_client import A2AClient, AgentTask
-from midas_web.config import Settings
-from midas_web.decisions import changes, ranked
-from midas_web.import_sqlite import copy
-from midas_web.jobs import JobService
+from midas_web.core.config import Settings
+from midas_web.core.import_sqlite import copy
+from midas_web.core.store import ReportStore
 from midas_web.main import create_app
-from midas_web.record import MAX_NAMES, parse_record
-from midas_web.store import ReportStore
+from midas_web.reporting.a2a_client import A2AClient, AgentTask
+from midas_web.reporting.decisions import changes, ranked
+from midas_web.reporting.jobs import JobService
+from midas_web.reporting.record import MAX_NAMES, parse_record
 from test_auth import ENV, FakeVerifier
 from test_history import NOW, saved
 from test_jobs import ALICE, BOB, FakeClient

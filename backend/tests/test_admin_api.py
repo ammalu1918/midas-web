@@ -11,11 +11,11 @@ import pytest
 from conftest import database_url, make_store
 from fastapi.testclient import TestClient
 from httpx import Response
-from midas_web import users
-from midas_web.config import Settings
-from midas_web.jobs import JobService
+from midas_web.core import users
+from midas_web.core.config import Settings
+from midas_web.core.store import AccessError, ReportStore
 from midas_web.main import create_app, create_app_from_env
-from midas_web.store import AccessError, ReportStore
+from midas_web.reporting.jobs import JobService
 from test_auth import ENV, FakeVerifier
 from test_history import NOW, saved
 from test_jobs import FakeClient
@@ -678,7 +678,7 @@ def test_startup_warns_once_when_the_list_has_nobody_who_administers(
 ) -> None:
     warnings = started(monkeypatch, caplog)
     assert len(warnings) == 1
-    assert "python -m midas_web.users grant-admin" in warnings[0]
+    assert "python -m midas_web.core.users grant-admin" in warnings[0]
     assert "@" not in warnings[0].replace("<email>", "")
     assert ADMIN not in caplog.text and PLAIN not in caplog.text
 

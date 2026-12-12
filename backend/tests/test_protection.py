@@ -3,8 +3,8 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.testclient import TestClient
-from midas_web.api import require_csrf, require_user
-from midas_web.config import Settings
+from midas_web.core.api import require_csrf, require_user
+from midas_web.core.config import Settings
 from midas_web.main import create_app
 from pydantic import BaseModel
 from test_auth import ENV, FakeVerifier, start

@@ -8,18 +8,18 @@ import time
 from datetime import date
 from pathlib import Path
 
-import midas_web.store
+import midas_web.core.store
 import psycopg
 import pytest
 from conftest import SERVER, Databases, database_url, make_store
 from fastapi.testclient import TestClient
 from legacy_sqlite import SCRIPTS
-from midas_web import import_sqlite, users
-from midas_web.a2a_client import AgentTask
-from midas_web.config import Settings
-from midas_web.jobs import JobService
+from midas_web.core import import_sqlite, users
+from midas_web.core.config import Settings
+from midas_web.core.store import ReportStore, SavedReport, StoreError, StoreUnavailable
 from midas_web.main import create_app, create_app_from_env
-from midas_web.store import ReportStore, SavedReport, StoreError, StoreUnavailable
+from midas_web.reporting.a2a_client import AgentTask
+from midas_web.reporting.jobs import JobService
 from test_auth import ENV, FakeVerifier, start
 from test_history import NOW, saved
 from test_jobs import FakeClient
@@ -204,7 +204,7 @@ def test_a_database_that_stops_answering_does_not_hold_the_caller(
 ) -> None:
     store = make_store("default")
     store.open()
-    monkeypatch.setattr(midas_web.store, "QUERY_SECONDS", 0.5)
+    monkeypatch.setattr(midas_web.core.store, "QUERY_SECONDS", 0.5)
     began = time.monotonic()
     with pytest.raises(StoreUnavailable), store._db() as db:
         db.execute("SELECT pg_sleep(30)")

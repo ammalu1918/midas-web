@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from midas_web.day_plan import DayPlans, slot
+from midas_web.trading.day_plan import DayPlans, slot
 from test_track_record import App
 
 PLAN = {

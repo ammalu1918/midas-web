@@ -4,6 +4,15 @@ A small web app for the [midas](../midas) stock research agent. Allowlisted user
 Google, request the weekly top-picks report or an analysis of one ticker, and read the markdown
 report the agent produces.
 
+## Layout
+
+Backend (`backend/midas_web/`): `main.py` builds the app; `core/` (settings, API helpers, sign-in, the database
+store, users, admin, token usage), `market/` (market data, prices, watchlist, week ahead), `trading/` (the ledger,
+paper portfolio, auto trades, My plan, day plan) and `reporting/` (reports and jobs, the weekly job and Saturday run,
+track record, decisions, weekly review, the agent client). Frontend (`frontend/src/`): `api/` has one file per area
+(`client.ts` re-exports them all), and `pages/` is grouped like the menu: `picks/`, `research/`, `performance/`,
+`account/`.
+
 ## Architecture
 
 - Browser (React SPA) talks only to the FastAPI backend, using a signed HttpOnly session cookie.
@@ -51,7 +60,7 @@ The allow list is in the database. A change applies to the person's next request
 Run these with `MIDAS_WEB_DATABASE_URL` set, for example through `uv run --env-file`:
 
 ```sh
-users="uv run --project backend --env-file backend/.env python -m midas_web.users"
+users="uv run --project backend --env-file backend/.env python -m midas_web.core.users"
 $users list                           # administrators are marked "(admin)"
 $users add friend@example.com         # add --admin to make them an Administrator too
 $users remove friend@example.com
@@ -114,7 +123,7 @@ Once, with the app stopped and the new database still empty:
 
 ```sh
 cp backend/data/midas_web.db backend/data/midas_web.db.before-postgres
-uv run --project backend --env-file backend/.env python -m midas_web.import_sqlite backend/data/midas_web.db
+uv run --project backend --env-file backend/.env python -m midas_web.core.import_sqlite backend/data/midas_web.db
 ```
 
 It copies reports, watchlists and cached prices, adds the emails in `MIDAS_WEB_ALLOWED_EMAILS`, and
@@ -211,7 +220,7 @@ It is research only; a PDF, e-mail, CSV import and correlation between holdings 
 
 So that no week is missed on the Weekly page's momentum results, run this on Saturdays, with the database and the agent server up:
 
-    uv run --project backend --env-file backend/.env python -m midas_web.weekly_job --midas ../midas
+    uv run --project backend --env-file backend/.env python -m midas_web.reporting.weekly_job --midas ../midas
 
 It refreshes the agent's data and saves the momentum top 10, and exits with 1 if either fails.
 

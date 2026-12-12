@@ -3,8 +3,8 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 from fastapi.testclient import TestClient
-from midas_web.auth import OidcError
-from midas_web.config import Settings
+from midas_web.core.auth import OidcError
+from midas_web.core.config import Settings
 from midas_web.main import create_app
 
 ENV = {

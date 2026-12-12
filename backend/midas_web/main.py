@@ -10,28 +10,29 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from starlette.middleware.sessions import SessionMiddleware
 
-from midas_web import auto, saturday
-from midas_web.a2a_client import A2AClient
-from midas_web.admin import build_admin_router
-from midas_web.api import register_error_handlers
-from midas_web.auth import GoogleOidcVerifier, OidcVerifier, build_router
-from midas_web.config import Settings
-from midas_web.day_plan import DayPlans
-from midas_web.day_plan import build_router as build_day_plan_router
-from midas_web.decisions import build_router as build_decisions_router
-from midas_web.jobs import JobService
-from midas_web.market import MarketService
-from midas_web.market import build_router as build_market_router
-from midas_web.outlook import build_router as build_outlook_router
-from midas_web.paper import build_router as build_paper_router
-from midas_web.performance import build_router as build_performance_router
-from midas_web.plan import build_router as build_plan_router
-from midas_web.prices import PriceService
-from midas_web.reports import build_router as build_reports_router
-from midas_web.review import build_router as build_review_router
-from midas_web.store import ReportStore
-from midas_web.usage import build_router as build_usage_router
-from midas_web.watchlist import build_router as build_watchlist_router
+from midas_web.core.admin import build_admin_router
+from midas_web.core.api import register_error_handlers
+from midas_web.core.auth import GoogleOidcVerifier, OidcVerifier, build_router
+from midas_web.core.config import Settings
+from midas_web.core.store import ReportStore
+from midas_web.core.usage import build_router as build_usage_router
+from midas_web.market.market import MarketService
+from midas_web.market.market import build_router as build_market_router
+from midas_web.market.outlook import build_router as build_outlook_router
+from midas_web.market.prices import PriceService
+from midas_web.market.watchlist import build_router as build_watchlist_router
+from midas_web.reporting import saturday
+from midas_web.reporting.a2a_client import A2AClient
+from midas_web.reporting.decisions import build_router as build_decisions_router
+from midas_web.reporting.jobs import JobService
+from midas_web.reporting.performance import build_router as build_performance_router
+from midas_web.reporting.reports import build_router as build_reports_router
+from midas_web.reporting.review import build_router as build_review_router
+from midas_web.trading import auto
+from midas_web.trading.day_plan import DayPlans
+from midas_web.trading.day_plan import build_router as build_day_plan_router
+from midas_web.trading.paper import build_router as build_paper_router
+from midas_web.trading.plan import build_router as build_plan_router
 
 log = logging.getLogger(__name__)
 
@@ -171,10 +172,10 @@ def create_app_from_env() -> FastAPI:
     users: ReportStore = app.state.users
     listed = users.users()  # also stops startup if the database cannot be used
     if not listed:
-        log.warning("The allow list is empty: nobody can sign in (python -m midas_web.users add)")
+        log.warning("The allow list is empty: nobody can sign in (python -m midas_web.core.users add)")
     elif not any(user.is_admin for user in listed):
         log.warning(
             "The allow list has no administrator: nobody can open the Admin page "
-            "(python -m midas_web.users grant-admin <email>)"
+            "(python -m midas_web.core.users grant-admin <email>)"
         )
     return app

@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 from conftest import make_store
-from midas_web.a2a_client import AgentTask
-from midas_web.jobs import JobService, TooManyJobs
+from midas_web.reporting.a2a_client import AgentTask
+from midas_web.reporting.jobs import JobService, TooManyJobs
 from test_jobs import ALICE, BOB, FakeClient, make
 from test_reports_api import HEADERS, signed_in
 

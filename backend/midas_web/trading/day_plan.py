@@ -11,7 +11,9 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ValidationError
 
 from midas_web.core.api import api_error, require_user
+from midas_web.core.store import ReportStore
 from midas_web.reporting.a2a_client import A2AClient, AgentUnavailable
+from midas_web.reporting.reports import report_store
 
 log = logging.getLogger(__name__)
 
@@ -113,9 +115,14 @@ class DayPlans:
         self._dated: dict[str, tuple[float, dict[str, Any]]] = {}
         self._lock = asyncio.Lock()  # one question to the agent at a time
 
-    async def refresh(self, agent: A2AClient) -> None:
+    async def refresh(self, agent: A2AClient, store: ReportStore | None = None) -> None:
         async with self._lock:
             self._latest = await _ask(agent, "latest")
+            if store is not None:
+                body = self._latest
+                as_of = datetime.fromisoformat(body["as_of"]) if body.get("as_of") else None
+                await asyncio.to_thread(
+                    store.log_day_plans, date.fromisoformat(body["day"]), as_of, body["plans"])
 
     async def get(self, agent: A2AClient | None, day: str) -> dict[str, Any]:
         """What is kept, at once; the agent is only asked when there is nothing for the day."""
@@ -138,14 +145,14 @@ class DayPlans:
                 self._dated[day] = (time.monotonic(), body)
             return body
 
-    async def run(self, agent: A2AClient) -> None:
+    async def run(self, agent: A2AClient, store: ReportStore | None = None) -> None:
         """At start, then each half hour. A failure keeps what there was and tries again."""
         done = None
         while True:
             due = slot(datetime.now(UTC))
             if due != done:
                 try:
-                    await self.refresh(agent)
+                    await self.refresh(agent, store)
                     done = due
                 except Exception as exc:  # noqa: BLE001 - tried again shortly
                     log.warning("The day plan could not be refreshed: %s", type(exc).__name__)
@@ -167,5 +174,16 @@ def build_router() -> APIRouter:
             return await plans.get(request.app.state.agent, day)
         except AgentUnavailable as e:
             raise api_error(503, "AGENT_UNAVAILABLE", str(e)) from None
+
+    @router.get("/day-plan/log")
+    async def day_plan_log(
+        request: Request,
+        day: str = Query(pattern=r"^\d{4}-\d{2}-\d{2}$"),
+        user: str = Depends(require_user),
+    ) -> dict[str, Any]:
+        """Every plan the app saw that day, and each change of its outcome, oldest first."""
+        store = report_store(request)
+        return {"day": day, "entries": await asyncio.to_thread(store.day_plan_log,
+                                                              date.fromisoformat(day))}
 
     return router

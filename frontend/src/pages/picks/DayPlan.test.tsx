@@ -41,6 +41,40 @@ describe('day plan', () => {
     window.localStorage.clear()
   })
 
+  it('shows the log of plans and outcomes when it is opened', async () => {
+    server.use(
+      http.get('/api/me', () => HttpResponse.json({ email: 'a@example.com' })),
+      http.get('/api/paper/auto', () => HttpResponse.json({ trades: [] })),
+      http.get('/api/day-plan', () =>
+        HttpResponse.json({
+          day: '2026-12-10', as_of: '2026-12-10T09:49:00', names: 100, missing: 0,
+          limits: { account: 10000, risk_per_trade: 50, daily_loss_limit: 200 }, watchlist: [], plans: [plan],
+        }),
+      ),
+      http.get('/api/day-plan/log', ({ request }) => {
+        expect(new URL(request.url).searchParams.get('day')).toBe('2026-12-10')
+        return HttpResponse.json({
+          day: '2026-12-10',
+          entries: [
+            { logged_at: '2026-12-10T14:50:00+00:00', ticker: 'AAA', rule: 'gap fade', status: 'waiting', return: null, plan_time: '2026-12-10T14:49:00+00:00', first_bar_after: '2026-12-10T14:45:00+00:00' },
+            { logged_at: '2026-12-10T15:20:00+00:00', ticker: 'AAA', rule: 'gap fade', status: 'target', return: 0.03, plan_time: '2026-12-10T15:19:00+00:00', first_bar_after: '2026-12-10T14:45:00+00:00' },
+          ],
+        })
+      }),
+    )
+    render(
+      <MemoryRouter initialEntries={['/day-plan']}>
+        <App />
+      </MemoryRouter>,
+    )
+    await userEvent.click(await screen.findByText('Log of plans and outcomes for 2026-12-10'))
+    const log = await screen.findByRole('table', { name: 'Plan log' })
+    expect(log).toHaveTextContent('waiting')
+    expect(log).toHaveTextContent('target')
+    expect(log).toHaveTextContent('3.00%')
+    window.localStorage.clear()
+  })
+
   it('adds a plan of today to the portfolio with its stop and target', async () => {
     const day = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' })
     const sent: unknown[] = []

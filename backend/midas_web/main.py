@@ -79,7 +79,7 @@ def create_app(
         trader = None
         if market is not None and jobs.store is not None:
             trader = asyncio.create_task(auto.run(jobs.store, market))
-        planner = None if agent is None else asyncio.create_task(day_plans.run(agent))
+        planner = None if agent is None else asyncio.create_task(day_plans.run(agent, jobs.store))
         weekly = None
         if agent is not None and jobs.store is not None and settings.midas_dir:
             weekly = asyncio.create_task(

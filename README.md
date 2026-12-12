@@ -242,6 +242,12 @@ close at or below the stop, after a Friday below place 30 on the list, or after 
 not validated, because its study did not pass (t-statistics 0.70 and 1.31, 2.24 needed); there is no probability and no
 forecast price. The Saturday job makes the list with midas `scripts/predict_latest.py` (about ten minutes, once a
 week, after the momentum report) and the agent serves the saved file, so the page costs nothing to open.
+## Day plan log
+
+Every plan the Day plan page sees is logged in the insert-only `day_plan_log` table (schema 11): once when it is
+first seen, and again each time its outcome changes (waiting, open, stop, target, time), with the time the plan
+was worked out and the first bar it may enter on. Open **Log of plans and outcomes** under the plans to read a
+day's log (`GET /api/day-plan/log?day=`). Rows are never edited or removed; a trigger refuses it.
 
 ## Weekly job
 

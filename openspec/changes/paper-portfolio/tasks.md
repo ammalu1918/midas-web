@@ -6,5 +6,5 @@
 ## 2. Weekly job
 
 - [x] 2.1 Script: refresh, then save the momentum top 10
-- [ ] 2.2 Schedule it on this Mac (after approval to install)
+- [x] 2.2 Schedule it on this Mac (after approval to install) (superseded: the app's own Saturday job, `reporting/saturday.py`, does it)
 - [x] 2.3 README

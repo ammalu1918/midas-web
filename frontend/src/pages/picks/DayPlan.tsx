@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { addPaperEntry, ApiError, getAutoTrades, getDayPlan, getPaper, getPaperQuote, setPaperLevel, startAutoTrade, stopAutoTrade } from '../../api/client'
-import type { AutoTrade, DayPlan as Data } from '../../api/client'
+import { addPaperEntry, ApiError, getAutoTrades, getDayPlan, getDayPlanLog, getPaper, getPaperQuote, setPaperLevel, startAutoTrade, stopAutoTrade } from '../../api/client'
+import type { AutoTrade, DayPlan as Data, PlanLogEntry } from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
 import { usePreference } from '../../preferences'
 
@@ -230,6 +230,48 @@ function AutoTrades({ trades, stop }: { trades: AutoTrade[]; stop: (id: number) 
   )
 }
 
+function PlanLog({ day }: { day: string }) {
+  const [entries, setEntries] = useState<PlanLogEntry[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  const load = (open: boolean) => {
+    if (open) getDayPlanLog(day).then((r) => { setEntries(r.entries); setFailed(false) }, () => setFailed(true))
+  }
+  return (
+    <details onToggle={(e) => load((e.target as HTMLDetailsElement).open)}>
+      <summary>Log of plans and outcomes for {day}</summary>
+      {failed && <p role="alert">The log could not be loaded.</p>}
+      {entries && entries.length === 0 && <p className="muted">Nothing logged for this day.</p>}
+      {entries && entries.length > 0 && (
+        <table className="ranked" aria-label="Plan log">
+          <thead>
+            <tr>
+              {['Logged', 'Stock', 'Rule', 'Outcome', 'Return', 'Plan time', 'First bar after'].map((h) => (
+                <th scope="col" key={h}>
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {entries.map((e) => (
+              <tr key={`${e.logged_at}-${e.ticker}-${e.rule}`}>
+                <td>{e.logged_at.slice(11, 19)}</td>
+                <td>{e.ticker}</td>
+                <td>{e.rule}</td>
+                <td>{e.status}</td>
+                <td>{e.return === null ? '–' : `${(e.return * 100).toFixed(2)}%`}</td>
+                <td>{e.plan_time ? e.plan_time.slice(11, 19) : '–'}</td>
+                <td>{e.first_bar_after.slice(11, 19)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p className="muted">Kept as seen, never changed: a plan is added once, then again each time its outcome changes. Times are UTC.</p>
+    </details>
+  )
+}
+
 export default function DayPlan() {
   const { handleApiError } = useAuth()
   const [stopped, setStopped] = usePreference('midas.dayplan.stop', false, isFlag)
@@ -339,6 +381,7 @@ export default function DayPlan() {
           {busy && <p role="status">Working. This takes up to a minute.</p>}
           {error && <p role="alert">{error}</p>}
           {data && <Result data={data} trades={trades} start={start} />}
+          {data && <PlanLog day={data.day} />}
         </>
       )}
       {refused && <p role="alert">{refused}</p>}

@@ -81,3 +81,17 @@ export interface Outlook {
 export const getOutlook = () => apiGet<Outlook>('/api/outlook')
 
 export const getDayPlan = (day: string) => apiGet<DayPlan>(`/api/day-plan?day=${encodeURIComponent(day || 'latest')}`)
+
+export interface PlanLogEntry {
+  logged_at: string
+  ticker: string
+  rule: string
+  status: string
+  return: number | null
+  plan_time: string | null
+  first_bar_after: string
+}
+
+/** Every plan the app saw that day and each change of its outcome, oldest first. */
+export const getDayPlanLog = (day: string) =>
+  apiGet<{ day: string; entries: PlanLogEntry[] }>(`/api/day-plan/log?day=${encodeURIComponent(day)}`)

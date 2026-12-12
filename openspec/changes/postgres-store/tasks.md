@@ -5,4 +5,4 @@
 - [x] 1.3 Stored allow list and management command (`backend/midas_web/{api,auth,users,store,config}.py`, tests). Proves: Added while running, Removed while signed in, Empty list, Database lost while running.
 - [x] 1.4 Import command (`backend/midas_web/core/import_sqlite.py`, tests). Proves: Data copied, Target not empty.
 - [x] 1.5 README, `.env.example`, ADR 0003 superseding ADR 0002.
-- [ ] 1.6 Switch the running app: back up the SQLite file, import, compare counts.
+- [x] 1.6 Switch the running app: back up the SQLite file, import, compare counts. (done: the app has run on PostgreSQL since)

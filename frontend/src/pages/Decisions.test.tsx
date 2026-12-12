@@ -147,7 +147,7 @@ describe('decision view', () => {
     expect(screen.queryByRole('link', { name: 'Analyze NOPE' })).not.toBeInTheDocument()
   })
 
-  it('shows the latest close and a year of prices for each name', async () => {
+  it('shows the latest close and a month of prices for each name', async () => {
     server.use(
       http.get('/api/stocks/:symbol/prices', ({ params }) =>
         HttpResponse.json({
@@ -160,9 +160,9 @@ describe('decision view', () => {
     await open()
     const card = await screen.findByRole('figure', { name: 'TOP price' })
     expect(await within(card).findByText('$125.00', { selector: 'strong' })).toBeInTheDocument()
-    expect(within(card).getByText(/Last close 2026-12-04. \+25.0% since 2025-12-05/)).toBeInTheDocument()
+    expect(within(card).getByText(/Last close 2026-12-04. \+13.6% since 2026-11-30/)).toBeInTheDocument()
     expect(within(card).getByText('Dashed: report date')).toBeInTheDocument()
-    const plot = within(card).getByRole('img', { name: 'TOP closing price from 2025-12-05 to 2026-12-04' })
+    const plot = within(card).getByRole('img', { name: 'TOP closing price from 2026-11-30 to 2026-12-04' })
     plot.focus()
     await userEvent.keyboard('{ArrowLeft}')
     expect(within(card).getByText('2026-11-30: $110.00')).toBeInTheDocument()
@@ -185,8 +185,7 @@ describe('decision view', () => {
     await open()
     const card = await screen.findByRole('figure', { name: 'TOP price' })
     const press = (name: string) => userEvent.click(within(card).getByRole('button', { name }))
-    expect(await within(card).findByRole('button', { name: '1 year' })).toHaveAttribute('aria-pressed', 'true')
-    await press('1 month')
+    expect(await within(card).findByRole('button', { name: '1 month' })).toHaveAttribute('aria-pressed', 'true')
     expect(within(card).getByText(/\+4.2% since 2026-11-30/)).toBeInTheDocument()
     await press('3 months')
     expect(within(card).getByText(/\+13.6% since 2026-10-01/)).toBeInTheDocument()

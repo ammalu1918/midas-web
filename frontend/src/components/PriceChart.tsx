@@ -19,7 +19,7 @@ const RANGES = [
   { label: '2Y', name: '2 years', days: 731, years: 2 },
   { label: '5Y', name: '5 years', days: 1827, years: 5 },
 ]
-const DEFAULT_RANGE = RANGES.find((r) => r.label === '1Y')!
+const DEFAULT_RANGE = RANGES.find((r) => r.label === '1M')!
 
 /** The closes of a timeline up to the latest one, starting with the close its change is measured from. */
 const within = (closes: Close[], { days, sessions }: { days?: number; sessions?: number }) => {

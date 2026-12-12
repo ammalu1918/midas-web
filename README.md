@@ -224,8 +224,8 @@ base rates over non-overlapping months (share up, average, median, typical and w
 flags (low evidence, fat tails, not validated). It is labelled "outlook, not a forecast": no predicted price, no
 target. Each outlook is stored once per name, day and method version in the insert-only `outlook_records` table
 (schema 9). After 21 sessions it is scored, and the page shows how often the 68% and 90% ranges held;
-probability statements stay off until 30 scored months agree with the stated ranges. Not built: the scenario
-agent's earnings dates (Polygon has none), a stored catalyst calendar (Fed and CPI dates come from the Week ahead
+probability statements stay off until 30 scored months agree with the stated ranges. Not built: earnings dates
+(Polygon has none), a stored catalyst calendar (Fed and CPI dates come from the Week ahead
 lists), implied volatility and score-bucket base rates.
 
 Scenarios: **Write scenarios** on a Buy card sends the agent the computed range, base rates, plan, last month,

@@ -5,7 +5,6 @@ import RequireAuth from './components/RequireAuth'
 import Shell from './components/Shell'
 import Admin from './pages/account/Admin'
 import DayPlan from './pages/picks/DayPlan'
-import History from './pages/performance/History'
 import Login from './pages/account/Login'
 import Market from './pages/research/Market'
 import MyPlan from './pages/performance/MyPlan'
@@ -13,7 +12,6 @@ import MyTrades from './pages/performance/MyTrades'
 import Review from './pages/picks/Review'
 import Stock from './pages/research/Stock'
 import Costs from './pages/account/Costs'
-import TrackRecord from './pages/performance/TrackRecord'
 import Watchlist from './pages/research/Watchlist'
 import WeekAhead from './pages/research/WeekAhead'
 import Weekly from './pages/picks/Weekly'
@@ -38,8 +36,8 @@ export default function App() {
             <Route path="/week-ahead" element={<WeekAhead />} />
             <Route path="/stocks/:symbol" element={<StockRoute />} />
             <Route path="/watchlist" element={<Watchlist />} />
-            <Route path="/history" element={<History />} />
-            <Route path="/track-record" element={<TrackRecord />} />
+            <Route path="/history" element={<Navigate to="/weekly" replace />} />
+            <Route path="/track-record" element={<Navigate to="/review" replace />} />
             <Route path="/plan" element={<MyPlan />} />
             <Route path="/portfolio" element={<MyTrades />} />
             <Route path="/portfolio/mine" element={<Navigate to="/portfolio" replace />} />

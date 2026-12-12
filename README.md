@@ -19,7 +19,7 @@ track record, decisions, weekly review, the agent client). Frontend (`frontend/s
 - FastAPI handles Google OIDC sign-in, the email allowlist and CSRF checks. Running jobs are held in
   memory; the allow list, completed reports, watchlists and cached prices are stored in PostgreSQL.
 - The backend calls the midas A2A server (JSON-RPC over HTTP) and polls it when a job is read and
-  every 15 seconds in the background. The track record also fetches daily closes from Polygon.
+  every 15 seconds in the background. 
 - The A2A bearer token (`MIDAS_A2A_TOKEN`) stays server-side and never reaches the browser.
 - In production the backend also serves the built frontend from `frontend/dist`.
 
@@ -37,7 +37,7 @@ Set these in the environment (see `backend/.env.example`). They are validated at
 | `MIDAS_A2A_URL` | no | midas A2A server URL (default `http://127.0.0.1:9999/`) |
 | `MIDAS_A2A_TOKEN` | no | Bearer token sent to the A2A server; must match the agent's |
 | `MIDAS_WEB_BASE_URL` | yes | Public URL of this app, e.g. `https://midas.example.com`; `https` makes the cookie `Secure` |
-| `POLYGON_API_KEY` | no | Polygon key for the track record page, the price charts and the market overview, which are off without it; kept server-side |
+| `POLYGON_API_KEY` | no | Polygon key for the price charts and the market overview, which are off without it; kept server-side |
 
 ## Database
 
@@ -286,23 +286,21 @@ The end-to-end smoke test alone: `uv run --project backend pytest backend/tests/
 - Ranked results, weekly changes and stock pages come from the agent's `report-data` record. Reports
   saved without one (older reports, or a record that failed validation) show as text only. Scores
   are the agent's own; only cited metric values are checked against its data.
-- Weekly reports can be run with 1-20 names (default 10) and optionally the agent team, which costs
-  more model tokens. This app needs a midas agent that
+- The Weekly top 10 page runs a report with 1-20 names (default 10) in Momentum or Balanced mode,
+  and lists past reports under "Past reports" (the old History page; `/history` and `/track-record`
+  redirect). The agent-team switch and model pickers were removed from the page; the API still accepts
+  them. This app needs a midas agent that
   accepts `record_orders` and keeps team and single-analyst runs, and each run's paper orders, apart.
-- The weekly page offers a choice of model (and, for a team, of analyst model) when the agent's
-  public card lists `x-midas-models`; otherwise the choice is left out. A report is kept for each
-  choice, so a different model is a new run that spends tokens. A choice equal to the agent's own
-  shares its report. Rules-based strategies use no model. Database schema moves forward by two
-  columns on `reports`; older code refuses the newer schema, so roll back by reverting and
-  restoring the schema version, as for earlier migrations.
+- A report is kept for each model choice, so a different model is a new run that spends tokens.
+  Database schema moves forward by two columns on `reports`; older code refuses the newer schema,
+  so roll back by reverting and restoring the schema version, as for earlier migrations.
 - A weekly report is dated the last Friday before today (UTC) and reused until the next Friday is
   over. Refresh the agent's data after Friday's close before the first request, or the report is
   saved without Friday's prices.
 - Watchlists hold up to 20 symbols per user, each with its price and change on the day (about 15
   minutes late). "Analyze" there, or on a stock's page, starts a ticker report; viewing never does.
-- The track record compares each week's first default report's buy picks with SPY, using
-  split-adjusted Polygon closes up to the previous day. It leaves out dividends, costs and stop-loss
-  exits, so it is not a trading result. Check your Polygon plan's limits and terms.
+- The Track record page was removed; the weekly review's scorecard covers the comparison with SPY.
+  The `/api/track-record` endpoint remains. Check your Polygon plan's limits and terms.
 - The index bar shows ETFs that track each index (SPY, DIA, ONEQ), because the Polygon plan has
   no index data: the percentage is close to the index's, the price is the ETF's. Daily gainers and
   losers are US common stocks priced at $5 or more with $20M or more traded that day, leaving out

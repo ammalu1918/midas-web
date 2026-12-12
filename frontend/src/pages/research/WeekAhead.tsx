@@ -180,32 +180,6 @@ export default function WeekAhead() {
           ) : (
             <p role="status">No price source is set up, so there are no market figures.</p>
           )}
-          <section className="card">
-            <h2>Momentum picks</h2>
-            {data.picks ? (
-              <>
-                <p>
-                  From the report of {data.picks.as_of}:{' '}
-                  {data.picks.symbols.length === 0
-                    ? 'no Buy.'
-                    : data.picks.symbols.map((s, i) => (
-                        <span key={s}>
-                          {i > 0 && ', '}
-                          {stock(s)}
-                        </span>
-                      ))}
-                </p>
-                <p className="muted">
-                  Momentum passed its backtest by a small margin: these are rules, not forecasts. See{' '}
-                  <Link to="/plan">My plan</Link>.
-                </p>
-              </>
-            ) : (
-              <p className="muted">
-                No momentum report yet. Run one on <Link to="/weekly">Weekly top 10</Link>.
-              </p>
-            )}
-          </section>
         </>
       )}
     </div>

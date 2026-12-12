@@ -66,7 +66,7 @@ const open = async () => userEvent.click(await screen.findByRole('button', { nam
 
 describe('decision view', () => {
   it('groups names by call, shows data gaps and lists changes', async () => {
-    setup('/history')
+    setup('/weekly?past=1')
     await open()
     const ranked = await screen.findByRole('region', { name: 'Ranked results' })
     const rows = bodyRows(ranked)
@@ -81,20 +81,20 @@ describe('decision view', () => {
   })
 
   it('says when there is nothing to compare with', async () => {
-    setup('/history', { ...decisions, changes: { status: 'no_earlier_week' } })
+    setup('/weekly?past=1', { ...decisions, changes: { status: 'no_earlier_week' } })
     await open()
     expect(await screen.findByText(/nothing to compare with/)).toBeInTheDocument()
   })
 
   it('shows an older report as text and says ranked results are not available', async () => {
-    setup('/history', { available: false })
+    setup('/weekly?past=1', { available: false })
     await open()
     expect(await screen.findByText('Ranked results are not available for this report.')).toBeInTheDocument()
     expect(screen.getByText('Body text')).toBeInTheDocument()
   })
 
   it('says when the earlier week has no ranked results, and labels each kind of news gap', async () => {
-    setup('/history', {
+    setup('/weekly?past=1', {
       ...decisions,
       names: [name('OFF', { data: { news: { status: 'not_used' } } }), name('OLD', { data: { news: { status: 'unknown' } } })],
       changes: { status: 'earlier_week_not_ranked', report_id: 'v', as_of: '2026-11-23' },
@@ -124,7 +124,7 @@ describe('decision view', () => {
   })
 
   it('reopens the history report named in the address', async () => {
-    setup('/history?open=w')
+    setup('/weekly?open=w')
     expect(await screen.findByText('Body text')).toBeInTheDocument()
   })
 
@@ -156,7 +156,7 @@ describe('decision view', () => {
         }),
       ),
     )
-    setup('/history')
+    setup('/weekly?past=1')
     await open()
     const card = await screen.findByRole('figure', { name: 'TOP price' })
     expect(await within(card).findByText('$125.00', { selector: 'strong' })).toBeInTheDocument()
@@ -181,7 +181,7 @@ describe('decision view', () => {
         return HttpResponse.json({ configured: true, symbol: params.symbol, stale: false, problem: null, closes })
       }),
     )
-    setup('/history')
+    setup('/weekly?past=1')
     await open()
     const card = await screen.findByRole('figure', { name: 'TOP price' })
     const press = (name: string) => userEvent.click(within(card).getByRole('button', { name }))
@@ -205,7 +205,7 @@ describe('decision view', () => {
     const flagged = name('AAA', {
       data: { news: { status: 'used', unconfirmed: [headline('CEO resigns', 'https://example.com/a'), headline('CEO ousted', 'javascript:alert(1)')], unconfirmed_omitted: 4 } },
     })
-    setup('/history', { ...decisions, names: [flagged, name('BBB')] })
+    setup('/weekly?past=1', { ...decisions, names: [flagged, name('BBB')] })
     await open()
     const ranked = await screen.findByRole('region', { name: 'Ranked results' })
     const rows = bodyRows(ranked)
@@ -223,7 +223,7 @@ describe('decision view', () => {
   it('flags unstable and near-threshold names, shows their runs and why news was not used', async () => {
     const shaky = name('AAA', { scores: [0.6, 0.1, 0.7], spread: 0.6, unstable: true, data: { news: { status: 'not_used', reason: 'disabled' } } })
     const edge = name('BBB', { scores: [0.25, 0.25, 0.25], spread: 0, near_threshold: true, data: { news: { status: 'none', reason: 'fetch_failure' } } })
-    setup('/history', { ...decisions, names: [shaky, edge, name('CCC')] })
+    setup('/weekly?past=1', { ...decisions, names: [shaky, edge, name('CCC')] })
     await open()
     const rows = bodyRows(await screen.findByRole('region', { name: 'Ranked results' }))
     expect(within(rows[0]).getByText('Unstable')).toBeInTheDocument()
@@ -261,7 +261,7 @@ describe('decision view', () => {
   })
 
   it('opens a stock page with its history and cases, without cited figures', async () => {
-    setup('/history')
+    setup('/weekly?past=1')
     await open()
     await userEvent.click(within(await screen.findByRole('table', { name: 'Buy' })).getByRole('link', { name: 'TOP' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'TOP' })).toBeInTheDocument()
@@ -277,7 +277,7 @@ describe('decision view', () => {
   it('shows the screen facts of each call and the names the sector cap passed over', async () => {
     const buy = name('BUY', { action: 'Buy', score: 0.4, weight: 0.2, price: 100, price_date: '2026-11-27', screen_rank: 1, sector: 'Energy', stop_loss: 90, stop_distance: 0.1, target: 120 })
     const sell = name('SELL', { action: 'Sell', score: -0.4, screen_rank: 6, sector: 'Utilities', low_evidence: '0 stored headlines in 30 days' })
-    setup('/history', { ...decisions, names: [buy, sell], excluded: [{ ticker: 'VLO', sector: 'Energy', screen_rank: 3, reason: 'sector cap' }] })
+    setup('/weekly?past=1', { ...decisions, names: [buy, sell], excluded: [{ ticker: 'VLO', sector: 'Energy', screen_rank: 3, reason: 'sector cap' }] })
     await open()
     const ranked = await screen.findByRole('region', { name: 'Ranked results' })
     const row = within(within(ranked).getByRole('table', { name: 'Buy' })).getAllByRole('row')[1]
@@ -292,7 +292,7 @@ describe('decision view', () => {
 
   it('says a week has no Buy and sets the closest Holds apart', async () => {
     const holds = ['A', 'B', 'C', 'D', 'E', 'F'].map((t) => name(t))
-    setup('/history', { ...decisions, names: holds })
+    setup('/weekly?past=1', { ...decisions, names: holds })
     await open()
     const ranked = await screen.findByRole('region', { name: 'Ranked results' })
     expect(within(ranked).getByText('No Buy candidates this week.')).toBeInTheDocument()
@@ -303,7 +303,7 @@ describe('decision view', () => {
   })
 
   it('shows a ticker report without weekly messages', async () => {
-    setup('/history', { ...decisions, weekly: false, changes: null, names: [name('ONE')] })
+    setup('/weekly?past=1', { ...decisions, weekly: false, changes: null, names: [name('ONE')] })
     await open()
     const ranked = await screen.findByRole('region', { name: 'Ranked results' })
     expect(within(ranked).getByRole('table', { name: 'Hold' })).toBeInTheDocument()

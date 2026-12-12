@@ -45,14 +45,11 @@ describe('momentum', () => {
       ['Momentum', false],
       ['Short-term value (not available yet)', true],
     ])
-    expect(screen.getByLabelText('Agent team')).toBeInTheDocument()
   })
 
   it('asks for momentum without a team and shows plans and the warning', async () => {
     const sent = setup()
-    await userEvent.click(await screen.findByLabelText('Agent team'))
-    await userEvent.selectOptions(screen.getByLabelText('Strategy'), 'momentum')
-    expect(screen.queryByLabelText('Agent team')).not.toBeInTheDocument()
+    await userEvent.selectOptions(await screen.findByLabelText('Strategy'), 'momentum')
     await userEvent.click(screen.getByRole('button', { name: /momentum top 10/ }))
     const ranked = await screen.findByRole('region', { name: 'Ranked results' })
     expect(sent).toEqual([{ shortlist: 10, team: false, mode: 'momentum' }])

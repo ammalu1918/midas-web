@@ -175,6 +175,27 @@ DROP TRIGGER IF EXISTS outlook_scenarios_rows ON outlook_scenarios;
 CREATE TRIGGER outlook_scenarios_rows BEFORE UPDATE OR DELETE ON outlook_scenarios
     FOR EACH ROW EXECUTE FUNCTION outlook_scenarios_insert_only();
 """,
+    # Every day plan the app has seen and each change of its outcome, in order. Insert-only.
+    """
+CREATE TABLE IF NOT EXISTS day_plan_log (
+    id               bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    logged_at        timestamptz NOT NULL DEFAULT clock_timestamp(),
+    day              date NOT NULL,
+    ticker           text NOT NULL,
+    rule             text NOT NULL,
+    status           text NOT NULL,
+    return_          double precision,
+    plan             jsonb NOT NULL,
+    plan_time        timestamptz,
+    first_bar_after  timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS day_plan_log_key ON day_plan_log (day, ticker, rule, id);
+CREATE OR REPLACE FUNCTION day_plan_log_insert_only() RETURNS trigger AS $$
+BEGIN RAISE EXCEPTION 'day_plan_log is insert-only'; END $$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS day_plan_log_rows ON day_plan_log;
+CREATE TRIGGER day_plan_log_rows BEFORE UPDATE OR DELETE ON day_plan_log
+    FOR EACH ROW EXECUTE FUNCTION day_plan_log_insert_only();
+""",
 )
 SCHEMA_VERSION = len(_MIGRATIONS)
 _VISIBLE = "(kind = 'weekly' OR owner = %s)"
@@ -812,6 +833,47 @@ class ReportStore:
             {"symbol": r["symbol"], "as_of": r["as_of"].isoformat(), "version": r["version"],
              "method": r["method"], "horizon": r["horizon"],
              "band": r["bands"] if isinstance(r["bands"], dict) else json.loads(r["bands"])}
+            for r in rows
+        ]
+
+    def log_day_plans(self, day: date, as_of: datetime | None, plans: list[dict[str, Any]]) -> int:
+        """Adds each plan the first time it is seen and again whenever its outcome changes;
+        returns how many rows were added. Nothing already logged is touched."""
+        with self._db() as db:
+            last = {
+                (r["ticker"], r["rule"]): (r["status"], r["return_"])
+                for r in db.execute(
+                    "SELECT DISTINCT ON (ticker, rule) ticker, rule, status, return_"
+                    " FROM day_plan_log WHERE day = %s ORDER BY ticker, rule, id DESC", (day,)
+                ).fetchall()
+            }
+            added = 0
+            for plan in plans:
+                key = (plan["ticker"], plan["rule"])
+                now = (plan["status"], plan.get("return"))
+                if last.get(key) == now:
+                    continue
+                db.execute(
+                    "INSERT INTO day_plan_log (day, ticker, rule, status, return_, plan, plan_time,"
+                    " first_bar_after) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                    (day, plan["ticker"], plan["rule"], plan["status"], plan.get("return"),
+                     json.dumps(plan, default=str), as_of,
+                     datetime.fromisoformat(str(plan["valid_from"]))),
+                )
+                added += 1
+        return added
+
+    def day_plan_log(self, day: date) -> list[dict[str, Any]]:
+        with self._db() as db:
+            rows = db.execute(
+                "SELECT logged_at, ticker, rule, status, return_, plan_time, first_bar_after"
+                " FROM day_plan_log WHERE day = %s ORDER BY id", (day,)
+            ).fetchall()
+        return [
+            {"logged_at": r["logged_at"].isoformat(), "ticker": r["ticker"], "rule": r["rule"],
+             "status": r["status"], "return": r["return_"],
+             "plan_time": r["plan_time"].isoformat() if r["plan_time"] else None,
+             "first_bar_after": r["first_bar_after"].isoformat()}
             for r in rows
         ]
 

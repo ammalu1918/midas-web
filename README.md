@@ -234,6 +234,13 @@ bull, base and bear text three times; the text is kept only if every number and 
 sent, and the name is flagged unstable when the runs cite different evidence. It uses the AI model (a few cents),
 runs only when asked, and is kept once for each name and day (schema 10, insert-only).
 
+## Day plan log
+
+Every plan the Day plan page sees is logged in the insert-only `day_plan_log` table (schema 11): once when it is
+first seen, and again each time its outcome changes (waiting, open, stop, target, time), with the time the plan
+was worked out and the first bar it may enter on. Open **Log of plans and outcomes** under the plans to read a
+day's log (`GET /api/day-plan/log?day=`). Rows are never edited or removed; a trigger refuses it.
+
 ## Weekly job
 
 So that no week is missed on the Weekly page's momentum results, run this on Saturdays, with the database and the agent server up:

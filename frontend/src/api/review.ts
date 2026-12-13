@@ -135,7 +135,7 @@ export interface Prediction {
   made: string
   validated: false
   label: string
-  picks: { rank: number; ticker: string; score: number; stop_pct: number; price: number | null; stop_at: number | null }[]
+  picks: { rank: number; ticker: string; score: number; stop_pct: number; price: number | null; buy_at: number | null; sell_at: number | null; stop_at: number | null }[]
   rules: { buy?: string; stop?: string; rank?: string; time?: string }
   study: { result?: string; cohorts?: number; needed_t?: number; t_28_days?: number; t_timing_rules?: number }
 }

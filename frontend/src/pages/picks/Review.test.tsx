@@ -40,7 +40,7 @@ describe('weekly review', () => {
         HttpResponse.json({
           as_of: '2026-12-11', made: '2026-12-12', validated: false,
           label: 'Not validated: this model failed its test. Research only, not a forecast.',
-          picks: [{ rank: 1, ticker: 'PPP', score: 0.1, stop_pct: 0.09, price: 50, stop_at: 45.5 }],
+          picks: [{ rank: 1, ticker: 'PPP', score: 0.1, stop_pct: 0.09, price: 50, buy_at: 50, sell_at: 58, stop_at: 45.5 }],
           rules: { buy: 'the first session after the signal Friday', stop: 'sell after a close at or below the stop', time: 'sell after 8 weeks at the latest' },
           study: { result: 'not passed', cohorts: 35, needed_t: 2.24, t_28_days: 0.7, t_timing_rules: 1.31 },
         }),

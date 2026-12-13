@@ -206,7 +206,7 @@ function PredictionCard({ data, missing }: { data: Prediction | null; missing: b
         <table className="ranked" aria-label="Prediction list">
           <thead>
             <tr>
-              {['#', 'Stock', 'Price', 'Sell if it closes at or below', 'Stop distance'].map((h) => (
+              {['#', 'Stock', 'Buy point', 'Sell point (take profit)', 'Stop: sell at or below', 'Stop distance'].map((h) => (
                 <th scope="col" key={h}>
                   {h}
                 </th>
@@ -218,7 +218,8 @@ function PredictionCard({ data, missing }: { data: Prediction | null; missing: b
               <tr key={p.ticker}>
                 <th scope="row">{p.rank}</th>
                 <td>{stock(p.ticker)}</td>
-                <td>{money(p.price)}</td>
+                <td>{money(p.buy_at)}</td>
+                <td>{money(p.sell_at)}</td>
                 <td>{money(p.stop_at)}</td>
                 <td>{pct(p.stop_pct, false)}</td>
               </tr>
@@ -228,6 +229,8 @@ function PredictionCard({ data, missing }: { data: Prediction | null; missing: b
       </div>
       <h3>When to buy and when to sell</h3>
       <ul>
+        <li>Buy point: today&apos;s price, bought in the first session after the signal Friday. Skip it if the stock has opened well above that.</li>
+        <li>Sell point: the top of the stock&apos;s own typical month (84th percentile of its past 21-session returns) applied to today&apos;s price. It is a level to take profit, not a forecast, and the rule is untested.</li>
         {data.rules.buy && <li>Buy: {data.rules.buy}.</li>}
         {data.rules.stop && <li>Stop: {data.rules.stop}. The level above uses today&apos;s price; recompute it from your own buy price.</li>}
         {data.rules.rank && <li>List: {data.rules.rank}.</li>}

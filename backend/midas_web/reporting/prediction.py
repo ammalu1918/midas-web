@@ -1,7 +1,9 @@
 """The next-month prediction list, from the agent's weekend job. Not validated: it failed its test.
 
 The list is a statistical model's top 10 with timing rules for when to buy and sell. The page says
-plainly that the study did not pass; there is no probability figure and no price target. The agent
+plainly that the study did not pass; there is no probability figure and no forecast price. The buy
+point is the latest price; the sell point is the top of the stock's own typical-month range, an
+untested level. The agent
 serves the saved list, so asking costs nothing. It is kept in memory for a few minutes.
 """
 
@@ -12,6 +14,8 @@ from fastapi import APIRouter, Depends, Request
 
 from midas_web.core.api import api_error, require_user
 from midas_web.reporting.a2a_client import A2AClient, AgentUnavailable
+from midas_web.reporting.monthly import YEARS_BACK, outlook
+from midas_web.reporting.performance import BENCHMARK
 from midas_web.trading.day_plan import answered
 from midas_web.trading.paper import _price
 
@@ -36,6 +40,20 @@ def shaped(data: Any) -> dict[str, Any] | None:
             "validated": False, "label": LABEL, "picks": picks, "rules": rules, "study": study}
 
 
+async def _ranges(request: Request, symbols: list[str]) -> dict[str, float]:
+    """Each stock's own 68% upper month return, from its closes; a stock without enough history is left out."""
+    service = request.app.state.prices
+    if service is None:
+        return {}
+    start = service.last_session_day() - YEARS_BACK
+    prices, _ = await service.load({s: start for s in {BENCHMARK, *symbols}}, BENCHMARK)
+    found: dict[str, float] = {}
+    for symbol in symbols:
+        if symbol in prices and (o := outlook(dict(prices[symbol].series.closes), service.last_session_day())):
+            found[symbol] = float(o["band"]["p84"])
+    return found
+
+
 def build_router() -> APIRouter:
     router = APIRouter(prefix="/api")
     kept: list[tuple[float, dict[str, Any]]] = []
@@ -55,10 +73,13 @@ def build_router() -> APIRouter:
                 raise api_error(503, "AGENT_UNAVAILABLE", "The agent sent no usable list.")
             kept[:] = [(time.monotonic() + KEEP_SECONDS, found)]
         body = dict(kept[0][1])
+        ranges = await _ranges(request, [p["ticker"] for p in body["picks"]])
         rows = []
         for p in body["picks"]:
             price = await _price(request, p["ticker"])
-            rows.append({**p, "price": price,
+            top = ranges.get(p["ticker"])
+            rows.append({**p, "price": price, "buy_at": price,
+                         "sell_at": None if price is None or top is None else price * (1 + top),
                          "stop_at": None if price is None else price * (1 - p["stop_pct"])})
         return {**body, "picks": rows}
 

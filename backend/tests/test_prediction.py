@@ -47,7 +47,8 @@ def test_the_page_adds_the_stop_from_the_current_price(
     body = app.client.get("/api/prediction").json()
     first, second = body["picks"]
     assert body["validated"] is False and first["stop_at"] == pytest.approx(45.0)
-    assert second["price"] is None and second["stop_at"] is None
+    assert first["buy_at"] == 50.0 and first["sell_at"] is None  # no price service in this test
+    assert second["price"] is None and second["stop_at"] is None and second["sell_at"] is None
 
 
 def test_the_weekend_job_makes_the_list_only_when_this_weeks_is_missing(

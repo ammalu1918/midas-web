@@ -103,4 +103,31 @@ describe('my trades', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Set' }))
     expect(await screen.findByText('Saved: stop $90.00')).toBeInTheDocument()
   })
+
+  it('lists the ten newest entries, filters them and can show all', async () => {
+    const entries = Array.from({ length: 12 }, (_, i) => ({
+      id: i + 1, kind: i % 3 === 0 ? 'sell' : 'buy', day: `2026-11-${String(i + 1).padStart(2, '0')}`,
+      symbol: i === 0 ? 'OLD' : 'AAA', quantity: 1, price: 10,
+    }))
+    server.use(
+      http.get('/api/me', () => HttpResponse.json({ email: 'a@example.com' })),
+      http.get('/api/paper', () => HttpResponse.json({ ...account, entries })),
+    )
+    render(
+      <MemoryRouter initialEntries={['/portfolio']}>
+        <App />
+      </MemoryRouter>,
+    )
+    await userEvent.click(await screen.findByRole('tab', { name: 'Entries' }))
+    const table = await screen.findByRole('table', { name: 'Entries' })
+    expect(within(table).getAllByRole('row')).toHaveLength(11) // header and ten
+    expect(within(table).queryByText('OLD')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Show all 12' }))
+    expect(within(screen.getByRole('table', { name: 'Entries' })).getByText('OLD')).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Show ticker'), 'old')
+    expect(within(screen.getByRole('table', { name: 'Entries' })).getAllByRole('row')).toHaveLength(2)
+    await userEvent.clear(screen.getByLabelText('Show ticker'))
+    await userEvent.selectOptions(screen.getByLabelText('Show type'), 'sell')
+    expect(within(screen.getByRole('table', { name: 'Entries' })).getAllByRole('row')).toHaveLength(5) // header and four sells
+  })
 })

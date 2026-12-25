@@ -87,7 +87,7 @@ function Levels({ holding, busy, save }: { holding: Holding; busy: boolean; save
 
 const PANELS: [string, string][] = [
   ['holdings', 'Holdings'],
-  ['record', 'Record a trade'],
+  ['record', 'Trade'],
   ['entries', 'Entries'],
   ['tax', 'Estimated tax'],
 ]

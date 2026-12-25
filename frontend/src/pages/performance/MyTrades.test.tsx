@@ -50,7 +50,7 @@ describe('my trades', () => {
     )
     await userEvent.click(await screen.findByRole('tab', { name: 'Estimated tax' }))
     expect(await screen.findByRole('table', { name: 'Tax by year' })).toHaveTextContent('$24.00')
-    await userEvent.click(screen.getByRole('tab', { name: 'Record a trade' }))
+    await userEvent.click(screen.getByRole('tab', { name: 'Trade' }))
     await userEvent.type(screen.getByLabelText('Amount ($)'), '1000')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(sent[0]).toMatchObject({ kind: 'deposit', quantity: 1000, price: 1, symbol: null })

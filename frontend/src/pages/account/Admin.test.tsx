@@ -51,7 +51,7 @@ function renderAt(path: string) {
 }
 
 describe('admin page access', () => {
-  it('takes an Administrator straight to Users from Admin, and opens the menu', async () => {
+  it('takes an Administrator straight to Users from Admin, with no menu under it', async () => {
     server.use(me(true), ...quietPages())
     renderAt('/weekly')
     const admin = await screen.findByRole('link', { name: /Admin/ })
@@ -59,18 +59,19 @@ describe('admin page access', () => {
     expect(nav.queryByRole('link', { name: 'Audit' })).not.toBeInTheDocument()
     await userEvent.click(admin)
     expect(await screen.findByRole('heading', { name: 'Allowed users' })).toBeInTheDocument()
-    expect(nav.getByRole('link', { name: 'Users' })).toHaveAttribute('href', '/admin/users')
-    await userEvent.click(nav.getByRole('link', { name: 'Audit' }))
+    expect(nav.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
+    expect(nav.queryByRole('link', { name: 'Audit' })).not.toBeInTheDocument()
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Admin pages' })).getByRole('link', { name: 'Audit' }))
     expect(await screen.findByRole('heading', { name: 'Access audit' })).toBeInTheDocument()
   })
 
-  it('keeps the menu open on an admin page and loads only what that page shows', async () => {
+  it('shows no sub-menu on an admin page and loads only what that page shows', async () => {
     trackAdminRequests()
     server.use(me(true), ...quietPages())
     renderAt('/admin/audit')
     expect(await screen.findByRole('heading', { name: 'Access audit' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Allowed users' })).not.toBeInTheDocument()
-    expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Users' })).toBeInTheDocument()
+    expect(within(screen.getByRole('navigation', { name: 'Main' })).queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
     expect(adminRequests).toEqual(['GET /api/admin/audit'])
   })
 

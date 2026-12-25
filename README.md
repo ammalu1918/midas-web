@@ -207,7 +207,7 @@ each weekend, or when it next starts, it refreshes the agent's data and saves th
 
 ## This week (the weekly review)
 
-The **This week** page (the old Weekly review; it is the home page, and the menu no longer lists Weekly top 10) opens with what needs a look, two one-line figures (loss if every stop is hit, picks against SPY) and one line per Buy that expands to its card. Holdings, scorecard, range calibration, the next-month list and "Run a new report, or read a past one" are folded away and open only on request or when a limit is passed. `/weekly` still works as a direct link. The **Weekly review** page (`GET /api/review`) reads the saved momentum reports and the paper portfolio and
+The **This week** page (the old Weekly review; it is the home page, and the menu no longer lists Weekly top 10) opens with what needs a look, two one-line figures (loss if every stop is hit, picks against SPY) and one line per Buy that expands to its card. The page has tabs so it never scrolls far: Overview, Buy list, Holdings (flagged when a limit is passed), Track record (scorecard and range calibration), Next month (the not-validated prediction list) and Reports (run a new report or read a past one). `/weekly` still works as a direct link. The **Weekly review** page (`GET /api/review`) reads the saved momentum reports and the paper portfolio and
 stores nothing of its own. It shows alerts, what changed against the previous week's report (names added or dropped,
 label, score and flag changes), a card for each Buy (why it screened, the plan labelled as a plan and not a forecast,
 what would change the view, the stored evidence, flags), the paper holdings against the screen with sector and

@@ -362,9 +362,7 @@ function Card({ c, outlook, scenario, onWritten }: { c: ReviewCard; outlook: Mon
 
 function Holdings({ data }: { data: ReviewData }) {
   const h = data.holdings
-  const warned = h.concentration.length > 0
   return (
-    <Fold title={`Your paper holdings (${h.rows.length})${warned ? ': a limit is passed' : ''}`} open={warned}>
     <section className="card" aria-label="Holdings check">
       <h2>Your paper holdings against this screen</h2>
       {h.rows.length === 0 ? (
@@ -424,7 +422,6 @@ function Holdings({ data }: { data: ReviewData }) {
         </>
       )}
     </section>
-    </Fold>
   )
 }
 
@@ -502,6 +499,7 @@ export default function Review() {
   const [noPrediction, setNoPrediction] = useState(false)
   const [error, setError] = useState('')
   const [params] = useSearchParams()
+  const [tab, setTab] = useState(() => (params.has('run') || params.has('open') || params.has('past') ? 'reports' : 'overview'))
 
   useEffect(() => {
     getReview().then(setData, (err: unknown) => {
@@ -514,9 +512,26 @@ export default function Review() {
     getScenarios().then((r) => setScenarios(r.scenarios), () => setScenarios({}))
   }, [handleApiError])
 
+  const warned = (data?.holdings.concentration.length ?? 0) > 0
+  const tabs: [string, string][] = [
+    ['overview', 'Overview'],
+    ['buys', `Buy list${data ? ` (${data.cards.length})` : ''}`],
+    ['holdings', warned ? 'Holdings (limit passed)' : 'Holdings'],
+    ['track', 'Track record'],
+    ['prediction', 'Next month'],
+    ['reports', 'Reports'],
+  ]
   return (
     <div className="page">
       <h1>This week</h1>
+      <div role="tablist" aria-label="This week" className="tabs">
+        {tabs.map(([id, name]) => (
+          <button type="button" role="tab" key={id} id={`tab-${id}`} aria-selected={tab === id} aria-controls={`panel-${id}`}
+            className={tab === id ? 'tab active' : 'tab'} onClick={() => setTab(id)}>
+            {name}
+          </button>
+        ))}
+      </div>
       {error && <p role="alert">{error}</p>}
       {!data ? (
         !error && <p role="status">Loading.</p>
@@ -533,30 +548,34 @@ export default function Review() {
           ) : (
             data.buys === 0 && <p>No Buy candidates this week.</p>
           )}
-          <Alerts data={data} />
-          <Strip data={data} record={record} />
-          <Changes data={data} />
-          {data.cards.length > 0 && <h2>Buy list ({data.cards.length})</h2>}
-          {data.cards.map((c) => (
-            <BuyRow key={c.symbol} c={c} outlook={monthly?.outlooks[c.symbol]}>
-              <Card c={c} outlook={monthly?.outlooks[c.symbol]} scenario={scenarios[c.symbol]} onWritten={(s) => setScenarios((all) => ({ ...all, [c.symbol]: s }))} />
-            </BuyRow>
-          ))}
-          <Holdings data={data} />
-          <Fold title="Scorecard against SPY">
+          <div role="tabpanel" id="panel-overview" aria-labelledby="tab-overview" hidden={tab !== 'overview'}>
+            <Alerts data={data} />
+            <Strip data={data} record={record} />
+            <Changes data={data} />
+          </div>
+          <div role="tabpanel" id="panel-buys" aria-labelledby="tab-buys" hidden={tab !== 'buys'}>
+            {data.cards.length === 0 && <p className="muted">No Buy candidates this week.</p>}
+            {data.cards.map((c) => (
+              <BuyRow key={c.symbol} c={c} outlook={monthly?.outlooks[c.symbol]}>
+                <Card c={c} outlook={monthly?.outlooks[c.symbol]} scenario={scenarios[c.symbol]} onWritten={(s) => setScenarios((all) => ({ ...all, [c.symbol]: s }))} />
+              </BuyRow>
+            ))}
+          </div>
+          <div role="tabpanel" id="panel-holdings" aria-labelledby="tab-holdings" hidden={tab !== 'holdings'}>
+            <Holdings data={data} />
+          </div>
+          <div role="tabpanel" id="panel-track" aria-labelledby="tab-track" hidden={tab !== 'track'}>
             <Scorecard record={record} validated={data.validated} />
-          </Fold>
-          <Fold title="How well the monthly ranges have held">
             <Calibration data={monthly} />
-          </Fold>
-          <Fold title="Next-month prediction list (not validated)">
+          </div>
+          <div role="tabpanel" id="panel-prediction" aria-labelledby="tab-prediction" hidden={tab !== 'prediction'}>
             <PredictionCard data={prediction} missing={noPrediction} />
-          </Fold>
+          </div>
         </>
       )}
-      <Fold title="Run a new report, or read a past one" open={params.has('run') || params.has('open') || params.has('past')}>
+      <div role="tabpanel" id="panel-reports" aria-labelledby="tab-reports" hidden={tab !== 'reports'}>
         <Weekly embedded />
-      </Fold>
+      </div>
     </div>
   )
 }

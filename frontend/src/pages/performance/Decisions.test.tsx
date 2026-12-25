@@ -119,6 +119,7 @@ describe('decision view', () => {
     await userEvent.click(within(await screen.findByRole('table', { name: 'Buy' })).getByRole('link', { name: 'TOP' }))
     await screen.findByRole('heading', { level: 1, name: 'TOP' })
     await userEvent.click(screen.getByRole('link', { name: path === '/watchlist' ? 'Watchlist' : /This week/ }))
+    if (path !== '/watchlist') await userEvent.click(await screen.findByRole('tab', { name: 'Reports' }))
     expect(await screen.findByText('Body text')).toBeInTheDocument()
     expect(await screen.findByRole('region', { name: 'Ranked results' })).toBeInTheDocument()
   })
@@ -142,6 +143,7 @@ describe('decision view', () => {
       ),
     )
     await userEvent.click(screen.getByRole('link', { name: /This week/ }))
+    await userEvent.click(await screen.findByRole('tab', { name: 'Reports' }))
     expect(await screen.findByText('Your report will appear here.')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })

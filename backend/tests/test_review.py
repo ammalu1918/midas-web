@@ -96,6 +96,24 @@ def test_the_check_marks_uncovered_names_and_flags_concentration() -> None:
     assert any(n.startswith("Tech is 90%") for n in found["concentration"])
 
 
+SEEN = datetime(2026, 12, 1, tzinfo=UTC)
+
+
+def test_the_stop_loss_total_counts_each_stop_and_names_holdings_without_one() -> None:
+    values = {"AAA": 1000.0, "BBB": 500.0, "CCC": 500.0}
+    prices = {"AAA": 10.0, "BBB": 5.0, "CCC": 5.0}
+    quantity = {"AAA": 100.0, "BBB": 100.0, "CCC": 100.0}
+    levels = {"AAA": Level(9.0, None, DAY, SEEN), "BBB": Level(6.0, None, DAY, SEEN)}  # BBB's stop is above its price
+    found = check(None, values, prices, quantity, levels)
+    risk = found["stop_risk"]
+    assert risk["amount"] == pytest.approx(100.0) and risk["share"] == pytest.approx(0.05)
+    assert risk["missing"] == ["CCC"]
+    assert not any("every stop" in n for n in found["concentration"])  # 5.0% is not above the limit
+    levels["AAA"] = Level(8.0, None, DAY, SEEN)
+    found = check(None, values, prices, quantity, levels)
+    assert any("every stop is hit you lose 10.0%" in n for n in found["concentration"])
+
+
 def test_the_page_reads_with_no_reports(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     app = App(tmp_path, key=False)
     body = app.client.get("/api/review").json()

@@ -381,6 +381,14 @@ function Holdings({ data }: { data: ReviewData }) {
             ))}
           </ul>
           {list(h.concentration, 'No position or sector is above its limit (25% and 40% of what is held outside the index fund).')}
+          {h.stop_risk && (
+            <p>
+              If every holding is sold at its own stop you lose {money(h.stop_risk.amount)}, {pct(h.stop_risk.share, false)} of what you hold
+              (limit {pct(h.stop_risk.limit, false)}).
+              {h.stop_risk.missing.length > 0 &&
+                ` ${h.stop_risk.missing.join(', ')} ${h.stop_risk.missing.length === 1 ? 'has' : 'have'} no stop, so the real worst case is larger.`}
+            </p>
+          )}
           <p className="muted">
             Labels and plans are research from the screen, not an instruction to buy or sell. Compare with the index on{' '}
             <Link to="/portfolio">Paper portfolio</Link>. Correlation between holdings is not worked out.

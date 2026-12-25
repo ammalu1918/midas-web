@@ -56,7 +56,7 @@ describe('weekly review', () => {
             bull: null, bear: null, verified: false, evidence: [],
             plan: { stop: 16, target: null, buy_date: '2026-12-14', review_date: '2027-01-11', exits: ['close below the 200-day average'],
               note: 'A plan from fixed rules, not a forecast.' }, flags: ['not validated'] }],
-          holdings: { total: 1000, concentration: ['AAA is 80% of what is held outside the index fund.'],
+          holdings: { total: 1000, stop_risk: { amount: 30, share: 0.03, limit: 0.05, missing: ['ZZZ'] }, concentration: ['AAA is 80% of what is held outside the index fund.'],
             sectors: [{ sector: 'Tech', value: 800, share: 0.8 }],
             rows: [{ symbol: 'ZZZ', value: 200, price: 10, covered: false, label: null, score: null, stop: null, review_date: null, flags: [], share: 0.2 }] },
         }),
@@ -76,6 +76,7 @@ describe('weekly review', () => {
     expect(screen.getByText('Not covered')).toBeInTheDocument()
     expect(screen.getByText(/AAA is 80% of what is held/)).toBeInTheDocument()
     expect(await screen.findByText(/Too few weeks to conclude anything/)).toBeInTheDocument()
+    expect(screen.getByText(/sold at its own stop you lose/)).toHaveTextContent('$30.00, 3.00% of what you hold (limit 5.00%). ZZZ has no stop')
     expect(screen.getByText(/Against just buying SPY/)).toHaveTextContent('Too few weeks to call this an edge or a miss')
     expect(screen.getByText(/not investment advice/)).toBeInTheDocument()
     expect(await screen.findByText(/Monthly outlook \(outlook, not a forecast\)/)).toBeInTheDocument()

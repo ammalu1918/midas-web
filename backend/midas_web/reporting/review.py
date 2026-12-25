@@ -25,6 +25,7 @@ STALE_REPORT = timedelta(days=9)  # a weekly report is due every 7 days
 STALE_PRICES = timedelta(days=5)  # names priced this long before the report
 POSITION_LIMIT = 0.25  # of what is held outside the index fund
 SECTOR_LIMIT = 0.40
+STOP_LOSS_LIMIT = 0.05  # of everything held: the loss if every stop is hit
 NOT_FORECAST = "A plan from fixed rules, not a forecast."
 RESEARCH_ONLY = "Research only, not investment advice. Nothing here is an instruction for your account."
 
@@ -200,8 +201,28 @@ def alerts(
     return found
 
 
+def stop_risk(
+    values: dict[str, float], prices: dict[str, float], quantity: dict[str, float], levels: dict[str, Level]
+) -> dict[str, Any]:
+    """What is lost if every holding is sold at its own stop: the amount, its share of everything
+    held, and the holdings with no stop (which are not counted, so the figure is a floor)."""
+    amount = 0.0
+    missing = []
+    for symbol, value in sorted(values.items()):
+        level = levels.get(symbol)
+        stop = level.stop if level else None
+        if stop is None:
+            missing.append(symbol)
+            continue
+        amount += max(0.0, quantity.get(symbol, 0.0) * (prices[symbol] - stop))
+    total = sum(values.values())
+    return {"amount": amount, "share": amount / total if total else 0.0,
+            "limit": STOP_LOSS_LIMIT, "missing": missing}
+
+
 def check(
-    now: Week | None, values: dict[str, float], prices: dict[str, float]
+    now: Week | None, values: dict[str, float], prices: dict[str, float],
+    quantity: dict[str, float] | None = None, levels: dict[str, Level] | None = None,
 ) -> dict[str, Any]:
     """Each holding against the screen, then sector and position shares of what is not the index."""
     rows: list[dict[str, Any]] = []
@@ -232,8 +253,12 @@ def check(
         for s, v in sorted(sectors.items())
         if outside and s not in ("Index fund", "Not covered") and v / outside > SECTOR_LIMIT
     ]
+    risk = stop_risk(values, prices, quantity or {}, levels or {}) if quantity is not None else None
+    if risk and risk["share"] > STOP_LOSS_LIMIT:
+        notes.append(f"If every stop is hit you lose {risk['share']:.1%} of what you hold, "
+                     f"above the {STOP_LOSS_LIMIT:.0%} limit.")
     return {
-        "rows": rows, "total": total,
+        "rows": rows, "total": total, "stop_risk": risk,
         "sectors": [{"sector": s, "value": v, "share": v / total if total else 0.0}
                     for s, v in sorted(sectors.items(), key=lambda kv: -kv[1])],
         "concentration": notes,
@@ -280,7 +305,8 @@ def build_router() -> APIRouter:
             ],
             "buys": sum(1 for n in (now.names.values() if now else ()) if label(n) == "Buy"),
             "alerts": alerts(now, before, prices, levels, today()),
-            "holdings": check(now, values, {s: p for s, p in prices.items() if p is not None}),
+            "holdings": check(now, values, {s: p for s, p in prices.items() if p is not None},
+                              quantity, levels),
         }
 
     return router

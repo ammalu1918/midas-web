@@ -45,6 +45,8 @@ export interface Review {
   holdings: {
     total: number
     concentration: string[]
+    /** The loss if every holding is sold at its own stop; holdings without a stop are left out. */
+    stop_risk: { amount: number; share: number; limit: number; missing: string[] } | null
     sectors: { sector: string; value: number; share: number }[]
     rows: {
       symbol: string

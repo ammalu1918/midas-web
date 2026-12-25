@@ -1,0 +1,12 @@
+# Caddy gets and renews the certificate for $MIDAS_DOMAIN by itself (the DNS name must point here,
+# and ports 80 and 443 must be open).
+{$MIDAS_DOMAIN} {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	reverse_proxy web:8000
+}

@@ -95,7 +95,7 @@ describe('admin page access', () => {
     for (const path of ['/admin/users', '/admin/audit']) {
       server.use(me(false), ...quietPages())
       const view = renderAt(path)
-      expect(await screen.findByRole('heading', { name: 'Weekly top 10' })).toBeInTheDocument()
+      expect(await screen.findByRole('heading', { name: 'This week' })).toBeInTheDocument()
       view.unmount()
     }
     expect(adminRequests).toEqual([])
@@ -119,7 +119,7 @@ describe('admin page access', () => {
     trackAdminRequests()
     server.use(me(false), ...quietPages())
     renderAt('/admin')
-    expect(await screen.findByRole('heading', { name: 'Weekly top 10' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'This week' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Admin' })).not.toBeInTheDocument()
     expect(screen.getByText('a@example.com')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
@@ -228,7 +228,7 @@ describe('admin page lists', () => {
       http.get('/api/admin/audit', forbidden),
     )
     renderAt('/admin')
-    expect(await screen.findByRole('heading', { name: 'Weekly top 10' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'This week' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Admin/ })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
   })
@@ -385,7 +385,7 @@ describe('admin page add form', () => {
     renderAt('/admin')
     await userEvent.type(await emailBox(), 'new@x.com')
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
-    expect(await screen.findByRole('heading', { name: 'Weekly top 10' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'This week' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Admin/ })).not.toBeInTheDocument()
   })
 
@@ -620,7 +620,7 @@ describe('a 403 FORBIDDEN from an admin call', () => {
             <Route element={<RequireAuth />}>
               <Route element={<Shell />}>
                 <Route path="/" element={<Navigate to="/weekly" replace />} />
-                <Route path="/weekly" element={<h1>Weekly top 10</h1>} />
+                <Route path="/weekly" element={<h1>This week</h1>} />
                 <Route element={<RequireAdmin />}>
                   <Route path="/admin" element={<AdminCall />} />
                 </Route>
@@ -630,7 +630,7 @@ describe('a 403 FORBIDDEN from an admin call', () => {
         </AuthProvider>
       </MemoryRouter>,
     )
-    expect(await screen.findByRole('heading', { name: 'Weekly top 10' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'This week' })).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByRole('link', { name: /Admin/ })).not.toBeInTheDocument())
     expect(screen.queryByRole('heading', { name: 'Admin' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()

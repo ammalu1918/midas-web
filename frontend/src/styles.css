@@ -252,3 +252,12 @@ button.link { background: none; border: 0; color: var(--muted); padding: 0.25rem
 .levels input { width: 9.5rem; }
 .levels small { flex-basis: 100%; }
 .history-list .quote { margin-left: 0.5rem; font-variant-numeric: tabular-nums; }
+
+/* One page for the week: a short top, detail on request. */
+.fold { margin: 0.75rem 0; }
+.fold > summary, .buy-row > summary { cursor: pointer; padding: 0.4rem 0; }
+.fold > summary { font-weight: 600; }
+.fold > section > h2, .fold > .card > h2 { display: none; }
+.buy-row { border-bottom: 1px solid var(--border, #ddd); }
+.buy-row > article { margin: 0.5rem 0 1rem; }
+.strip { margin: 0.5rem 0 1rem; padding-left: 1.2rem; }

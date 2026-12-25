@@ -69,7 +69,7 @@ export default function MyPlan() {
         !error && <p role="status">Loading…</p>
       ) : data.as_of === null ? (
         <p role="status">
-          There is no momentum report yet. Run one on <Link to="/weekly">Weekly top 10</Link> with the Momentum strategy.
+          There is no momentum report yet. Run one on <Link to="/review?run=1">This week</Link> with the Momentum strategy.
         </p>
       ) : (
         <>
@@ -78,7 +78,7 @@ export default function MyPlan() {
           </p>
           {data.stale && (
             <p role="alert">
-              That report is old. Run a new one on <Link to="/weekly">Weekly top 10</Link> before trading.
+              That report is old. Run a new one on <Link to="/review?run=1">This week</Link> before trading.
             </p>
           )}
           <section className="card">

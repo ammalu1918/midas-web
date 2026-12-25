@@ -36,7 +36,7 @@ type Offered = Exclude<Mode, 'long_term_value'>
 const settingsFor = (shortlist: number, mode: Mode): WeeklySettings =>
   mode === 'balanced' ? { shortlist, team: false } : { shortlist, team: false, mode }
 
-export default function Weekly({ pollMs }: { pollMs?: number }) {
+export default function Weekly({ pollMs, embedded = false }: { pollMs?: number; embedded?: boolean }) {
   const { state: auth } = useAuth()
   const jobKey = auth.status === 'signedIn' ? `midas.job.weekly.${auth.email}` : ''
   // The settings of the report this page was last showing or running.
@@ -77,8 +77,8 @@ export default function Weekly({ pollMs }: { pollMs?: number }) {
   const isDefault = mode === 'balanced' && shortlist === DEFAULT_WEEKLY.shortlist
 
   return (
-    <section className="page">
-      <h1>Weekly top 10</h1>
+    <section className={embedded ? 'weekly-run' : 'page'}>
+      {!embedded && <h1>Weekly top 10</h1>}
       <div className="columns">
         <div className="card">
           <h2>Last completed week</h2>

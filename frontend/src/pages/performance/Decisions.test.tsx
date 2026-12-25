@@ -118,7 +118,7 @@ describe('decision view', () => {
     await userEvent.click(await screen.findByRole('button', { name: button }))
     await userEvent.click(within(await screen.findByRole('table', { name: 'Buy' })).getByRole('link', { name: 'TOP' }))
     await screen.findByRole('heading', { level: 1, name: 'TOP' })
-    await userEvent.click(screen.getByRole('link', { name: path === '/watchlist' ? 'Watchlist' : /Weekly top 10/ }))
+    await userEvent.click(screen.getByRole('link', { name: path === '/watchlist' ? 'Watchlist' : /This week/ }))
     expect(await screen.findByText('Body text')).toBeInTheDocument()
     expect(await screen.findByRole('region', { name: 'Ranked results' })).toBeInTheDocument()
   })
@@ -134,8 +134,14 @@ describe('decision view', () => {
     setup('/weekly')
     await userEvent.click(await screen.findByRole('button', { name: /^Get the weekly/ }))
     await userEvent.click(within(await screen.findByRole('table', { name: 'Buy' })).getByRole('link', { name: 'TOP' }))
-    server.use(http.get('/api/jobs/w', () => HttpResponse.json({}, { status: 404 })))
-    await userEvent.click(screen.getByRole('link', { name: /Weekly top 10/ }))
+    server.use(
+      http.get('/api/jobs/w', () => HttpResponse.json({}, { status: 404 })),
+      http.get('/api/review', () =>
+        HttpResponse.json({ disclosure: '', as_of: null, validated: null, changes: null, cards: [], buys: 0, alerts: [],
+          holdings: { total: 0, concentration: [], stop_risk: null, sectors: [], rows: [] } }),
+      ),
+    )
+    await userEvent.click(screen.getByRole('link', { name: /This week/ }))
     expect(await screen.findByText('Your report will appear here.')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })

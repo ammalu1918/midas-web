@@ -84,23 +84,10 @@ export default function Shell() {
                 </NavLink>
               ))}
               {title === 'Account' && admin && (
-                <>
-                  <NavLink to="/admin/users" title="Admin" className={onAdmin ? 'active' : ''}>
-                    <span className="nav-icon" aria-hidden="true">⚙</span>
-                    <span className="label">Admin</span>
-                  </NavLink>
-                  {/* No room for a menu when only icons show: the pages link to each other. */}
-                  {onAdmin && !collapsed && (
-                    <>
-                      <NavLink to="/admin/users" className={({ isActive }) => (isActive ? 'sub active' : 'sub')}>
-                        Users
-                      </NavLink>
-                      <NavLink to="/admin/audit" className={({ isActive }) => (isActive ? 'sub active' : 'sub')}>
-                        Audit
-                      </NavLink>
-                    </>
-                  )}
-                </>
+                <NavLink to="/admin/users" title="Admin" className={onAdmin ? 'active' : ''}>
+                  <span className="nav-icon" aria-hidden="true">⚙</span>
+                  <span className="label">Admin</span>
+                </NavLink>
               )}
             </div>
           ))}

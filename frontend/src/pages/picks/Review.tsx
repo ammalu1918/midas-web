@@ -67,7 +67,7 @@ function Changes({ data }: { data: ReviewData }) {
 
 function Alerts({ data }: { data: ReviewData }) {
   return (
-    <section className="card" aria-label="Alerts">
+    <section className={data.alerts.length > 0 ? 'card alerts-warn' : 'card'} aria-label="Alerts">
       <h2>Needs a look</h2>
       {data.alerts.length === 0 ? (
         <p className="muted">Nothing: no stop reached, no review date, no broken thesis, no data gap.</p>
@@ -279,7 +279,13 @@ function BuyRow({ c, outlook, children }: { c: ReviewCard; outlook: MonthlyOutlo
       <summary>
         <strong>{c.symbol}</strong> {money(c.price)}
         {' · '}
-        {c.month ? `last month ${pct(c.month.return)} (SPY ${pct(c.month.spy)})` : 'last month n/a'}
+        {c.month ? (
+          <>
+            last month <span className={c.month.return < 0 ? 'down' : 'up'}>{pct(c.month.return)}</span> (SPY {pct(c.month.spy)})
+          </>
+        ) : (
+          'last month n/a'
+        )}
         {' · '}stop {money(c.plan?.stop ?? null)}
         {band && ` · typical month ${pct(band.p16)} to ${pct(band.p84)}`}
       </summary>
@@ -475,12 +481,12 @@ function Strip({ data, record }: { data: ReviewData; record: TrackRecord | null 
   return (
     <ul className="strip">
       {risk && data.holdings.rows.length > 0 && (
-        <li>
+        <li className={risk.share > risk.limit ? 'warn' : undefined}>
           Loss if every stop is hit: {pct(risk.share, false)} of what you hold (limit {pct(risk.limit, false)}).
         </li>
       )}
       {s && s.weeks > 0 && s.lead !== null && (
-        <li>
+        <li className={s.lead >= 0 ? 'up' : 'down'}>
           Picks {s.lead >= 0 ? 'led' : 'trailed'} SPY by {pct(Math.abs(s.lead), false)} a week on average over {s.weeks} weeks
           {s.tooShort ? ' (too few weeks to judge).' : '.'}
         </li>

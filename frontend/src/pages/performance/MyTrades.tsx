@@ -91,7 +91,7 @@ const PANELS: [string, string][] = [
   ['holdings', 'Holdings'],
   ['record', 'Trade'],
   ['entries', 'Entries'],
-  ['tax', 'Estimated tax'],
+  ['tax', 'Tax'],
 ]
 
 export default function MyTrades() {

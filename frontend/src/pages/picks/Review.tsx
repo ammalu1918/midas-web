@@ -518,13 +518,12 @@ export default function Review() {
     getScenarios().then((r) => setScenarios(r.scenarios), () => setScenarios({}))
   }, [handleApiError])
 
-  const warned = (data?.holdings.concentration.length ?? 0) > 0
   const tabs: [string, string][] = [
     ['overview', 'Overview'],
-    ['buys', `Buy list${data ? ` (${data.cards.length})` : ''}`],
-    ['holdings', warned ? 'Holdings (limit passed)' : 'Holdings'],
-    ['track', 'Track record'],
-    ['prediction', 'Next month'],
+    ['buys', 'Buys'],
+    ['holdings', 'Holdings'],
+    ['track', 'Scorecard'],
+    ['prediction', 'Prediction'],
     ['reports', 'Reports'],
   ]
   return (

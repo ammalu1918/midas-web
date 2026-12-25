@@ -67,7 +67,7 @@ describe('day plan', () => {
         <App />
       </MemoryRouter>,
     )
-    await userEvent.click(await screen.findByText('Log of plans and outcomes for 2026-12-10'))
+    await userEvent.click(await screen.findByRole('tab', { name: 'Log' }))
     const log = await screen.findByRole('table', { name: 'Plan log' })
     expect(log).toHaveTextContent('waiting')
     expect(log).toHaveTextContent('target')
@@ -143,9 +143,11 @@ describe('day plan', () => {
       </MemoryRouter>,
     )
     await userEvent.click(await screen.findByRole('button', { name: 'Auto trade AAA' }))
+    await userEvent.click(screen.getByRole('tab', { name: 'Trades' }))
     expect(await screen.findByRole('table', { name: 'Auto trades' })).toHaveTextContent('Waiting to buy')
     expect(sent).toEqual([expect.objectContaining({ ticker: 'AAA', day, shares: 19, stop: 98 })])
     await userEvent.click(screen.getByRole('button', { name: 'Turn off AAA' }))
+    await userEvent.click(screen.getByRole('tab', { name: 'Plans' }))
     expect(await screen.findByRole('button', { name: 'Auto trade AAA' })).toBeInTheDocument()
   })
 })

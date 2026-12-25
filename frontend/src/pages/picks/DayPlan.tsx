@@ -1,3 +1,4 @@
+import Tabs from '../../components/Tabs'
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
@@ -131,19 +132,6 @@ function Result({ data, trades, start }: { data: Data; trades: AutoTrade[]; star
         {data.as_of ? `Prices up to ${clock(data.as_of)} Eastern.` : 'The market has not opened yet.'}
         {data.missing > 0 && ` ${data.missing} could not be fetched.`}
       </p>
-      {data.watchlist.length > 0 && (
-        <Table
-          label="Pre-market gaps"
-          head={['Ticker', 'Pre-market price', 'Gap from last close']}
-          rows={data.watchlist.map((w) => (
-            <tr key={w.ticker}>
-              <th scope="row">{stock(w.ticker)}</th>
-              <td>{money(w.price)}</td>
-              <td className={tone(w.gap)}>{percent(w.gap)}</td>
-            </tr>
-          ))}
-        />
-      )}
       {allowed.length ? (
         <Table
           label="Plans"
@@ -199,6 +187,23 @@ function Result({ data, trades, start }: { data: Data; trades: AutoTrade[]; star
   )
 }
 
+function Gaps({ data }: { data: Data }) {
+  if (data.watchlist.length === 0) return <p className="muted">No watchlist stock has a pre-market price yet.</p>
+  return (
+    <Table
+      label="Pre-market gaps"
+      head={['Ticker', 'Pre-market price', 'Gap from last close']}
+      rows={data.watchlist.map((w) => (
+        <tr key={w.ticker}>
+          <th scope="row">{stock(w.ticker)}</th>
+          <td>{money(w.price)}</td>
+          <td className={tone(w.gap)}>{percent(w.gap)}</td>
+        </tr>
+      ))}
+    />
+  )
+}
+
 function AutoTrades({ trades, stop }: { trades: AutoTrade[]; stop: (id: number) => Promise<void> }) {
   return (
     <>
@@ -233,12 +238,12 @@ function AutoTrades({ trades, stop }: { trades: AutoTrade[]; stop: (id: number) 
 function PlanLog({ day }: { day: string }) {
   const [entries, setEntries] = useState<PlanLogEntry[] | null>(null)
   const [failed, setFailed] = useState(false)
-  const load = (open: boolean) => {
-    if (open) getDayPlanLog(day).then((r) => { setEntries(r.entries); setFailed(false) }, () => setFailed(true))
-  }
+  useEffect(() => {
+    getDayPlanLog(day).then((r) => { setEntries(r.entries); setFailed(false) }, () => setFailed(true))
+  }, [day])
   return (
-    <details onToggle={(e) => load((e.target as HTMLDetailsElement).open)}>
-      <summary>Log of plans and outcomes for {day}</summary>
+    <section>
+      <h2>Log of plans and outcomes for {day}</h2>
       {failed && <p role="alert">The log could not be loaded.</p>}
       {entries && entries.length === 0 && <p className="muted">Nothing logged for this day.</p>}
       {entries && entries.length > 0 && (
@@ -268,7 +273,7 @@ function PlanLog({ day }: { day: string }) {
         </table>
       )}
       <p className="muted">Kept as seen, never changed: a plan is added once, then again each time its outcome changes. Times are UTC.</p>
-    </details>
+    </section>
   )
 }
 
@@ -380,12 +385,22 @@ export default function DayPlan() {
           <p className="muted">The latest day is worked out each half hour, at :02 and :32, and shows by itself.</p>
           {busy && <p role="status">Working. This takes up to a minute.</p>}
           {error && <p role="alert">{error}</p>}
-          {data && <Result data={data} trades={trades} start={start} />}
-          {data && <PlanLog day={data.day} />}
         </>
       )}
       {refused && <p role="alert">{refused}</p>}
-      {trades.length > 0 && <AutoTrades trades={trades} stop={(id) => change(() => stopAutoTrade(id))} />}
+      <Tabs
+        label="Day plan"
+        tabs={[
+          { id: 'plans', name: 'Plans', content: !stopped && data ? <Result data={data} trades={trades} start={start} /> : null },
+          { id: 'gaps', name: 'Gaps', content: !stopped && data ? <Gaps data={data} /> : <p className="muted">No day loaded.</p> },
+          {
+            id: 'trades',
+            name: 'Trades',
+            content: trades.length > 0 ? <AutoTrades trades={trades} stop={(id) => change(() => stopAutoTrade(id))} /> : <p className="muted">No auto trades yet.</p>,
+          },
+          { id: 'log', name: 'Log', content: !stopped && data ? <PlanLog day={data.day} /> : <p className="muted">No day loaded.</p> },
+        ]}
+      />
     </div>
   )
 }

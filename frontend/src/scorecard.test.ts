@@ -17,5 +17,7 @@ describe('scorecard', () => {
     expect(s.averageWin).toBeCloseTo(0.04)
     expect(s.averageLoss).toBeCloseTo(-0.02 / 3)
     expect(s.tooShort).toBe(true)
+    expect(s.lead).toBeCloseTo(-0.005)
+    expect(s.worstLag).toBeCloseTo(-0.02)
   })
 })

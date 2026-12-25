@@ -408,6 +408,15 @@ function Scorecard({ record, validated }: { record: TrackRecord | null; validate
             Average week: picks {pct(s.average)}, SPY {pct(s.spy)}, before costs.
           </li>
           <li>
+            Against just buying SPY: the picks {(s.lead ?? 0) >= 0 ? 'led' : 'trailed'} by {pct(Math.abs(s.lead ?? 0), false)} in an average week, and in the worst week
+            they trailed by {pct(Math.abs(Math.min(s.worstLag ?? 0, 0)), false)}.{' '}
+            {s.tooShort
+              ? 'Too few weeks to call this an edge or a miss.'
+              : (s.lead ?? 0) > 0 && s.beat * 2 > s.weeks
+                ? 'The picks have led SPY, before costs and dividends.'
+                : 'The picks have not clearly beaten SPY: buying the index would have done as well or better.'}
+          </li>
+          <li>
             Of the Buys, {pct(s.winRate, false)} rose. Average win {pct(s.averageWin)}, average loss {pct(s.averageLoss)}.
           </li>
         </ul>
@@ -419,7 +428,7 @@ function Scorecard({ record, validated }: { record: TrackRecord | null; validate
       )}
       <p className="muted">
         Validation verdict for momentum: {validated === false ? 'not validated' : validated ? 'validated' : 'unknown'}; its backtest
-        passed by a small margin. Drawdown and turnover are not shown. See <Link to="/track-record">Track record</Link>.
+        passed by a small margin. Drawdown, turnover, dividends and trading costs are not shown.
       </p>
     </section>
   )

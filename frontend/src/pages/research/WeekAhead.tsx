@@ -149,20 +149,22 @@ export default function WeekAhead() {
   return (
     <div className="page">
       <h1>Week ahead</h1>
-      <p className="muted">What moved last week and what is coming. These are facts to read, not a forecast.</p>
-      {error && <p role="alert">{error}</p>}
-      {!data ? (
-        !error && <p role="status">Working. This takes up to a minute.</p>
-      ) : (
-        <>
-        <Tabs
-          label="Week ahead"
-          tabs={[
-            {
-              id: 'calendar',
-              name: 'Calendar',
-              content: (
-                <section className="card">
+      <Tabs
+        label="Week ahead"
+        before={
+          <>
+            <p className="muted">What moved last week and what is coming. These are facts to read, not a forecast.</p>
+            {error && <p role="alert">{error}</p>}
+            {!data && !error && <p role="status">Working. This takes up to a minute.</p>}
+            {data && !data.market && <p role="status">No price source is set up, so there are no market figures.</p>}
+          </>
+        }
+        tabs={[
+          {
+            id: 'calendar',
+            name: 'Calendar',
+            content: data && (
+              <section className="card">
                 <h2>Calendar</h2>
                 {data.events.length === 0 ? (
                   <p className="muted">No Fed decision or CPI release in the next 45 days on the saved list.</p>
@@ -177,21 +179,23 @@ export default function WeekAhead() {
                 )}
                 {data.events_short && <p role="alert">The saved list of dates is running out and needs updating.</p>}
                 <p className="muted">Earnings dates are not included: check them for your stocks yourself.</p>
-                </section>
-              ),
-            },
-            ...(data.market
-              ? [
-                  { id: 'rates', name: 'Rates', content: (<><p className="muted">Market figures to the close of {data.market.week_to ?? '–'}.</p><Rates market={data.market} /></>) },
-                  { id: 'breadth', name: 'Breadth', content: <Breadth market={data.market} /> },
-                ]
-              : []),
-            { id: 'levels', name: 'Levels', content: <Positions holdings={data.holdings} /> },
-          ]}
-        />
-        {!data.market && <p role="status">No price source is set up, so there are no market figures.</p>}
-        </>
-      )}
+              </section>
+            ),
+          },
+          {
+            id: 'rates',
+            name: 'Rates',
+            content: data?.market && (
+              <>
+                <p className="muted">Market figures to the close of {data.market.week_to ?? '–'}.</p>
+                <Rates market={data.market} />
+              </>
+            ),
+          },
+          { id: 'breadth', name: 'Breadth', content: data?.market && <Breadth market={data.market} /> },
+          { id: 'levels', name: 'Levels', content: data && <Positions holdings={data.holdings} /> },
+        ]}
+      />
     </div>
   )
 }

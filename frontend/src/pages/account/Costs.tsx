@@ -124,92 +124,100 @@ export default function Costs() {
   return (
     <section className="page">
       <h1>Token costs</h1>
-      <div className="card">
-        <p className="muted">
-          What producing each report asked of the model. Costs are estimates at list price; your model provider's bill is
-          the authority. Research reused from an earlier report costs nothing again.
-        </p>
-        <label>
-          Period{' '}
-          <select value={period} onChange={(e) => setPeriod(e.target.value as 'all' | 'month')}>
-            <option value="all">All time</option>
-            <option value="month">This month</option>
-          </select>
-        </label>
-        {error && (
-          <div role="alert">
-            <p>{error}</p>
-            <button type="button" className="secondary" onClick={() => void load()}>
-              Try again
-            </button>
-          </div>
-        )}
-        {reports === null ? (
-          !error && <p className="muted">Loading token counts…</p>
-        ) : shown.length === 0 ? (
-          <p className="muted empty">Saved reports will appear here.</p>
-        ) : (
-          <>
-            <dl className="tiles">
-              {(
-                [
-                  ['Estimated cost', money(sums.cost)],
-                  ['Model calls', number(sums.calls)],
-                  ['Input tokens', number(sums.input)],
-                  ['Of which from cache', number(sums.cached)],
-                  ['Output tokens', number(sums.output)],
-                ] as const
-              ).map(([name, value]) => (
-                <div className="tile" key={name}>
-                  <dt>{name}</dt>
-                  <dd>{value}</dd>
-                </div>
-              ))}
-            </dl>
-            {(sums.uncounted > 0 || sums.unpriced > 0) && (
-              <p className="callout" role="note">
-                These totals are incomplete.
-                {sums.uncounted > 0 && ` ${sums.uncounted} reports have no token count, as those made before counting do not.`}
-                {sums.unpriced > 0 && ` ${sums.unpriced} reports used a model with no price here.`}
-              </p>
-            )}
-            <Tabs
-              label="Token costs"
-              tabs={[
-                { id: 'type', name: 'Types', content: <ByType reports={shown} /> },
-                {
-                  id: 'report',
-                  name: 'Reports',
-                  content: (
-                  <div className="table-scroll" role="group" aria-label="By report table" tabIndex={0}>
-                    <table className="ranked" aria-label="By report">
-                      <thead>
-                        <tr>
-                          {['Report', 'Made', 'Model', 'Calls', 'Input tokens', 'Output tokens', 'Estimated cost'].map((h) => (
-                            <th scope="col" key={h}>
-                              {h}
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {shown.map((r) => (
-                          <Row key={r.id} report={r} />
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                  ),
-                },
-              ]}
-            />
+      <Tabs
+        label="Token costs"
+        before={
+          <div className="card">
             <p className="muted">
-              Counts cover the reports you can see: shared weekly reports and your own ticker reports. Runs that failed and
-              reports since deleted are not included.
+              What producing each report asked of the model. Costs are estimates at list price; your model provider's bill is
+              the authority. Research reused from an earlier report costs nothing again.
             </p>
-          </>
-        )}
-      </div>
+            <label>
+              Period{' '}
+              <select value={period} onChange={(e) => setPeriod(e.target.value as 'all' | 'month')}>
+                <option value="all">All time</option>
+                <option value="month">This month</option>
+              </select>
+            </label>
+            {error && (
+              <div role="alert">
+                <p>{error}</p>
+                <button type="button" className="secondary" onClick={() => void load()}>
+                  Try again
+                </button>
+              </div>
+            )}
+            {reports === null ? (
+              !error && <p className="muted">Loading token counts…</p>
+            ) : shown.length === 0 ? (
+              <p className="muted empty">Saved reports will appear here.</p>
+            ) : (
+              <>
+                <dl className="tiles">
+                  {(
+                    [
+                      ['Estimated cost', money(sums.cost)],
+                      ['Model calls', number(sums.calls)],
+                      ['Input tokens', number(sums.input)],
+                      ['Of which from cache', number(sums.cached)],
+                      ['Output tokens', number(sums.output)],
+                    ] as const
+                  ).map(([name, value]) => (
+                    <div className="tile" key={name}>
+                      <dt>{name}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                {(sums.uncounted > 0 || sums.unpriced > 0) && (
+                  <p className="callout" role="note">
+                    These totals are incomplete.
+                    {sums.uncounted > 0 && ` ${sums.uncounted} reports have no token count, as those made before counting do not.`}
+                    {sums.unpriced > 0 && ` ${sums.unpriced} reports used a model with no price here.`}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        }
+        tabs={[
+          {
+            id: 'type',
+            name: 'Types',
+            content: reports && shown.length > 0 && <ByType reports={shown} />,
+          },
+          {
+            id: 'report',
+            name: 'Reports',
+            content: reports && shown.length > 0 && (
+              <>
+                <div className="table-scroll" role="group" aria-label="By report table" tabIndex={0}>
+                  <table className="ranked" aria-label="By report">
+                    <thead>
+                      <tr>
+                        {['Report', 'Made', 'Model', 'Calls', 'Input tokens', 'Output tokens', 'Estimated cost'].map((h) => (
+                          <th scope="col" key={h}>
+                            {h}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {shown.map((r) => (
+                        <Row key={r.id} report={r} />
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              <p className="muted">
+                Counts cover the reports you can see: shared weekly reports and your own ticker reports. Runs that failed and
+                reports since deleted are not included.
+              </p>
+              </>
+            ),
+          },
+        ]}
+      />
     </section>
   )
 }

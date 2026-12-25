@@ -363,33 +363,37 @@ export default function DayPlan() {
   return (
     <div className="page">
       <h1>Day plan</h1>
-      <p role="note" className="card">
-        <strong>Not validated. Do not trade these with real money.</strong> All four rules lost money after costs when
-        tested, and prices here are about 15 minutes late, so an entry has often gone by the time you see it.
-      </p>
-      <label>
-        <input type="checkbox" checked={stopped} onChange={(e) => setStopped(e.target.checked)} /> Stop new plans
-      </label>
-      {stopped ? (
-        <p role="status">Stopped: no plans are made or shown.</p>
-      ) : (
-        <>
-          <form onSubmit={show}>
-            <label>
-              Day (empty for the latest) <input type="date" value={day} onChange={(e) => setDay(e.target.value)} />
-            </label>{' '}
-            <button type="submit" disabled={busy}>
-              Refresh
-            </button>
-          </form>
-          <p className="muted">The latest day is worked out each half hour, at :02 and :32, and shows by itself.</p>
-          {busy && <p role="status">Working. This takes up to a minute.</p>}
-          {error && <p role="alert">{error}</p>}
-        </>
-      )}
-      {refused && <p role="alert">{refused}</p>}
       <Tabs
         label="Day plan"
+        before={
+          <>
+            <p role="note" className="card">
+              <strong>Not validated. Do not trade these with real money.</strong> All four rules lost money after costs when
+              tested, and prices here are about 15 minutes late, so an entry has often gone by the time you see it.
+            </p>
+            <label>
+              <input type="checkbox" checked={stopped} onChange={(e) => setStopped(e.target.checked)} /> Stop new plans
+            </label>
+            {stopped ? (
+              <p role="status">Stopped: no plans are made or shown.</p>
+            ) : (
+              <>
+                <form onSubmit={show}>
+                  <label>
+                    Day (empty for the latest) <input type="date" value={day} onChange={(e) => setDay(e.target.value)} />
+                  </label>{' '}
+                  <button type="submit" disabled={busy}>
+                    Refresh
+                  </button>
+                </form>
+                <p className="muted">The latest day is worked out each half hour, at :02 and :32, and shows by itself.</p>
+                {busy && <p role="status">Working. This takes up to a minute.</p>}
+                {error && <p role="alert">{error}</p>}
+              </>
+            )}
+            {refused && <p role="alert">{refused}</p>}
+          </>
+        }
         tabs={[
           { id: 'plans', name: 'Plans', content: !stopped && data ? <Result data={data} trades={trades} start={start} /> : null },
           { id: 'gaps', name: 'Gaps', content: !stopped && data ? <Gaps data={data} /> : <p className="muted">No day loaded.</p> },

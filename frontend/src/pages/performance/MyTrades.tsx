@@ -216,6 +216,14 @@ export default function MyTrades() {
   return (
     <div className="page">
       <h1>Paper portfolio</h1>
+      <div role="tablist" aria-label="Paper portfolio" className="tabs">
+        {PANELS.map(([id, name]) => (
+          <button type="button" role="tab" key={id} id={`tab-${id}`} aria-selected={tab === id} aria-controls={`panel-${id}`}
+            className={tab === id ? 'tab active' : 'tab'} onClick={() => setTab(id)}>
+            {name}
+          </button>
+        ))}
+      </div>
       <p className="muted">Your own pretend money and trades. Nothing is bought or sold, and only you see this.</p>
       {error && <p role="alert">{error}</p>}
       {data && (
@@ -235,14 +243,6 @@ export default function MyTrades() {
           </dl>
         </>
       )}
-      <div role="tablist" aria-label="Paper portfolio" className="tabs">
-        {PANELS.map(([id, name]) => (
-          <button type="button" role="tab" key={id} id={`tab-${id}`} aria-selected={tab === id} aria-controls={`panel-${id}`}
-            className={tab === id ? 'tab active' : 'tab'} onClick={() => setTab(id)}>
-            {name}
-          </button>
-        ))}
-      </div>
       <div role="tabpanel" id="panel-holdings" aria-labelledby="tab-holdings" hidden={tab !== 'holdings'}>
         {!data ? !error && <p role="status">Loading…</p> : (
           <>

@@ -76,6 +76,7 @@ describe('weekly review', () => {
     expect(screen.getByText('Not covered')).toBeInTheDocument()
     expect(screen.getByText(/AAA is 80% of what is held/)).toBeInTheDocument()
     expect(await screen.findByText(/Too few weeks to conclude anything/)).toBeInTheDocument()
+    expect(screen.getByText(/Against just buying SPY/)).toHaveTextContent('Too few weeks to call this an edge or a miss')
     expect(screen.getByText(/not investment advice/)).toBeInTheDocument()
     expect(await screen.findByText(/Monthly outlook \(outlook, not a forecast\)/)).toBeInTheDocument()
     expect(screen.getByText(/Base rates over 36 months/)).toBeInTheDocument()

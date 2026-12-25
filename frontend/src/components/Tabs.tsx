@@ -8,7 +8,8 @@ export interface TabItem {
 }
 
 /** Panels stay mounted and are only hidden, so what is typed or running in one survives a switch. */
-export default function Tabs({ label, tabs, initial }: { label: string; tabs: TabItem[]; initial?: string }) {
+/** The bar goes first, so it sits at the top of the page; `before` is shared content between the bar and the panels. */
+export default function Tabs({ label, tabs, initial, before }: { label: string; tabs: TabItem[]; initial?: string; before?: ReactNode }) {
   const base = useId()
   const [current, setCurrent] = useState(initial ?? tabs[0]?.id)
   return (
@@ -29,6 +30,7 @@ export default function Tabs({ label, tabs, initial }: { label: string; tabs: Ta
           </button>
         ))}
       </div>
+      {before}
       {tabs.map((t) => (
         <div role="tabpanel" key={t.id} id={`${base}-panel-${t.id}`} aria-labelledby={`${base}-tab-${t.id}`} hidden={current !== t.id}>
           {t.content}

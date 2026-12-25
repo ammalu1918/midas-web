@@ -1,3 +1,4 @@
+import Tabs from '../../components/Tabs'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -154,32 +155,41 @@ export default function WeekAhead() {
         !error && <p role="status">Working. This takes up to a minute.</p>
       ) : (
         <>
-          <section className="card">
-            <h2>Calendar</h2>
-            {data.events.length === 0 ? (
-              <p className="muted">No Fed decision or CPI release in the next 45 days on the saved list.</p>
-            ) : (
-              <ul>
-                {data.events.map((e) => (
-                  <li key={`${e.day}-${e.name}`}>
-                    {e.day}: {e.name}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {data.events_short && <p role="alert">The saved list of dates is running out and needs updating.</p>}
-            <p className="muted">Earnings dates are not included: check them for your stocks yourself.</p>
-          </section>
-          {data.market ? (
-            <>
-              <p className="muted">Market figures to the close of {data.market.week_to ?? '–'}.</p>
-              <Rates market={data.market} />
-              <Breadth market={data.market} />
-              <Positions holdings={data.holdings} />
-            </>
-          ) : (
-            <p role="status">No price source is set up, so there are no market figures.</p>
-          )}
+        <Tabs
+          label="Week ahead"
+          tabs={[
+            {
+              id: 'calendar',
+              name: 'Calendar',
+              content: (
+                <section className="card">
+                <h2>Calendar</h2>
+                {data.events.length === 0 ? (
+                  <p className="muted">No Fed decision or CPI release in the next 45 days on the saved list.</p>
+                ) : (
+                  <ul>
+                    {data.events.map((e) => (
+                      <li key={`${e.day}-${e.name}`}>
+                        {e.day}: {e.name}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {data.events_short && <p role="alert">The saved list of dates is running out and needs updating.</p>}
+                <p className="muted">Earnings dates are not included: check them for your stocks yourself.</p>
+                </section>
+              ),
+            },
+            ...(data.market
+              ? [
+                  { id: 'rates', name: 'Rates and prices', content: (<><p className="muted">Market figures to the close of {data.market.week_to ?? '–'}.</p><Rates market={data.market} /></>) },
+                  { id: 'breadth', name: 'Breadth and sectors', content: <Breadth market={data.market} /> },
+                ]
+              : []),
+            { id: 'levels', name: 'Your levels', content: <Positions holdings={data.holdings} /> },
+          ]}
+        />
+        {!data.market && <p role="status">No price source is set up, so there are no market figures.</p>}
         </>
       )}
     </div>

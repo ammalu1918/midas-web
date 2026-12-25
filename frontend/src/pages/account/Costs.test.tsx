@@ -31,13 +31,16 @@ describe('token costs', () => {
       row('b', { mode: 'momentum', mine: false }),
       row('c', { kind: 'ticker', symbol: 'ECHO', shortlist: null, team: null, completed_at: '2020-01-05T00:00:00Z' }),
     ])
+    await userEvent.click(await screen.findByRole('tab', { name: 'By report type' }))
+    const byType = await screen.findByRole('table', { name: 'By report type' })
+    await userEvent.click(screen.getByRole('tab', { name: 'By report' }))
     const table = await screen.findByRole('table', { name: 'By report' })
     expect(screen.getByText('Estimated cost', { selector: 'dt' }).nextElementSibling).toHaveTextContent('$0.51')
     expect(screen.getByText('Input tokens', { selector: 'dt' }).nextElementSibling).toHaveTextContent('185,000')
     expect(screen.getByRole('note')).toHaveTextContent('1 reports have no token count')
     expect(within(table).getByText('No model')).toBeInTheDocument()
     expect(within(table).getByText('Not recorded')).toBeInTheDocument()
-    expect(within(screen.getByRole('table', { name: 'By report type' })).getByRole('row', { name: /Weekly momentum/ })).toHaveTextContent('$0.00')
+    expect(within(byType).getByRole('row', { name: /Weekly momentum/ })).toHaveTextContent('$0.00')
     await userEvent.selectOptions(screen.getByLabelText(/Period/), 'month')
     expect(within(table).queryByText(/ECHO/)).not.toBeInTheDocument()
     expect(screen.queryByRole('note')).not.toBeInTheDocument()

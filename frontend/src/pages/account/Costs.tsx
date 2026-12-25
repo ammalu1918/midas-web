@@ -1,3 +1,4 @@
+import Tabs from '../../components/Tabs'
 import { useCallback, useEffect, useState } from 'react'
 import { getTokenUsage } from '../../api/client'
 import type { TokenUsage, UsageReport } from '../../api/client'
@@ -172,27 +173,36 @@ export default function Costs() {
                 {sums.unpriced > 0 && ` ${sums.unpriced} reports used a model with no price here.`}
               </p>
             )}
-            <h2>By report type</h2>
-            <ByType reports={shown} />
-            <h2>By report</h2>
-            <div className="table-scroll" role="group" aria-label="By report table" tabIndex={0}>
-              <table className="ranked" aria-label="By report">
-                <thead>
-                  <tr>
-                    {['Report', 'Made', 'Model', 'Calls', 'Input tokens', 'Output tokens', 'Estimated cost'].map((h) => (
-                      <th scope="col" key={h}>
-                        {h}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {shown.map((r) => (
-                    <Row key={r.id} report={r} />
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Tabs
+              label="Token costs"
+              tabs={[
+                { id: 'type', name: 'By report type', content: <ByType reports={shown} /> },
+                {
+                  id: 'report',
+                  name: 'By report',
+                  content: (
+                  <div className="table-scroll" role="group" aria-label="By report table" tabIndex={0}>
+                    <table className="ranked" aria-label="By report">
+                      <thead>
+                        <tr>
+                          {['Report', 'Made', 'Model', 'Calls', 'Input tokens', 'Output tokens', 'Estimated cost'].map((h) => (
+                            <th scope="col" key={h}>
+                              {h}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {shown.map((r) => (
+                          <Row key={r.id} report={r} />
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  ),
+                },
+              ]}
+            />
             <p className="muted">
               Counts cover the reports you can see: shared weekly reports and your own ticker reports. Runs that failed and
               reports since deleted are not included.

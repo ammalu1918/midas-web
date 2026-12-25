@@ -48,7 +48,9 @@ describe('my trades', () => {
         <App />
       </MemoryRouter>,
     )
+    await userEvent.click(await screen.findByRole('tab', { name: 'Estimated tax' }))
     expect(await screen.findByRole('table', { name: 'Tax by year' })).toHaveTextContent('$24.00')
+    await userEvent.click(screen.getByRole('tab', { name: 'Record a trade' }))
     await userEvent.type(screen.getByLabelText('Amount ($)'), '1000')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(sent[0]).toMatchObject({ kind: 'deposit', quantity: 1000, price: 1, symbol: null })
@@ -69,7 +71,7 @@ describe('my trades', () => {
         <App />
       </MemoryRouter>,
     )
-    await screen.findByRole('table', { name: 'Tax by year' })
+    await userEvent.click(await screen.findByRole('tab', { name: 'Entries' }))
     entries = [{ id: 1, kind: 'sell', day: '2026-12-10', symbol: 'AAA', quantity: 1, price: 90, note: 'stop loss' }]
     await act(() => vi.advanceTimersByTimeAsync(60_000))
     expect(await screen.findByText('(stop loss)')).toBeInTheDocument()

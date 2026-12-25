@@ -39,7 +39,7 @@ describe('leaving a page while a report runs', () => {
     await screen.findByText(/Researching/)
     await userEvent.click(screen.getByRole('link', { name: 'Watchlist' }))
     done = true
-    await userEvent.click(screen.getByRole('link', { name: 'Weekly top 10' }))
+    await userEvent.click(screen.getByRole('link', { name: 'This week' }))
     expect(screen.getByLabelText('Shortlist size')).toHaveValue('5')
     expect(await screen.findByText('Finished body')).toBeInTheDocument()
     expect(starts).toBe(1)

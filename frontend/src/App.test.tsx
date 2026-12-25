@@ -59,7 +59,7 @@ describe('auth flow', () => {
     )
     renderAt('/weekly')
     expect(await screen.findByText('a@example.com')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Weekly top 10' })).toHaveAttribute('href', '/weekly')
+    expect(screen.getByRole('link', { name: 'This week' })).toHaveAttribute('href', '/review')
     expect(screen.getByRole('link', { name: 'Watchlist' })).toHaveAttribute('href', '/watchlist')
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     await waitFor(() => expect(called).toBe(true))
@@ -67,9 +67,9 @@ describe('auth flow', () => {
     expect(await screen.findByRole('link', { name: 'Sign in with Google' })).toBeInTheDocument()
   })
 
-  it('redirects / to /weekly when signed in', async () => {
+  it('redirects / to this week when signed in', async () => {
     server.use(signedIn())
     renderAt('/')
-    expect(await screen.findByRole('heading', { name: 'Weekly top 10' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'This week' })).toBeInTheDocument()
   })
 })

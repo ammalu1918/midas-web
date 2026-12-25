@@ -69,6 +69,7 @@ describe('weekly review', () => {
     )
     expect(await screen.findByText(/CCC is at or below its stop/)).toBeInTheDocument()
     expect(item('AAA is new on the Buy list')).toBeInTheDocument()
+    expect(screen.getByText(/last month -7.90% \(SPY -6.00%\)/)).toBeInTheDocument()
     expect(item('BBB left the Buy list')).toBeInTheDocument()
     expect(screen.getByText('A plan from fixed rules, not a forecast.')).toBeInTheDocument()
     expect(screen.getByText('close below the 200-day average')).toBeInTheDocument()

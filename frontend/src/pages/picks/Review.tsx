@@ -1,13 +1,23 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ApiError, getMomentumWeek, getMonthlyOutlook, getPrediction, getReview, getScenarios, writeScenarios } from '../../api/client'
 import type { MonthlyOutlook, MonthlyOutlooks, Prediction, Review as ReviewData, ReviewCard, StoredScenario, TrackRecord } from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
 import { MIN_WEEKS, scorecard } from '../../scorecard'
+import Weekly from './Weekly'
 
 const money = (v: number | null) => (v === null ? '–' : v.toLocaleString('en-US', { style: 'currency', currency: 'USD' }))
 const pct = (v: number | null, signed = true) => (v === null ? '–' : `${signed && v > 0 ? '+' : ''}${(v * 100).toFixed(2)}%`)
 const stock = (symbol: string) => <Link to={`/stocks/${encodeURIComponent(symbol)}`}>{symbol}</Link>
+function Fold({ title, open = false, children }: { title: string; open?: boolean; children: React.ReactNode }) {
+  return (
+    <details className="fold" open={open}>
+      <summary>{title}</summary>
+      {children}
+    </details>
+  )
+}
+
 const list = (items: string[], empty: string) => (items.length === 0 ? <p className="muted">{empty}</p> : <ul>{items.map((i) => <li key={i}>{i}</li>)}</ul>)
 
 function Changes({ data }: { data: ReviewData }) {
@@ -15,8 +25,8 @@ function Changes({ data }: { data: ReviewData }) {
   if (!c) return null
   const none = !c.added.length && !c.dropped.length && !c.labels.length && !c.scores.length && !c.flags.length
   return (
+    <Fold title={none ? 'What changed since last week: nothing' : 'What changed since last week'} open={!none}>
     <section className="card" aria-label="What changed">
-      <h2>What changed since last week</h2>
       {c.previous === null ? (
         <p className="muted">There is no earlier momentum report to compare with.</p>
       ) : (
@@ -51,15 +61,16 @@ function Changes({ data }: { data: ReviewData }) {
         </>
       )}
     </section>
+    </Fold>
   )
 }
 
 function Alerts({ data }: { data: ReviewData }) {
   return (
     <section className="card" aria-label="Alerts">
-      <h2>Alerts</h2>
+      <h2>Needs a look</h2>
       {data.alerts.length === 0 ? (
-        <p className="muted">Nothing needs a look: no stop reached, no review date, no broken thesis, no data gap.</p>
+        <p className="muted">Nothing: no stop reached, no review date, no broken thesis, no data gap.</p>
       ) : (
         <ul>
           {data.alerts.map((a) => (
@@ -69,7 +80,6 @@ function Alerts({ data }: { data: ReviewData }) {
           ))}
         </ul>
       )}
-      <p className="muted">Worked out from what is saved each time you open this page. A condition shows once and goes when it clears.</p>
     </section>
   )
 }
@@ -262,6 +272,22 @@ function Calibration({ data }: { data: MonthlyOutlooks | null }) {
   )
 }
 
+function BuyRow({ c, outlook, children }: { c: ReviewCard; outlook: MonthlyOutlook | undefined; children: React.ReactNode }) {
+  const band = outlook?.band
+  return (
+    <details className="buy-row">
+      <summary>
+        <strong>{c.symbol}</strong> {money(c.price)}
+        {' · '}
+        {c.month ? `last month ${pct(c.month.return)} (SPY ${pct(c.month.spy)})` : 'last month n/a'}
+        {' · '}stop {money(c.plan?.stop ?? null)}
+        {band && ` · typical month ${pct(band.p16)} to ${pct(band.p84)}`}
+      </summary>
+      {children}
+    </details>
+  )
+}
+
 function Card({ c, outlook, scenario, onWritten }: { c: ReviewCard; outlook: MonthlyOutlook | undefined; scenario: StoredScenario | undefined; onWritten: (s: StoredScenario) => void }) {
   return (
     <article className="card" aria-label={`Card for ${c.symbol}`}>
@@ -336,7 +362,9 @@ function Card({ c, outlook, scenario, onWritten }: { c: ReviewCard; outlook: Mon
 
 function Holdings({ data }: { data: ReviewData }) {
   const h = data.holdings
+  const warned = h.concentration.length > 0
   return (
+    <Fold title={`Your paper holdings (${h.rows.length})${warned ? ': a limit is passed' : ''}`} open={warned}>
     <section className="card" aria-label="Holdings check">
       <h2>Your paper holdings against this screen</h2>
       {h.rows.length === 0 ? (
@@ -396,6 +424,7 @@ function Holdings({ data }: { data: ReviewData }) {
         </>
       )}
     </section>
+    </Fold>
   )
 }
 
@@ -442,6 +471,27 @@ function Scorecard({ record, validated }: { record: TrackRecord | null; validate
   )
 }
 
+function Strip({ data, record }: { data: ReviewData; record: TrackRecord | null }) {
+  const risk = data.holdings.stop_risk
+  const s = record?.configured ? scorecard(record.weeks) : null
+  if (!risk && !s?.weeks) return null
+  return (
+    <ul className="strip">
+      {risk && data.holdings.rows.length > 0 && (
+        <li>
+          Loss if every stop is hit: {pct(risk.share, false)} of what you hold (limit {pct(risk.limit, false)}).
+        </li>
+      )}
+      {s && s.weeks > 0 && s.lead !== null && (
+        <li>
+          Picks {s.lead >= 0 ? 'led' : 'trailed'} SPY by {pct(Math.abs(s.lead), false)} a week on average over {s.weeks} weeks
+          {s.tooShort ? ' (too few weeks to judge).' : '.'}
+        </li>
+      )}
+    </ul>
+  )
+}
+
 export default function Review() {
   const { handleApiError } = useAuth()
   const [data, setData] = useState<ReviewData | null>(null)
@@ -451,6 +501,7 @@ export default function Review() {
   const [prediction, setPrediction] = useState<Prediction | null>(null)
   const [noPrediction, setNoPrediction] = useState(false)
   const [error, setError] = useState('')
+  const [params] = useSearchParams()
 
   useEffect(() => {
     getReview().then(setData, (err: unknown) => {
@@ -465,7 +516,7 @@ export default function Review() {
 
   return (
     <div className="page">
-      <h1>Weekly review</h1>
+      <h1>This week</h1>
       {error && <p role="alert">{error}</p>}
       {!data ? (
         !error && <p role="status">Loading.</p>
@@ -477,22 +528,35 @@ export default function Review() {
           </p>
           {data.as_of === null ? (
             <p>
-              No momentum report yet. Run one on <Link to="/weekly">Weekly top 10</Link>.
+              No momentum report yet. Run one under &quot;Run a new report&quot; below.
             </p>
           ) : (
             data.buys === 0 && <p>No Buy candidates this week.</p>
           )}
           <Alerts data={data} />
+          <Strip data={data} record={record} />
           <Changes data={data} />
+          {data.cards.length > 0 && <h2>Buy list ({data.cards.length})</h2>}
           {data.cards.map((c) => (
-            <Card key={c.symbol} c={c} outlook={monthly?.outlooks[c.symbol]} scenario={scenarios[c.symbol]} onWritten={(s) => setScenarios((all) => ({ ...all, [c.symbol]: s }))} />
+            <BuyRow key={c.symbol} c={c} outlook={monthly?.outlooks[c.symbol]}>
+              <Card c={c} outlook={monthly?.outlooks[c.symbol]} scenario={scenarios[c.symbol]} onWritten={(s) => setScenarios((all) => ({ ...all, [c.symbol]: s }))} />
+            </BuyRow>
           ))}
           <Holdings data={data} />
-          <Scorecard record={record} validated={data.validated} />
-          <Calibration data={monthly} />
-          <PredictionCard data={prediction} missing={noPrediction} />
+          <Fold title="Scorecard against SPY">
+            <Scorecard record={record} validated={data.validated} />
+          </Fold>
+          <Fold title="How well the monthly ranges have held">
+            <Calibration data={monthly} />
+          </Fold>
+          <Fold title="Next-month prediction list (not validated)">
+            <PredictionCard data={prediction} missing={noPrediction} />
+          </Fold>
         </>
       )}
+      <Fold title="Run a new report, or read a past one" open={params.has('run') || params.has('open') || params.has('past')}>
+        <Weekly embedded />
+      </Fold>
     </div>
   )
 }

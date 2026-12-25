@@ -28,7 +28,7 @@ export default function App() {
         <Route path="/login" element={<Login />} />
         <Route element={<RequireAuth />}>
           <Route element={<Shell />}>
-            <Route path="/" element={<Navigate to="/weekly" replace />} />
+            <Route path="/" element={<Navigate to="/review" replace />} />
             <Route path="/weekly" element={<Weekly />} />
             <Route path="/market" element={<Market />} />
             <Route path="/review" element={<Review />} />

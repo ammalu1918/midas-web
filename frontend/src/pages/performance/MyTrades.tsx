@@ -85,6 +85,8 @@ function Levels({ holding, busy, save }: { holding: Holding; busy: boolean; save
   )
 }
 
+const ENTRIES_SHOWN = 10
+
 const PANELS: [string, string][] = [
   ['holdings', 'Holdings'],
   ['record', 'Trade'],
@@ -100,6 +102,9 @@ export default function MyTrades() {
   const [form, setForm] = useState(blank)
   const [editing, setEditing] = useState<number | null>(null)
   const [tab, setTab] = useState('holdings')
+  const [kindFilter, setKindFilter] = useState('')
+  const [tickerFilter, setTickerFilter] = useState('')
+  const [allEntries, setAllEntries] = useState(false)
   const [busy, setBusy] = useState(false)
   const [shortRate, setShortRate] = usePreference(`midas.tax.short.${email}`, 24, isRate)
   const [longRate, setLongRate] = usePreference(`midas.tax.long.${email}`, 15, isRate)
@@ -201,6 +206,11 @@ export default function MyTrades() {
   }
   const set = (field: keyof ReturnType<typeof blank>) => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, [field]: e.target.value }))
+  // Newest first; the last ten unless the list is filtered or asked for in full.
+  const wanted = (data?.entries ?? [])
+    .filter((e) => (!kindFilter || e.kind === kindFilter) && (!tickerFilter.trim() || (e.symbol ?? '').includes(tickerFilter.trim().toUpperCase())))
+    .sort((a, b) => b.day.localeCompare(a.day) || b.id - a.id)
+  const shown = allEntries ? wanted : wanted.slice(0, ENTRIES_SHOWN)
   const years = data ? taxByYear(data.sales, shortRate, longRate) : []
 
   return (
@@ -318,10 +328,30 @@ export default function MyTrades() {
         {data && (
           <>
             {data.entries.length > 0 && (
+              <div className="trade-form" role="search" aria-label="Filter entries">
+                <label>
+                  Show type
+                  <select value={kindFilter} onChange={(e) => setKindFilter(e.target.value)}>
+                    <option value="">All</option>
+                    {Object.entries(KINDS).map(([value, name]) => (
+                      <option key={value} value={value}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Show ticker
+                  <input value={tickerFilter} onChange={(e) => setTickerFilter(e.target.value)} maxLength={8} />
+                </label>
+              </div>
+            )}
+            {data.entries.length > 0 && wanted.length === 0 && <p className="muted">No entry matches.</p>}
+            {wanted.length > 0 && (
               <Table
                 label="Entries"
                 head={['Date', 'Type', 'Ticker', 'Quantity or amount', 'Price', '']}
-                rows={data.entries.map((entry) => (
+                rows={shown.map((entry) => (
                   <tr key={entry.id}>
                     <th scope="row">{entry.day}</th>
                     <td>
@@ -342,6 +372,13 @@ export default function MyTrades() {
                   </tr>
                 ))}
               />
+            )}
+            {wanted.length > ENTRIES_SHOWN && (
+              <p>
+                <button type="button" className="link" onClick={() => setAllEntries(!allEntries)}>
+                  {allEntries ? 'Show only the last 10' : `Show all ${wanted.length}`}
+                </button>
+              </p>
             )}
           </>
         )}

@@ -48,7 +48,7 @@ describe('my trades', () => {
         <App />
       </MemoryRouter>,
     )
-    await userEvent.click(await screen.findByRole('tab', { name: 'Estimated tax' }))
+    await userEvent.click(await screen.findByRole('tab', { name: 'Tax' }))
     expect(await screen.findByRole('table', { name: 'Tax by year' })).toHaveTextContent('$24.00')
     await userEvent.click(screen.getByRole('tab', { name: 'Trade' }))
     await userEvent.type(screen.getByLabelText('Amount ($)'), '1000')

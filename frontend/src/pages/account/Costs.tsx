@@ -176,10 +176,10 @@ export default function Costs() {
             <Tabs
               label="Token costs"
               tabs={[
-                { id: 'type', name: 'By report type', content: <ByType reports={shown} /> },
+                { id: 'type', name: 'Types', content: <ByType reports={shown} /> },
                 {
                   id: 'report',
-                  name: 'By report',
+                  name: 'Reports',
                   content: (
                   <div className="table-scroll" role="group" aria-label="By report table" tabIndex={0}>
                     <table className="ranked" aria-label="By report">

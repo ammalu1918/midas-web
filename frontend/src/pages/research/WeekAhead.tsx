@@ -182,11 +182,11 @@ export default function WeekAhead() {
             },
             ...(data.market
               ? [
-                  { id: 'rates', name: 'Rates and prices', content: (<><p className="muted">Market figures to the close of {data.market.week_to ?? '–'}.</p><Rates market={data.market} /></>) },
-                  { id: 'breadth', name: 'Breadth and sectors', content: <Breadth market={data.market} /> },
+                  { id: 'rates', name: 'Rates', content: (<><p className="muted">Market figures to the close of {data.market.week_to ?? '–'}.</p><Rates market={data.market} /></>) },
+                  { id: 'breadth', name: 'Breadth', content: <Breadth market={data.market} /> },
                 ]
               : []),
-            { id: 'levels', name: 'Your levels', content: <Positions holdings={data.holdings} /> },
+            { id: 'levels', name: 'Levels', content: <Positions holdings={data.holdings} /> },
           ]}
         />
         {!data.market && <p role="status">No price source is set up, so there are no market figures.</p>}

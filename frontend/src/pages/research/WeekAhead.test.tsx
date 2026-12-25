@@ -37,7 +37,7 @@ describe('week ahead', () => {
     expect(await screen.findByText(/300 liquid stocks rose and 700 fell \(30% rose\)/)).toBeInTheDocument()
     expect(screen.getByText('2027-01-13: CPI release')).toBeInTheDocument()
     expect(screen.getByText(/Lost if every stop is hit at its level: \$50.00. \$200.00 is held with no stop/)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('tab', { name: 'Your levels' }))
+    await userEvent.click(screen.getByRole('tab', { name: 'Levels' }))
     expect(screen.getByRole('table', { name: 'Levels' })).toHaveTextContent('No stop')
   })
 })

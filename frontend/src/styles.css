@@ -12,6 +12,10 @@
   --field: #f7f8fb;
   --border: #c9cddd;
   --heading-link: #1b2f9e;
+  --amber: #b25e00;
+  --amber-soft: #fff3e0;
+  --green-soft: #e6f4ea;
+  --red-soft: #fdecea;
   color-scheme: light;
   --red: #b3261e;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -98,6 +102,10 @@ button:disabled { opacity: 0.55; cursor: default; }
   --border: #3a4166;
   --heading-link: #a9b8ff;
   --red: #ff8a80;
+  --amber: #ffb74d;
+  --amber-soft: #3a2a10;
+  --green-soft: #12301f;
+  --red-soft: #3a1815;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -265,3 +273,24 @@ button.link { background: none; border: 0; color: var(--muted); padding: 0.25rem
 .tabs { display: flex; flex-wrap: wrap; gap: 0.25rem; border-bottom: 1px solid var(--border, #ddd); margin: 0.5rem 0 1rem; }
 .tab { background: none; border: 0; border-bottom: 2px solid transparent; padding: 0.5rem 0.9rem; cursor: pointer; font: inherit; color: inherit; }
 .tab.active { border-bottom-color: currentColor; font-weight: 600; }
+
+/* Colour: an accent on the structure, green and red on gains and losses, amber on warnings. */
+h1 { color: var(--heading-link); }
+.card { border-top: 3px solid var(--blue); }
+.tab { color: var(--muted); }
+.tab:hover { background: var(--blue-soft); color: var(--heading-link); }
+.tab.active { color: var(--heading-link); border-bottom-color: var(--blue); background: var(--blue-soft); }
+.tiles .tile:nth-child(1) { border-left: 4px solid var(--blue); }
+.tiles .tile:nth-child(2) { border-left: 4px solid #1b8a8f; }
+.tiles .tile:nth-child(3) { border-left: 4px solid var(--amber); }
+.tiles .tile:nth-child(4) { border-left: 4px solid var(--up); }
+.buy-row > summary:hover { background: var(--blue-soft); }
+.buy-row[open] > summary { background: var(--blue-soft); font-weight: 600; }
+.strip li { padding: 0.15rem 0; }
+.strip li.warn { color: var(--amber); font-weight: 600; }
+.ranked thead th, table.figures thead th { background: var(--blue-soft); }
+.ranked tbody tr:hover, table.figures tbody tr:hover { background: var(--blue-soft); }
+.alerts-warn { border-left: 4px solid var(--amber); background: var(--amber-soft); }
+.badge { display: inline-block; padding: 0.05rem 0.5rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; }
+.badge.up { background: var(--green-soft); }
+.badge.down { background: var(--red-soft); }

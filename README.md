@@ -4,6 +4,11 @@ A small web app for the [midas](../midas) stock research agent. Allowlisted user
 Google, request the weekly top-picks report or an analysis of one ticker, and read the markdown
 report the agent produces.
 
+## Deploying to AWS
+
+One VM running Docker Compose (PostgreSQL, agent, web app, HTTPS proxy): see
+[docs/deploy-aws.md](docs/deploy-aws.md) and the files in `deploy/`.
+
 ## Layout
 
 Backend (`backend/midas_web/`): `main.py` builds the app; `core/` (settings, API helpers, sign-in, the database

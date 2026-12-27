@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { http, HttpResponse } from 'msw'
@@ -52,5 +52,37 @@ describe('sidebar version', () => {
     expect(await screen.findByRole('searchbox', { name: 'Search for a ticker' })).toBeInTheDocument()
     expect(screen.queryByText(/^v\d/)).not.toBeInTheDocument()
     expect(screen.queryByText('vunknown')).not.toBeInTheDocument()
+    expect(document.body.querySelector('.app-version')).toBeNull()
+  })
+
+  it('shows nothing and throws nothing when the response has an empty body', async () => {
+    const rejections: unknown[] = []
+    const onRejection = (e: unknown) => rejections.push(e)
+    process.on('unhandledRejection', onRejection)
+    try {
+      let answered = false
+      server.use(
+        signedIn(),
+        http.get('/api/health', () => {
+          answered = true
+          return new HttpResponse(null, { status: 200 })
+        }),
+      )
+      await renderApp()
+      await waitFor(() => expect(answered).toBe(true))
+      await new Promise((r) => setTimeout(r, 50))
+      expect(rejections).toEqual([])
+      expect(document.body.querySelector('.app-version')).toBeNull()
+    } finally {
+      process.off('unhandledRejection', onRejection)
+    }
+  })
+
+  it('shows nothing when the version is "unknown"', async () => {
+    server.use(signedIn(), http.get('/api/health', () => HttpResponse.json({ status: 'ok', version: 'unknown' })))
+    await renderApp()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByText('vunknown')).not.toBeInTheDocument()
+    expect(document.body.querySelector('.app-version')).toBeNull()
   })
 })

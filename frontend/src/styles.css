@@ -275,9 +275,29 @@ button.link { background: none; border: 0; color: var(--muted); padding: 0.25rem
 /* Colour: an accent on the structure, green and red on gains and losses, amber on warnings. */
 h1 { color: var(--heading-link); }
 .card { border-top: 3px solid var(--blue); }
-.tab { color: var(--muted); }
-.tab:hover { background: var(--blue-soft); color: var(--heading-link); }
-.tab.active { color: var(--heading-link); border-bottom-color: var(--blue); background: var(--blue-soft); }
+.tab { --tab: var(--blue); color: var(--muted); border-bottom-width: 3px; border-radius: 6px 6px 0 0; border-bottom-color: color-mix(in srgb, var(--tab) 35%, transparent); }
+.tab:nth-child(6n+1) { --tab: #4f46e5; }
+.tab:nth-child(6n+2) { --tab: #0284c7; }
+.tab:nth-child(6n+3) { --tab: #059669; }
+.tab:nth-child(6n+4) { --tab: #ea580c; }
+.tab:nth-child(6n+5) { --tab: #e11d48; }
+.tab:nth-child(6n) { --tab: #9333ea; }
+:root[data-theme='dark'] .tab:nth-child(6n+1) { --tab: #818cf8; }
+:root[data-theme='dark'] .tab:nth-child(6n+2) { --tab: #38bdf8; }
+:root[data-theme='dark'] .tab:nth-child(6n+3) { --tab: #34d399; }
+:root[data-theme='dark'] .tab:nth-child(6n+4) { --tab: #fb923c; }
+:root[data-theme='dark'] .tab:nth-child(6n+5) { --tab: #fb7185; }
+:root[data-theme='dark'] .tab:nth-child(6n) { --tab: #c084fc; }
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='system'] .tab:nth-child(6n+1) { --tab: #818cf8; }
+  :root[data-theme='system'] .tab:nth-child(6n+2) { --tab: #38bdf8; }
+  :root[data-theme='system'] .tab:nth-child(6n+3) { --tab: #34d399; }
+  :root[data-theme='system'] .tab:nth-child(6n+4) { --tab: #fb923c; }
+  :root[data-theme='system'] .tab:nth-child(6n+5) { --tab: #fb7185; }
+  :root[data-theme='system'] .tab:nth-child(6n) { --tab: #c084fc; }
+}
+.tab:hover { background: color-mix(in srgb, var(--tab) 12%, transparent); color: var(--tab); }
+.tab.active { color: var(--tab); border-bottom-color: var(--tab); background: color-mix(in srgb, var(--tab) 16%, transparent); }
 .tiles .tile:nth-child(1) { border-left: 4px solid var(--blue); }
 .tiles .tile:nth-child(2) { border-left: 4px solid #1b8a8f; }
 .tiles .tile:nth-child(3) { border-left: 4px solid var(--amber); }

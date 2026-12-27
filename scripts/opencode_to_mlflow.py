@@ -17,6 +17,7 @@ Settings: OPENCODE_MLFLOW_URL (default http://127.0.0.1:5001), OPENCODE_MLFLOW_E
 """
 
 import argparse
+import fcntl
 import json
 import os
 import re
@@ -31,6 +32,7 @@ from mlflow.entities import SpanStatusCode, SpanType
 from mlflow.tracing.constant import SpanAttributeKey, TokenUsageKey
 
 STATE = Path.home() / "mlflow-data" / "opencode-exported.json"
+LOCK = STATE.with_suffix(".lock")  # one export at a time, so the same turn is never sent twice
 MAX_TEXT = 20_000  # characters kept per input or output; longer text is cut with a note
 
 
@@ -168,6 +170,9 @@ def main() -> int:
     ap.add_argument("--sanitize", action="store_true", help="ask opencode to redact file data")
     args = ap.parse_args()
 
+    LOCK.parent.mkdir(parents=True, exist_ok=True)
+    lock = LOCK.open("w")
+    fcntl.flock(lock, fcntl.LOCK_EX)  # waits for another export to finish; released when we exit
     uri = os.environ.get("OPENCODE_MLFLOW_URL", "http://127.0.0.1:5001")
     experiment = os.environ.get("OPENCODE_MLFLOW_EXPERIMENT", "3")
     sent: dict[str, str] = json.loads(STATE.read_text()) if STATE.exists() else {}

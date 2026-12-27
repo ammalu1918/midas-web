@@ -16,7 +16,16 @@ def test_health_is_open() -> None:
     client = TestClient(create_app(Settings.from_env(ENV)))
     resp = client.get("/api/health")
     assert resp.status_code == 200
-    assert resp.json() == {"status": "ok"}
+    body = resp.json()
+    assert body["status"] == "ok"
+    assert set(body) == {"status", "version"}
+
+
+def test_health_reports_a_version() -> None:
+    client = TestClient(create_app(Settings.from_env(ENV)))
+    version = client.get("/api/health").json()["version"]
+    assert isinstance(version, str)
+    assert version
 
 
 def test_settings_defaults_and_normalisation() -> None:

@@ -8,6 +8,8 @@ export interface Me {
 
 export const getMe = () => apiGet<Me>('/api/me')
 
+export const getHealth = () => apiGet<{ status: string; version?: string }>('/api/health')
+
 export const logout = () => apiPost<void>('/auth/logout')
 
 export interface TokenUsage {

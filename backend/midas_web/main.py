@@ -4,6 +4,7 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -41,6 +42,13 @@ log = logging.getLogger(__name__)
 
 DEFAULT_STATIC_DIR = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 _API_PREFIXES = ("api", "auth")
+
+
+def _app_version() -> str:
+    try:
+        return version("midas-web") or "unknown"
+    except PackageNotFoundError:
+        return "unknown"
 
 
 def create_app(
@@ -146,9 +154,11 @@ def create_app(
     app.include_router(build_prediction_router())
     app.include_router(build_day_plan_router())
 
+    app_version = _app_version()
+
     @app.get("/api/health")
     async def health() -> dict[str, str]:
-        return {"status": "ok"}
+        return {"status": "ok", "version": app_version}
 
     root = (static_dir if static_dir is not None else DEFAULT_STATIC_DIR).resolve()
     if (root / "index.html").is_file():

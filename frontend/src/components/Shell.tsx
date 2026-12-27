@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { getHealth } from '../api/account'
 import { useAuth } from '../auth/AuthContext'
 import { FinishedJobs } from '../hooks/useJob'
 import type { Pending } from '../hooks/useJob'
@@ -47,6 +48,19 @@ export default function Shell() {
   const [finished] = useState(() => new Map<string, Pending>())
   const [theme, setTheme] = usePreference<Theme>('midas.theme', 'system', isTheme)
   const [collapsed, setCollapsed] = usePreference('midas.sidebar.collapsed', false, isBoolean)
+
+  const [version, setVersion] = useState<string | null>(null)
+
+  useEffect(() => {
+    let live = true
+    getHealth().then(
+      (h) => live && setVersion(h.version || null),
+      () => undefined,
+    )
+    return () => {
+      live = false
+    }
+  }, [])
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -101,6 +115,7 @@ export default function Shell() {
         >
           {collapsed ? '›' : '‹'}
         </button>
+        {version && !collapsed && <div className="app-version">v{version}</div>}
       </aside>
       <MarketProvider>
         <div className="content">

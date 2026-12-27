@@ -75,7 +75,7 @@ def test_path_traversal_never_leaks(client: TestClient, path: str) -> None:
 
 
 def test_existing_routes_unaffected(client: TestClient) -> None:
-    assert client.get("/api/health").json() == {"status": "ok"}
+    assert client.get("/api/health").json()["status"] == "ok"
 
 
 def test_no_static_dir_still_starts(tmp_path: Path) -> None:

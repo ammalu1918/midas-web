@@ -6,7 +6,7 @@
 ## 2. Frontend: version in the sidebar
 - [x] 2.1 In `frontend/src/api/account.ts` add `getHealth()` (`GET /api/health`, typed `{status, version?}`). Verified by `frontend/src/components/Shell.test.tsx` (both tests exercise it through the app).
 - [x] 2.2 In `frontend/src/components/Shell.tsx` fetch `getHealth()` once in a mount effect and render `v<version>` (class `app-version`, styled muted/small in `frontend/src/styles.css`) at the bottom of the sidebar only when a version is known and the sidebar is not collapsed; swallow request errors. Verified by `Shell.test.tsx` "shows the version once the request returns and hides it when collapsed" (scenarios "Version shown", "Collapsed sidebar" hide step) and "shows nothing and still renders when the request fails" (scenario "Health request fails").
-- [ ] 2.3 Extend `frontend/src/components/Shell.test.tsx`: re-expand after collapsing and assert `v1.2.3` returns ("Collapsed sidebar"), and navigate to another page via a sidebar link while counting `/api/health` calls in the msw handler, asserting exactly one ("Fetched once"). Verify with `make test`.
+- [x] 2.3 Extend `frontend/src/components/Shell.test.tsx`: re-expand after collapsing and assert `v1.2.3` returns ("Collapsed sidebar"), and navigate to another page via a sidebar link while counting `/api/health` calls in the msw handler, asserting exactly one ("Fetched once"). Verify with `make test`.
 
 ## 3. Whole-change check
 - [x] 3.1 `make build`, `make lint` and `make test` pass on commit c48a300.

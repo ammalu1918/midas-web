@@ -10,3 +10,6 @@
 
 ## 3. Whole-change check
 - [x] 3.1 `make build`, `make lint` and `make test` pass on commit c48a300.
+
+## 4. Rework: review and critic findings (cycle 1)
+- [ ] 4.1 In `frontend/src/components/Shell.tsx` tolerate a 200 health response with an empty body (optional chaining; nothing shown, no unhandled rejection) and show nothing when the version is "unknown". Add tests in `Shell.test.tsx` for both (critic findings 1 and 2) and make the failure test assert `.app-version` is absent. Verify with `make test`.

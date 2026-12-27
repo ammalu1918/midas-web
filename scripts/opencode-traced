@@ -1,16 +1,42 @@
 #!/bin/sh
-# Run opencode, then send the turns it just finished to the local MLflow server as readable traces
-# (prompt, reply, model steps, tool calls with inputs and outputs). Use it in place of `opencode`:
+# Run opencode and send its finished turns to the local MLflow server as readable traces (prompt,
+# reply, model steps, tool calls with inputs and outputs). Use it in place of `opencode`:
 #   scripts/opencode-traced                    (interactive)
 #   scripts/opencode-traced run "a prompt"
-# Traces land in MLflow experiment $OPENCODE_MLFLOW_EXPERIMENT (default 3, opencode-sessions) at
-# $OPENCODE_MLFLOW_URL (default http://127.0.0.1:5001). The MLflow server must be running. Only
-# finished turns are sent, each once. To send turns from sessions started some other way, run
-# scripts/opencode_to_mlflow.py directly. Prompts and tool output are stored: keep the server local.
+# While opencode runs, a background loop sends each finished turn every $OPENCODE_MLFLOW_INTERVAL
+# seconds (default 20); one last send happens when you quit. Only turns from this run are sent, each
+# once. Traces land in MLflow experiment $OPENCODE_MLFLOW_EXPERIMENT (default 3, opencode-sessions) at
+# $OPENCODE_MLFLOW_URL (default http://127.0.0.1:5001); the MLflow server must be running. The loop's
+# output goes to ~/mlflow-data/opencode-traced.log so it never writes into the opencode screen.
+# Prompts and tool output are stored: keep the server local. For sessions started without this
+# launcher, run scripts/opencode_to_mlflow.py directly.
 cd "$(dirname "$0")/.." || exit 1
+interval=${OPENCODE_MLFLOW_INTERVAL:-20}
+log="$HOME/mlflow-data/opencode-traced.log"
+mkdir -p "$HOME/mlflow-data"
 started=$(( $(date +%s) * 1000 - 5000 ))   # only turns from this run, not older sessions
+stop=$(mktemp -u "${TMPDIR:-/tmp}/opencode-traced.XXXXXX")
+send() { env -u VIRTUAL_ENV uv run --project backend python scripts/opencode_to_mlflow.py --since "$started"; }
+
+(
+  waited=0
+  while [ ! -e "$stop" ]; do
+    sleep 2
+    waited=$((waited + 2))
+    if [ "$waited" -ge "$interval" ]; then
+      waited=0
+      send >>"$log" 2>&1
+    fi
+  done
+) &
+watcher=$!
+
 opencode "$@"
 status=$?
-env -u VIRTUAL_ENV uv run --project backend python scripts/opencode_to_mlflow.py --since "$started" ||
+
+: >"$stop"                      # ask the loop to stop; wait for a send in progress to finish
+wait "$watcher" 2>/dev/null
+rm -f "$stop"
+send ||
   echo "opencode-traced: sending traces failed (see above; MLflow expected at ${OPENCODE_MLFLOW_URL:-http://127.0.0.1:5001})" >&2
 exit $status

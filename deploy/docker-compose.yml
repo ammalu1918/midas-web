@@ -1,0 +1,76 @@
+# The whole stack on one machine: PostgreSQL, the agent, the web app and a TLS proxy.
+# Only ports 80 and 443 are published. Run from this directory with deploy/.env filled in
+# (copy env.example); docs/deploy-aws.md has the steps.
+name: midas
+
+x-app: &app
+  image: midas-app:${MIDAS_TAG:-latest}
+  build:
+    context: ..
+    dockerfile: deploy/Dockerfile
+    additional_contexts:
+      midas: ${MIDAS_SRC:-../../midas}
+  restart: unless-stopped
+  env_file: .env
+  volumes:
+    - data:/data
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+
+services:
+  db:
+    image: postgres:18.1-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: midas
+      POSTGRES_DB: midas_web
+      POSTGRES_PASSWORD: ${MIDAS_WEB_DB_PASSWORD:?set MIDAS_WEB_DB_PASSWORD in deploy/.env}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "midas", "-d", "midas_web"]
+      interval: 5s
+      retries: 30
+
+  agent:
+    <<: *app
+    command: ["/opt/venv-midas/bin/python", "scripts/serve_a2a.py", "--host", "0.0.0.0",
+              "--db", "picks.duckdb", "--public-url", "http://agent:9999/"]
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request as u; u.urlopen('http://127.0.0.1:9999/.well-known/agent-card.json', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  web:
+    <<: *app
+    depends_on:
+      db: {condition: service_healthy}
+      agent: {condition: service_started}
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      MIDAS_DOMAIN: ${MIDAS_DOMAIN:?set MIDAS_DOMAIN in deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [web]
+
+volumes:
+  pgdata:
+  data:
+  caddy_data:

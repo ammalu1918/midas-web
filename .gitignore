@@ -7,3 +7,5 @@ backend/data/
 .mypy_cache/
 .pytest_cache/
 .ruff_cache/
+
+deploy/.env

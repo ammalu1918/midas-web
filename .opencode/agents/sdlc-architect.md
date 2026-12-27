@@ -1,7 +1,7 @@
 ---
 description: "SDLC architect: designs changes and breaks them into verifiable tasks"
 mode: all
-model: anthropic/claude-sonnet-5-5
+model: anthropic/claude-sonnet-5.5
 steps: 18
 permission:
   edit: allow
@@ -10,7 +10,8 @@ permission:
     "git commit*": deny
     "git push*": deny
     "git checkout*": deny
-    "git switch*": deny
+    "git switch*": deny/quit
+    
     "git reset*": deny
     "git rebase*": deny
     "git merge*": deny

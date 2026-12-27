@@ -5,6 +5,8 @@ surfaces as ``AgentUnavailable`` with a generic message (never the token, URL
 or response body).
 """
 
+import logging
+import os
 import re
 import time
 import uuid
@@ -14,8 +16,33 @@ from typing import Any
 from urllib.parse import urljoin
 
 import httpx
+import mlflow
+from mlflow.entities import SpanType
+from mlflow.tracing.constant import SpanAttributeKey, TokenUsageKey
 
 from midas_web.reporting.record import parse_record
+
+log = logging.getLogger(__name__)
+_tracing_configured = False
+
+
+def _configure_tracing() -> None:
+    """Point MLflow Tracing at the configured server, once. A missing MLFLOW_TRACKING_URI or
+    MLFLOW_EXPERIMENT_ID leaves tracing off; the app runs the same either way. Env vars alone are
+    not enough: the active experiment must be set explicitly for @mlflow.trace to record spans."""
+    global _tracing_configured
+    if _tracing_configured:
+        return
+    _tracing_configured = True
+    uri = os.environ.get("MLFLOW_TRACKING_URI", "").strip()
+    experiment_id = os.environ.get("MLFLOW_EXPERIMENT_ID", "").strip()
+    if not uri or not experiment_id:
+        return
+    try:
+        mlflow.set_tracking_uri(uri)
+        mlflow.set_experiment(experiment_id=experiment_id)
+    except Exception:
+        log.exception("Could not reach MLflow Tracing at %s; spans will not be recorded", uri)
 
 STATES = frozenset(
     {"submitted", "working", "completed", "rejected", "failed", "canceled"}
@@ -33,6 +60,38 @@ CARD_PATH = "/.well-known/agent-card.json"
 MODELS_TTL_SECONDS = 300.0
 _MODEL_NAME = re.compile(r"[A-Za-z0-9._\-]{1,100}")
 MAX_MODELS = 20
+
+
+def _preview(text: str, limit: int = 160) -> str:
+    """A one-line stand-in for a markdown report, too long to show in the trace table."""
+    flat = " ".join(text.split())
+    return flat if len(flat) <= limit else flat[: limit - 1] + "…"
+
+
+def _apply_usage(record: dict[str, Any] | None) -> None:
+    """Attach the agent's own token and cost accounting to the current span, as sent."""
+    usage = record.get("usage") if isinstance(record, dict) else None
+    if not isinstance(usage, dict):
+        return
+    span = mlflow.get_current_active_span()
+    if span is None:
+        return
+    if isinstance(usage.get("model"), str):
+        span.set_attribute(SpanAttributeKey.MODEL, usage["model"])
+    input_tokens, output_tokens = usage.get("input_tokens"), usage.get("output_tokens")
+    if isinstance(input_tokens, int) and isinstance(output_tokens, int):
+        raw_write, raw_read = usage.get("cache_write_tokens"), usage.get("cache_read_tokens")
+        cache_write = raw_write if isinstance(raw_write, int) else 0
+        cache_read = raw_read if isinstance(raw_read, int) else 0
+        span.set_attribute(SpanAttributeKey.CHAT_USAGE, {
+            TokenUsageKey.INPUT_TOKENS: input_tokens,
+            TokenUsageKey.OUTPUT_TOKENS: output_tokens,
+            TokenUsageKey.TOTAL_TOKENS: input_tokens + output_tokens + cache_write + cache_read,
+            TokenUsageKey.CACHE_CREATION_INPUT_TOKENS: cache_write,
+            TokenUsageKey.CACHE_READ_INPUT_TOKENS: cache_read,
+        })
+    if isinstance(usage.get("cost_usd"), int | float):
+        span.set_attribute(SpanAttributeKey.LLM_COST, usage["cost_usd"])
 
 
 class AgentUnavailable(Exception):
@@ -108,18 +167,30 @@ class A2AClient:
         base_url: str,
         token: str | None,
         http: httpx.AsyncClient | None = None,
+        *,
+        environment: str = "dev",
     ) -> None:
+        _configure_tracing()
         self._url = base_url
         self._token = token
         self._owns_http = http is None
         self._http = http or httpx.AsyncClient(timeout=TIMEOUT_SECONDS)
         self._models: tuple[float, ModelInfo | None] | None = None
+        self._environment = environment
 
     async def aclose(self) -> None:
         """Close the HTTP client only if this instance created it."""
         if self._owns_http:
             await self._http.aclose()
 
+    def _tag(self, task_id: str) -> None:
+        """Group every span for one agent task (the submit and each later poll) as one
+        session, and record the deployment this ran in."""
+        mlflow.update_current_trace(
+            session_id=task_id, metadata={"environment": self._environment}
+        )
+
+    @mlflow.trace(span_type=SpanType.AGENT)
     async def submit_top_picks(
         self, as_of: date, shortlist: int, team: bool = False, record_orders: bool = True,
         mode: str = "balanced", model: str = "", analyst_model: str = "",
@@ -133,7 +204,9 @@ class A2AClient:
             data["record_orders"] = False
         if mode != "balanced":  # omitted otherwise, for the same reason
             data["mode"] = mode
-        return _task_id(await self._send(data))
+        task_id = _task_id(await self._send(data))
+        self._tag(task_id)
+        return task_id
 
     async def models(self) -> ModelInfo | None:
         """What the agent's public card says about choosing a model; None when it says nothing
@@ -149,25 +222,45 @@ class A2AClient:
         self._models = (now, info)
         return info
 
+    @mlflow.trace(span_type=SpanType.AGENT)
     async def submit_ticker(self, symbol: str) -> str:
-        return _task_id(await self._send({"tickers": [symbol]}))
+        task_id = _task_id(await self._send({"tickers": [symbol]}))
+        self._tag(task_id)
+        return task_id
 
+    @mlflow.trace(span_type=SpanType.AGENT)
     async def submit_day_plan(self, day: str) -> str:
-        return _task_id(await self._send({"day_plan": day}))
+        task_id = _task_id(await self._send({"day_plan": day}))
+        self._tag(task_id)
+        return task_id
 
+    @mlflow.trace(span_type=SpanType.AGENT)
     async def submit_predict(self) -> str:
-        return _task_id(await self._send({"predict": "latest"}))
+        task_id = _task_id(await self._send({"predict": "latest"}))
+        self._tag(task_id)
+        return task_id
 
+    @mlflow.trace(span_type=SpanType.AGENT)
     async def get_predict(self, task_id: str) -> tuple[str, str | None, Any]:
+        self._tag(task_id)
         return await self._data_task(task_id, PREDICT_ARTIFACT)
 
+    @mlflow.trace(span_type=SpanType.AGENT)
     async def submit_scenario(self, ticker: str, inputs: dict[str, Any]) -> str:
-        return _task_id(await self._send({"scenario": {"ticker": ticker, "inputs": inputs}}))
+        task_id = _task_id(await self._send({"scenario": {"ticker": ticker, "inputs": inputs}}))
+        self._tag(task_id)
+        return task_id
 
+    @mlflow.trace(span_type=SpanType.AGENT)
     async def get_scenario(self, task_id: str) -> tuple[str, str | None, Any]:
-        return await self._data_task(task_id, SCENARIO_ARTIFACT)
+        self._tag(task_id)
+        state, message, data = await self._data_task(task_id, SCENARIO_ARTIFACT)
+        _apply_usage(data if isinstance(data, dict) else None)
+        return state, message, data
 
+    @mlflow.trace(span_type=SpanType.AGENT)
     async def get_day_plan(self, task_id: str) -> tuple[str, str | None, Any]:
+        self._tag(task_id)
         return await self._data_task(task_id, DAY_PLAN_ARTIFACT)
 
     async def _data_task(self, task_id: str, name: str) -> tuple[str, str | None, Any]:
@@ -189,7 +282,9 @@ class A2AClient:
                         data = part["data"]
         return str(status["state"]), message, data
 
+    @mlflow.trace(span_type=SpanType.AGENT)
     async def get_task(self, task_id: str) -> AgentTask:
+        self._tag(task_id)
         result = await self._call("tasks/get", {"id": task_id})
         _task_id(result)
         status = result.get("status")
@@ -211,6 +306,10 @@ class A2AClient:
                 raise AgentUnavailable
             orders = _orders(result.get("artifacts"))
             record = _record(result.get("artifacts"))
+            _apply_usage(record)
+        mlflow.update_current_trace(
+            response_preview=f"{state}: {_preview(markdown or message or reason or '')}"
+        )
         return AgentTask(state, markdown, message, orders, record, reason)
 
     async def _send(self, data: dict[str, Any]) -> dict[str, Any]:

@@ -53,7 +53,7 @@ def create_app(
 ) -> FastAPI:
     agent: A2AClient | None = None
     if job_service is None:
-        agent = A2AClient(settings.a2a_url, settings.a2a_token)
+        agent = A2AClient(settings.a2a_url, settings.a2a_token, environment=settings.environment())
         job_service = JobService(agent, store=ReportStore(settings.database_url))
     owned: GoogleOidcVerifier | None = None
     if verifier is None:

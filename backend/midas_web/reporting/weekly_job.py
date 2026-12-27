@@ -53,7 +53,7 @@ async def save_momentum(service: JobService, pause: float = 10.0) -> str | None:
 
 
 async def _report(settings: Settings) -> str | None:
-    agent = A2AClient(settings.a2a_url, settings.a2a_token)
+    agent = A2AClient(settings.a2a_url, settings.a2a_token, environment=settings.environment())
     store = ReportStore(settings.database_url)
     try:
         return await save_momentum(JobService(agent, store=store))

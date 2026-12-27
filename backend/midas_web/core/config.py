@@ -30,6 +30,10 @@ class Settings:
     polygon_api_key: str | None = field(default=None, repr=False)
     midas_dir: str | None = None  # the midas checkout, for the weekly report
 
+    def environment(self) -> str:
+        """`prod` once the base URL is https (as deploy/env.example sets it), else `dev`."""
+        return "prod" if self.base_url.lower().startswith("https") else "dev"
+
     def __post_init__(self) -> None:
         if len(self.session_secret) < MIN_SESSION_SECRET_LENGTH:
             raise ConfigError(

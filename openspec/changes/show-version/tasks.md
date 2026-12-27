@@ -1,7 +1,7 @@
 <!-- sdlc-track: minor -->
 ## 1. Backend: health reports version
 - [x] 1.1 In `backend/midas_web/main.py` add `_app_version()` (installed `midas-web` package version, `"unknown"` on `PackageNotFoundError`) and return `{"status": "ok", "version": ...}` from `GET /api/health`. Verified by `backend/tests/test_health.py::test_health_is_open` and `::test_health_reports_a_version` (scenario "Version available": 200, keys exactly `status`/`version`, non-empty string) and `backend/tests/test_app_wiring.py` (health still open and `status == "ok"`).
-- [ ] 1.2 Add tests in `backend/tests/test_health.py` that assert `version` equals `importlib.metadata.version("midas-web")` and, with `midas_web.main.version` monkeypatched to raise `PackageNotFoundError`, that the response is 200 `{"status": "ok", "version": "unknown"}`. Proves scenarios "Version available" (exact value) and "Version unavailable"; currently only the shape is tested. Verify with `make test`.
+- [x] 1.2 Add tests in `backend/tests/test_health.py` that assert `version` equals `importlib.metadata.version("midas-web")` and, with `midas_web.main.version` monkeypatched to raise `PackageNotFoundError`, that the response is 200 `{"status": "ok", "version": "unknown"}`. Proves scenarios "Version available" (exact value) and "Version unavailable"; currently only the shape is tested. Verify with `make test`.
 
 ## 2. Frontend: version in the sidebar
 - [x] 2.1 In `frontend/src/api/account.ts` add `getHealth()` (`GET /api/health`, typed `{status, version?}`). Verified by `frontend/src/components/Shell.test.tsx` (both tests exercise it through the app).

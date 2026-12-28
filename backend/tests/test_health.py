@@ -1,3 +1,5 @@
+import importlib.metadata
+
 import pytest
 from fastapi.testclient import TestClient
 from midas_web.core.config import ConfigError, Settings
@@ -26,6 +28,24 @@ def test_health_reports_a_version() -> None:
     version = client.get("/api/health").json()["version"]
     assert isinstance(version, str)
     assert version
+
+
+def test_health_version_matches_installed_package() -> None:
+    client = TestClient(create_app(Settings.from_env(ENV)))
+    assert client.get("/api/health").json()["version"] == importlib.metadata.version("midas-web")
+
+
+def test_health_version_unknown_when_package_metadata_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def missing(_: str) -> str:
+        raise importlib.metadata.PackageNotFoundError
+
+    monkeypatch.setattr("midas_web.main.version", missing)
+    client = TestClient(create_app(Settings.from_env(ENV)))
+    resp = client.get("/api/health")
+    assert resp.status_code == 200
+    assert resp.json() == {"status": "ok", "version": "unknown"}
 
 
 def test_settings_defaults_and_normalisation() -> None:

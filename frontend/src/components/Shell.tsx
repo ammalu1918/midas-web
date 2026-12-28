@@ -54,7 +54,10 @@ export default function Shell() {
   useEffect(() => {
     let live = true
     getHealth().then(
-      (h) => live && setVersion(h.version || null),
+      (h) => {
+        const v = h?.version
+        if (live) setVersion(v && v !== 'unknown' ? v : null)
+      },
       () => undefined,
     )
     return () => {
